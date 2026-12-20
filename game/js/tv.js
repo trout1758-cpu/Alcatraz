@@ -198,7 +198,7 @@
       side: S.side,
       you: seat,
       leader: p === leader(),
-      players: S.players.map((q, i) => ({ name: q.name, color: q.color, online: q.online, cards: g ? g.hands[i].length : 0 })),
+      players: S.players.map((q, i) => ({ name: q.name, color: q.color, online: q.online, cards: g ? g.hands[i].filter(Boolean).length : 0 })),
     };
     if (g) {
       st.board = g.board.cards.map((c) => ({ id: c.id, x: c.x, y: c.y, r: c.r }));
@@ -278,7 +278,7 @@
     $('pile').textContent = g.deck.length;
     $('side-label').textContent = S.side === 'easy' ? 'Easy side' : 'Normal side';
     $('players').innerHTML = S.players.map((p, i) => {
-      const n = g.hands[i].length;
+      const n = g.hands[i].filter(Boolean).length;
       const turn = g.phase === 'playing' && g.turn === i;
       const status = !p.online ? 'reconnecting…' : turn ? (g.need() === 'swap' ? 'no card fits' : 'placing…') : '';
       return `<div class="chip ${turn ? 'turn' : ''} ${p.online ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}` +

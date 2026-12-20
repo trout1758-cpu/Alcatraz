@@ -14,6 +14,7 @@
       this.ox = 0;     // screen position of cell (0, 0)
       this.oy = 0;
       this.ghost = null;      // { id, r, x, y, ok }
+      this.parked = null;     // a second, fainter one (same shape)
       this.anchor = null;     // [x, y] the cell a phone player tapped
       this.lastCard = null;   // highlight for the newest card
       this.pulse = 0;
@@ -182,9 +183,10 @@
         ctx.setLineDash([]);
       }
 
-      if (this.ghost) {
-        const g = this.ghost;
-        this.drawCard(ctx, g.id, g.r, g.x, g.y, 0.88);
+      // cards a player is trying out: the one waiting on the table (parked) and the one in hand (ghost)
+      for (const g of [this.parked, this.ghost]) {
+        if (!g) continue;
+        this.drawCard(ctx, g.id, g.r, g.x, g.y, g === this.parked ? 0.6 : 0.88);
         this.outline(ctx, g.id, g.r, g.x, g.y, g.ok ? '#5ee07a' : '#ff5a4e', Math.max(3, s * 0.06));
       }
     }

@@ -39,9 +39,10 @@ If a phone sleeps or drops off the Wi-Fi, it rejoins the same seat with the same
 ## Playing a turn on your phone
 
 - **Drag** the table to look around and **pinch** to zoom. **Fit** shows the whole table again.
-- **Tap a card** in your hand, then **tap the table** where it should go. A see-through copy appears with a **green** outline if it fits or **red** if it doesn't, with the reason underneath.
-- **Turn ↻** (or tapping the see-through card) cycles through every way the card can cover that spot. Drag it to move it.
-- **Place** lays it down. You can try cards out while it's someone else's turn, but only place on yours.
+- Your three cards float at the bottom of the screen. **Tap a card** to turn it 90°, in your hand or out on the table. Each spot in your hand remembers how it's turned, and a new card drawn into that spot comes in turned the same way.
+- **Drag a card** from your hand onto the table. It snaps to the grid with a **green** outline if it fits or **red** if it doesn't, and says why. Drag it again to move it.
+- **Place** lays it down for good. Until then you can change your mind: while you're holding a card, a **trash can** appears in the corner; drop the card on it (or back on your hand) to put it back. Dragging a different card onto the table also sends the first one back.
+- When it isn't your turn your hand is greyed out: you can look around and turn your cards to plan, but not take them out.
 - If none of your cards fit anywhere, the phone says so and gives you **Swap hand**.
 
 Other players only see your card count, never your cards.

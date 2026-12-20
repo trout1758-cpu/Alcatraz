@@ -105,6 +105,7 @@ test('a whole bot game always ends, won or lost, for every player count', () => 
       let done = false;
       for (let h = 0; h < g.hands[seat].length && !done; h++) {
         const id = g.hands[seat][h];
+        if (!id) continue;
         for (const [cx, cy] of g.board.targets()) {
           for (const p of g.board.placementsCovering(id, cx, cy)) {
             if (!g.board.check(id, p.r, p.x, p.y)) {
@@ -119,7 +120,7 @@ test('a whole bot game always ends, won or lost, for every player count', () => 
       assert.ok(done);
     }
     assert.ok(['won', 'lost'].includes(g.phase), `${players} players ended as ${g.phase}`);
-    const cardsLeft = g.deck.length + g.hands.reduce((n, h) => n + h.length, 0);
+    const cardsLeft = g.deck.length + g.hands.reduce((n, h) => n + h.filter(Boolean).length, 0);
     assert.equal(cardsLeft + g.board.cards.length - 1, 69);
   }
 });
@@ -139,4 +140,29 @@ test('a move that fits its edges but boxes a tunnel into a dead pocket is refuse
   const b = Board.from(pos.cards);
   assert.equal(b.basicFit(pos.id, pos.p.r, pos.p.x, pos.p.y), null);
   assert.equal(b.check(pos.id, pos.p.r, pos.p.x, pos.p.y), 'trap');
+});
+
+test('a new card takes the spot of the one just placed, and a swap keeps the spots', () => {
+  const g = new Game(1, 'normal', seeded(11));
+  let guard = 0;
+  while (g.phase === 'playing' && guard++ < 40) {
+    if (g.need() === 'swap') {
+      const before = g.hands[0].map(Boolean);
+      assert.equal(g.swap(0), null);
+      assert.deepEqual(g.hands[0].map(Boolean), before);
+      continue;
+    }
+    const hand = g.hands[0].slice();
+    let placed = -1;
+    for (let h = 0; h < hand.length && placed < 0; h++) {
+      if (!hand[h]) continue;
+      for (const [cx, cy] of g.board.targets()) {
+        const p = g.board.placementsCovering(hand[h], cx, cy).find((q) => !g.board.check(hand[h], q.r, q.x, q.y));
+        if (p) { assert.equal(g.place(0, h, p.r, p.x, p.y), null); placed = h; break; }
+      }
+    }
+    assert.ok(placed >= 0);
+    assert.equal(g.hands[0].length, 3);
+    hand.forEach((id, h) => { if (h !== placed) assert.equal(g.hands[0][h], id); });
+  }
 });

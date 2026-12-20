@@ -1,6 +1,7 @@
-// Alcatraz — a player's phone. Shows your own cards and your own view of the
-// table. You can look around and try cards out any time; the Place button only
-// works on your turn, and the TV double-checks every move.
+// Alcatraz — a player's phone. Shows your own cards floating over your own view
+// of the table. Drag a card onto the table to try it there, tap a card (in your
+// hand or on the table) to turn it 90 degrees, and press Place to lay it down.
+// The TV double-checks every move.
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -13,6 +14,7 @@
     'not-your-turn': 'Wait for your turn.',
     'has-a-move': 'One of your cards still fits somewhere.',
   };
+  const MOVE = 8; // pixels a finger travels before a press becomes a drag
 
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -21,9 +23,16 @@
   let id = store.get('alc-id');
   if (!id) { id = Math.random().toString(36).slice(2, 12); store.set('alc-id', id); }
 
+  let savedRot = [0, 0, 0];
+  try { const r = JSON.parse(store.get('alc-rot')); if (Array.isArray(r) && r.length === 3) savedRot = r.map((n) => (n | 0) & 3); } catch (e) { /* none yet */ }
+
   const S = {
-    ws: null, joined: false, lastMsg: 0, st: null, boardKey: '',
-    sel: -1, anchor: null, places: [], pi: 0, fitted: false, rejected: false,
+    ws: null, joined: false, lastMsg: 0, st: null, boardKey: '', lastBoardKey: '', handKey: '',
+    fitted: false, rejected: false,
+    rot: savedRot,   // how each of the three hand spots is turned (0-3 quarter turns)
+    pending: null,   // { h, r, x, y }: a card out on the table, not yet placed
+    drag: null,      // a card being dragged (see the pointer code)
+    sent: false,     // Place was pressed; waiting for the TV
   };
 
   // ---- connection ----------------------------------------------------------------
@@ -63,7 +72,7 @@
 
   function onMessage(m) {
     if (m.t === 'state') { S.st = m; render(); }
-    else if (m.t === 'oops') { setWhy(WHY[m.why] || 'That move didn’t work.', 'bad'); }
+    else if (m.t === 'oops') { S.sent = false; updateGhost(); setWhy(WHY[m.why] || 'That move didn’t work.', 'bad'); }
     else if (m.t === 'reject') {
       S.rejected = true;
       showNote(m.why === 'full' ? 'Table’s full' : 'Game in progress',
@@ -87,6 +96,8 @@
     return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
+  const myTurn = () => !!S.st && S.st.phase === 'playing' && S.st.turn === S.st.you;
+
   function render() {
     const st = S.st;
     if (!st) return;
@@ -96,8 +107,8 @@
       show('wait');
       $('end').classList.add('hidden');
       S.fitted = false;
-      S.sel = -1;
-      S.anchor = null;
+      S.pending = null;
+      S.drag = null;
       $('you-dot').style.background = me.color;
       $('you-name').textContent = me.name;
       if (document.activeElement !== $('rename')) $('rename').value = me.name;
@@ -128,56 +139,103 @@
 
   function renderGame() {
     const st = S.st;
-    const key = JSON.stringify(st.board);
-    if (key !== S.boardKey) {
-      S.boardKey = key;
+    const boardKey = JSON.stringify(st.board);
+    const handKey = JSON.stringify(st.hand);
+    if (boardKey !== S.boardKey) {
+      S.boardKey = boardKey;
       view.setCards(st.board);
-      S.anchor = null;
-      S.places = [];
-      view.ghost = null;
-      view.anchor = null;
     }
-    if (!S.fitted) { view.resize(); view.fit(0.8, 90); S.fitted = true; }
-    const mine = st.turn === st.you && st.phase === 'playing';
+    // a card waiting on the table goes back to the hand if the table, the hand or the turn moved on
+    if (boardKey !== S.lastBoardKey || handKey !== S.handKey || !myTurn()) {
+      S.pending = null;
+      S.sent = false;
+      if (S.drag && !myTurn()) cancelDrag();
+    }
+    S.lastBoardKey = boardKey;
+    S.handKey = handKey;
+    if (!S.fitted) { view.resize(); fitView(); S.fitted = true; }
+
+    const mine = myTurn();
     const who = st.players[st.turn];
     $('status').textContent = st.phase !== 'playing' ? (st.phase === 'won' ? 'Locked down' : 'Escaped') : mine ? 'Your turn' : `${who ? who.name : '…'}’s turn`;
     $('status').classList.toggle('mine', mine);
-    $('sub').textContent = st.phase !== 'playing' ? '' : mine ? (st.need === 'swap' ? 'None of your cards fit anywhere' : 'Pick a card, then tap the table') : 'Look around and plan your next card';
+    $('sub').textContent = st.phase !== 'playing' ? '' : mine
+      ? (st.need === 'swap' ? 'None of your cards fit anywhere' : 'Drag a card onto the table. Tap a card to turn it.')
+      : 'Look around the table and plan your move';
     $('open').textContent = st.open;
     $('pile').textContent = st.pile;
-    if (S.sel >= st.hand.length) S.sel = -1;
-    $('hand').innerHTML = st.hand.map((cid, i) =>
-      `<button data-i="${i}" class="${i === S.sel ? 'sel' : ''}" aria-label="${esc(ALC.DESIGNS[cid].name)}"><img src="${ART.url(cid)}" alt=""></button>`).join('') +
-      '<span class="empty"></span>'.repeat(Math.max(0, 3 - st.hand.length));
-    const swap = mine && st.need === 'swap';
-    $('swap').classList.toggle('hidden', !swap);
-    $('place').classList.toggle('hidden', swap);
-    $('turn').classList.toggle('hidden', swap);
+    renderHand();
     updateGhost();
   }
 
-  // ---- trying a card out on the table ---------------------------------------------
+  function renderHand() {
+    const st = S.st;
+    const hand = $('hand');
+    hand.classList.toggle('off', !myTurn());
+    let html = '';
+    for (let h = 0; h < 3; h++) {
+      const cid = st.hand[h];
+      const out = (S.pending && S.pending.h === h) || (S.drag && S.drag.h === h);
+      const cls = !cid ? 'none' : out ? 'out' : '';
+      const img = cid ? `<img src="${ART.url(cid)}" alt="${esc(ALC.DESIGNS[cid].name)}" style="--r:${S.rot[h] * 90}deg">` : '';
+      html += `<div class="slot ${cls}" data-h="${h}">${img}</div>`;
+    }
+    hand.innerHTML = html;
+  }
+
+  function setRot(h, r) {
+    S.rot[h] = r & 3;
+    store.set('alc-rot', JSON.stringify(S.rot));
+    const img = $('hand').querySelector(`.slot[data-h="${h}"] img`);
+    if (img) img.style.setProperty('--r', S.rot[h] * 90 + 'deg');
+  }
+
+  // ---- the card out on the table ----------------------------------------------------
   function updateGhost() {
     const st = S.st;
-    const cid = S.sel >= 0 ? st.hand[S.sel] : null;
-    view.anchor = S.anchor;
-    if (!cid || !S.anchor) {
+    if (!st || st.phase !== 'playing') { view.ghost = null; hideActions(); redraw(); return; }
+    const mine = myTurn();
+    const d = S.drag;
+    let g = null;
+    if (d) g = d.onTable ? d : null;   // held over the hand or the trash: nothing on the table
+    else if (S.pending) g = S.pending;
+    let why = null;
+    if (g) {
+      const cid = st.hand[g.h];
+      why = view.board.check(cid, g.r, g.x, g.y);
+      view.ghost = { id: cid, r: g.r, x: g.x, y: g.y, ok: !why };
+    } else {
       view.ghost = null;
-      $('turn').disabled = true;
-      $('place').disabled = true;
-      setWhy(cid ? 'Tap the table where it should go.' : st.turn === st.you && st.need === 'play' ? 'Pick a card from your hand.' : '', '');
-      redraw();
-      return;
     }
-    const p = S.places[S.pi];
-    const why = view.board.check(cid, p.r, p.x, p.y);
-    view.ghost = { id: cid, r: p.r, x: p.x, y: p.y, ok: !why };
-    $('turn').disabled = S.places.length < 2;
-    const mine = st.turn === st.you && st.phase === 'playing';
-    $('place').disabled = !!why || !mine;
-    if (why) setWhy(WHY[why], 'bad');
-    else setWhy(mine ? 'It fits. Tap Place.' : 'It fits. Wait for your turn to place it.', 'ok');
+    // while another card is dragged, the one waiting on the table stays there, fainter
+    view.parked = null;
+    if (d && S.pending) {
+      const p = S.pending;
+      view.parked = { id: st.hand[p.h], r: p.r, x: p.x, y: p.y, ok: !p.why };
+    }
+    if (S.pending && !d) S.pending.why = why;
+
+    const swap = mine && st.need === 'swap';
+    $('swap').classList.toggle('hidden', !swap || !!d);
+    $('place').classList.toggle('hidden', !S.pending || !!d || swap);
+    if (d) {
+      if (d.onTable) setWhy(why ? WHY[why] : 'It fits here.', why ? 'bad' : 'ok');
+      else setWhy(inside($('trash'), d.cx, d.cy, 18) || d.from === 'table' ? 'Let go to put it back in your hand.' : '', 'info');
+    } else if (S.pending) {
+      $('place').disabled = !!why || S.sent;
+      if (S.sent) setWhy('Placing…', 'info');
+      else if (why) setWhy(WHY[why], 'bad');
+      else setWhy('It fits. Tap it to turn it, or press Place.', 'ok');
+    } else {
+      setWhy('', '');
+    }
     redraw();
+  }
+
+  function hideActions() {
+    $('place').classList.add('hidden');
+    $('swap').classList.add('hidden');
+    setWhy('', '');
   }
 
   function setWhy(text, cls) {
@@ -186,17 +244,20 @@
     w.className = 'why ' + (cls || '');
   }
 
-  function aim(cell) {
-    const cid = S.st.hand[S.sel];
-    S.anchor = cell;
-    S.places = view.board.placementsCovering(cid, cell[0], cell[1]);
-    // start on a way that fits here, if there is one
-    const ok = S.places.findIndex((p) => !view.board.check(cid, p.r, p.x, p.y));
-    S.pi = ok >= 0 ? ok : 0;
+  // Turn a card on the table a quarter turn, keeping the half you tapped where it is.
+  function turnPending(cell) {
+    const p = S.pending;
+    const cid = S.st.hand[p.h];
+    let half = ALC.orient(cid, p.r).cells.findIndex((c) => p.x + c.dx === cell[0] && p.y + c.dy === cell[1]);
+    if (half < 0) half = 0;
+    const r = (p.r + 1) & 3;
+    const c = ALC.orient(cid, r).cells[half];
+    S.pending = { h: p.h, r, x: cell[0] - c.dx, y: cell[1] - c.dy };
+    setRot(p.h, r);
     updateGhost();
   }
 
-  // ---- the table: drag to look around, pinch to zoom, tap to aim -------------------
+  // ---- the table: drag to look around, pinch to zoom --------------------------------
   const view = new BoardView($('table'), {});
   ART.load(110).then((art) => { view.art = art; redraw(); });
   let drawQueued = false;
@@ -206,127 +267,209 @@
     requestAnimationFrame(() => { drawQueued = false; view.draw(); });
   }
 
-  const ptrs = new Map();
-  let gesture = null; // { kind: 'pan' | 'ghost' | 'pinch', ... }
-  const canvas = $('table');
-  const local = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-
-  function onGhost(px, py) {
-    const g = view.ghost;
-    if (!g) return false;
-    const [cx, cy] = view.toCell(px, py);
-    const o = ALC.orient(g.id, g.r);
-    return o.cells.some((c) => g.x + c.dx === cx && g.y + c.dy === cy);
+  function fitView() {
+    view.pad = { top: 10, left: 10, right: 10, bottom: $('hand').getBoundingClientRect().height + 30 };
+    view.fit(0.6, 90);
   }
 
+  const canvas = $('table');
+  const canvasXY = (cx, cy) => { const r = canvas.getBoundingClientRect(); return [cx - r.left, cy - r.top]; };
+  function inside(el, x, y, grow = 0) {
+    if (el.classList.contains('hidden')) return false;
+    const r = el.getBoundingClientRect();
+    return x >= r.left - grow && x <= r.right + grow && y >= r.top - grow && y <= r.bottom + grow;
+  }
+
+  function onPending(px, py) {
+    const p = S.pending;
+    if (!p) return null;
+    const cell = view.toCell(px, py);
+    const cid = S.st.hand[p.h];
+    return ALC.orient(cid, p.r).cells.some((c) => p.x + c.dx === cell[0] && p.y + c.dy === cell[1]) ? cell : null;
+  }
+
+  // Dragging a card. from: 'hand' or 'table'. grab: where the finger holds the card,
+  // in cells from the card's top-left corner, so it doesn't jump under the finger.
+  function startDrag(d) {
+    S.drag = d;
+    $('trash').classList.remove('hidden');
+    renderHand();
+    moveDrag(d.cx, d.cy);
+  }
+
+  function moveDrag(clientX, clientY) {
+    const d = S.drag;
+    d.cx = clientX;
+    d.cy = clientY;
+    const overTrash = inside($('trash'), clientX, clientY, 18);
+    const overHand = inside($('hand'), clientX, clientY, 6);
+    d.onTable = inside(canvas, clientX, clientY) && !overHand && !overTrash;
+    $('trash').classList.toggle('hot', overTrash);
+    if (d.onTable) {
+      const [px, py] = canvasXY(clientX, clientY);
+      const fx = (px - view.ox) / view.s, fy = (py - view.oy) / view.s;
+      d.x = Math.round(fx - d.grab[0]);
+      d.y = Math.round(fy - d.grab[1]);
+      dragImg(null);
+    } else {
+      dragImg(S.st.hand[d.h], d.r, clientX, clientY);
+    }
+    updateGhost();
+  }
+
+  // the card picture that follows the finger over the hand and the trash
+  function dragImg(cid, r, x, y) {
+    const img = $('dragimg');
+    if (!cid) { img.classList.add('hidden'); return; }
+    const src = ART.url(cid);
+    if (img.getAttribute('src') !== src) img.src = src;
+    img.style.transform = `translate(${x - 26}px, ${y - 104}px) rotate(${r * 90}deg)`;
+    img.classList.remove('hidden');
+  }
+
+  function cancelDrag() {
+    S.drag = null;
+    $('trash').classList.add('hidden');
+    $('trash').classList.remove('hot');
+    dragImg(null);
+  }
+
+  function endDrag() {
+    const d = S.drag;
+    cancelDrag();
+    if (d.onTable) {
+      // the card goes down here; any other card waiting on the table goes back to the hand
+      S.pending = { h: d.h, r: d.r, x: d.x, y: d.y };
+      setRot(d.h, d.r);
+    } else if (d.from === 'table') {
+      S.pending = null; // dropped on the trash or the hand: back to the hand
+    }
+    renderHand();
+    updateGhost();
+  }
+
+  // ---- pointer handling: one finger at a time on cards, two fingers pinch the table ----
+  const ptrs = new Map();
+  let press = null;   // { kind: 'hand' | 'ghost' | 'pan' | 'pinch', ... }
+
+  $('hand').addEventListener('pointerdown', (e) => {
+    const slot = e.target.closest('.slot');
+    if (!slot || press) return;
+    const h = +slot.dataset.h;
+    if (!S.st || !S.st.hand[h] || (S.pending && S.pending.h === h)) return;
+    e.preventDefault();
+    press = { kind: 'hand', id: e.pointerId, h, sx: e.clientX, sy: e.clientY };
+  });
+
   canvas.addEventListener('pointerdown', (e) => {
-    canvas.setPointerCapture(e.pointerId);
-    const [x, y] = local(e);
+    const [x, y] = canvasXY(e.clientX, e.clientY);
     ptrs.set(e.pointerId, [x, y]);
-    if (ptrs.size === 2) {
+    if (ptrs.size === 2 && (!press || press.kind === 'pan')) {
       const [a, b] = [...ptrs.values()];
-      gesture = { kind: 'pinch', d: Math.hypot(a[0] - b[0], a[1] - b[1]), mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 };
-    } else if (ptrs.size === 1) {
-      gesture = { kind: onGhost(x, y) ? 'ghost' : 'pan', sx: x, sy: y, lx: x, ly: y, moved: false };
+      press = { kind: 'pinch', d: Math.hypot(a[0] - b[0], a[1] - b[1]), mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 };
+      return;
+    }
+    if (press) return;
+    const cell = myTurn() && !S.sent ? onPending(x, y) : null;
+    if (cell) {
+      const p = S.pending;
+      const fx = (x - view.ox) / view.s, fy = (y - view.oy) / view.s;
+      press = { kind: 'ghost', id: e.pointerId, sx: e.clientX, sy: e.clientY, cell, grab: [fx - p.x, fy - p.y] };
+    } else {
+      press = { kind: 'pan', id: e.pointerId, sx: e.clientX, sy: e.clientY, lx: x, ly: y, moved: false };
     }
   });
 
-  canvas.addEventListener('pointermove', (e) => {
-    if (!ptrs.has(e.pointerId) || !gesture) return;
-    const [x, y] = local(e);
-    ptrs.set(e.pointerId, [x, y]);
-    if (gesture.kind === 'pinch' && ptrs.size === 2) {
+  window.addEventListener('pointermove', (e) => {
+    if (!press) return;
+    if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, canvasXY(e.clientX, e.clientY));
+    if (press.kind === 'pinch') {
+      if (ptrs.size < 2) return;
       const [a, b] = [...ptrs.values()];
       const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
       const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-      view.ox += mx - gesture.mx;
-      view.oy += my - gesture.my;
-      view.zoomAt(mx, my, d / gesture.d);
-      Object.assign(gesture, { d, mx, my });
+      view.ox += mx - press.mx;
+      view.oy += my - press.my;
+      view.zoomAt(mx, my, d / press.d);
+      Object.assign(press, { d, mx, my });
       redraw();
       return;
     }
-    if (Math.hypot(x - gesture.sx, y - gesture.sy) > 8) gesture.moved = true;
-    if (!gesture.moved) return;
-    if (gesture.kind === 'pan') {
-      view.ox += x - gesture.lx;
-      view.oy += y - gesture.ly;
+    if (e.pointerId !== press.id) return;
+    const far = Math.hypot(e.clientX - press.sx, e.clientY - press.sy) > MOVE;
+    if (press.kind === 'pan') {
+      if (!far && !press.moved) return;
+      press.moved = true;
+      const [x, y] = canvasXY(e.clientX, e.clientY);
+      view.ox += x - press.lx;
+      view.oy += y - press.ly;
+      press.lx = x;
+      press.ly = y;
       redraw();
-    } else if (gesture.kind === 'ghost') {
-      const cell = view.toCell(x, y);
-      if (!S.anchor || cell[0] !== S.anchor[0] || cell[1] !== S.anchor[1]) {
-        // keep the same turn of the card while dragging it
-        const cur = S.places[S.pi];
-        const g = view.ghost;
-        const cid = S.st.hand[S.sel];
-        const half = ALC.orient(cid, cur.r).cells.findIndex((c) => g.x + c.dx === S.anchor[0] && g.y + c.dy === S.anchor[1]);
-        S.anchor = cell;
-        S.places = view.board.placementsCovering(cid, cell[0], cell[1]);
-        const c = ALC.orient(cid, cur.r).cells[Math.max(0, half)];
-        const same = S.places.findIndex((p) => p.r === cur.r && p.x === cell[0] - c.dx && p.y === cell[1] - c.dy);
-        S.pi = same >= 0 ? same : 0;
-        updateGhost();
-      }
+      return;
     }
-    gesture.lx = x;
-    gesture.ly = y;
+    if (!S.drag && far && !press.dragless) {
+      if (press.kind === 'hand') {
+        // the hand is greyed out when it isn't your turn: no dragging cards out then
+        if (!myTurn() || S.sent || S.st.need !== 'play') { press.dragless = true; return; }
+        const o = ALC.orient(S.st.hand[press.h], S.rot[press.h]);
+        // held by the middle, a little above the finger so the finger doesn't hide it
+        startDrag({ from: 'hand', h: press.h, r: S.rot[press.h], grab: [o.w / 2, o.h / 2 + 0.6], cx: e.clientX, cy: e.clientY });
+      } else if (press.kind === 'ghost') {
+        const p = S.pending;
+        S.pending = null;
+        startDrag({ from: 'table', h: p.h, r: p.r, grab: press.grab, cx: e.clientX, cy: e.clientY });
+      }
+      return;
+    }
+    if (S.drag) moveDrag(e.clientX, e.clientY);
   });
 
-  function end(e) {
-    if (!ptrs.has(e.pointerId)) return;
+  function release(e) {
     ptrs.delete(e.pointerId);
-    if (gesture && gesture.kind !== 'pinch' && !gesture.moved && ptrs.size === 0) {
-      // a tap: aim the selected card at this cell (tapping the ghost turns it instead)
-      if (S.sel >= 0 && S.st && S.st.phase === 'playing') {
-        const cell = view.toCell(gesture.sx, gesture.sy);
-        if (gesture.kind === 'ghost' && S.places.length > 1) turn();
-        else if (!view.board.cells.has(cell[0] + ',' + cell[1])) aim(cell);
+    if (!press) return;
+    if (press.kind === 'pinch') {
+      if (ptrs.size === 0) press = null;
+      else {
+        const [id2, [x, y]] = [...ptrs.entries()][0];
+        const r = canvas.getBoundingClientRect();
+        press = { kind: 'pan', id: id2, sx: x + r.left, sy: y + r.top, lx: x, ly: y, moved: true };
       }
+      return;
     }
-    if (ptrs.size === 0) gesture = null;
-    else if (ptrs.size === 1) {
-      const [x, y] = [...ptrs.values()][0];
-      gesture = { kind: 'pan', sx: x, sy: y, lx: x, ly: y, moved: true };
+    if (e.pointerId !== press.id) return;
+    const p = press;
+    press = null;
+    if (S.drag) {
+      if (e.type === 'pointercancel' && S.drag.from === 'hand') { cancelDrag(); renderHand(); updateGhost(); }
+      else endDrag();
+      return;
     }
+    if (e.type === 'pointercancel' || p.dragless) return;
+    // a tap turns the card a quarter turn
+    if (p.kind === 'hand') setRot(p.h, S.rot[p.h] + 1);
+    else if (p.kind === 'ghost') turnPending(p.cell);
   }
-  canvas.addEventListener('pointerup', end);
-  canvas.addEventListener('pointercancel', end);
+  window.addEventListener('pointerup', release);
+  window.addEventListener('pointercancel', release);
+
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
-    const [x, y] = local(e);
+    const [x, y] = canvasXY(e.clientX, e.clientY);
     view.zoomAt(x, y, Math.exp(-e.deltaY * 0.0015));
     redraw();
   }, { passive: false });
 
-  function turn() {
-    if (S.places.length < 2) return;
-    S.pi = (S.pi + 1) % S.places.length;
-    updateGhost();
-  }
-
   // ---- buttons ---------------------------------------------------------------------
-  $('hand').addEventListener('click', (e) => {
-    const b = e.target.closest('button[data-i]');
-    if (!b) return;
-    const i = +b.dataset.i;
-    S.sel = S.sel === i ? -1 : i;
-    for (const el of $('hand').querySelectorAll('button')) el.classList.toggle('sel', +el.dataset.i === S.sel);
-    if (S.sel >= 0 && S.anchor) aim(S.anchor);
-    else updateGhost();
-  });
-  $('turn').onclick = turn;
   $('place').onclick = () => {
-    const g = view.ghost;
-    if (!g || !g.ok) return;
-    send({ t: 'place', h: S.sel, r: g.r, x: g.x, y: g.y });
-    S.sel = -1;
-    S.anchor = null;
-    view.ghost = null;
-    $('place').disabled = true;
-    setWhy('Placing…', '');
+    const p = S.pending;
+    if (!p || p.why || S.sent || !myTurn()) return;
+    S.sent = true;
+    send({ t: 'place', h: p.h, r: p.r, x: p.x, y: p.y });
+    updateGhost();
   };
   $('swap').onclick = () => send({ t: 'swap' });
-  $('fit').onclick = () => { view.fit(0.8, 90); redraw(); };
+  $('fit').onclick = () => { fitView(); redraw(); };
   $('again').onclick = () => send({ t: 'again' });
   $('start').onclick = () => send({ t: 'start' });
   $('side-normal').onclick = () => send({ t: 'side', side: 'normal' });
@@ -364,6 +507,7 @@
     connect();
   }
 
+  // for automated tests
   window.ALC_PAD = S;
   window.ALC_PAD_VIEW = view;
 })();

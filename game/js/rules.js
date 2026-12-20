@@ -220,6 +220,7 @@
 
   class Game {
     // players: number of seats (1-6). side: 'normal' or 'easy'.
+    // Each hand keeps three spots; a spot is null once the pile has run out.
     constructor(players, side, rand) {
       this.players = players;
       this.side = side === 'easy' ? 'easy' : 'normal';
@@ -245,7 +246,7 @@
     canPlay(seat) {
       const tried = new Set();
       for (const id of this.hands[seat]) {
-        if (tried.has(id)) continue;
+        if (!id || tried.has(id)) continue;
         tried.add(id);
         if (this.board.fitsAnywhere(id)) return true;
       }
@@ -266,8 +267,8 @@
       const why = this.board.check(id, r, x, y);
       if (why) return why;
       this.board.put(id, r, x, y);
-      this.hands[seat].splice(handIndex, 1);
-      this.hands[seat].push(...this.draw(1));
+      // the new card takes the same spot in the hand (an empty spot once the pile is gone)
+      this.hands[seat][handIndex] = this.draw(1)[0] || null;
       this.moves++;
       this.last = { seat, kind: 'place', id, x, y, r };
       if (this.openCount() === 0) {
@@ -285,8 +286,8 @@
       if (this.canPlay(seat)) return 'has-a-move';
       if (!this.deck.length) return 'empty-deck';
       const hand = this.hands[seat];
-      this.deck.unshift(...hand);
-      this.hands[seat] = this.draw(hand.length || 3);
+      this.deck.unshift(...hand.filter(Boolean));
+      this.hands[seat] = hand.map((id) => (id ? this.draw(1)[0] || null : null));
       this.last = { seat, kind: 'swap' };
       this.next();
       return null;
@@ -301,7 +302,7 @@
     settle() {
       // Escape: no card left anywhere (hands or pile) fits on the table.
       const ids = new Set(this.deck);
-      for (const h of this.hands) for (const id of h) ids.add(id);
+      for (const h of this.hands) for (const id of h) if (id) ids.add(id);
       let any = false;
       for (const id of ids) if (this.board.fitsAnywhere(id)) { any = true; break; }
       if (!any) {
