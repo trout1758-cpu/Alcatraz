@@ -643,6 +643,7 @@
       removed: p.removed,
       phase: s.phase,
       turn: s.turn,
+      actor: s.phase === 'setup' ? setupSeat(s) : s.turn,
       mine,
       owe: s.owed[seat] || 0,
       dice: s.dice,
@@ -669,7 +670,7 @@
   function badges(s) {
     return s.seats.map((p, k) => ({
       seat: k,
-      vp: score(s, k),
+      vp: score(s, k, { hidden: s.phase === 'over' }),
       cards: count(p.hand),
       devs: p.devs.length + p.newDevs.length,
       knights: p.knights,

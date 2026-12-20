@@ -1,0 +1,390 @@
+// Settlers — the tablet's referee: phones in, messages out. No drawing here; the
+// 3D view listens to `emit` and turns taps on the board into tap().
+//
+//   TABLE.create({ send(pad, msg), emit(event), now(), seed })
+//   TABLE.restore(snapshotJson, deps)
+//
+// Phones send { t: 'hb' | 'name' | 'claim' | 'want' | 'confirm' | 'cancel' | 'throw' | 'act' }.
+// A placement (a setup piece, a build, the robber) is "pending": its spots glow
+// on the board, a tap picks one, and only the player whose piece it is can Confirm.
+(function (root) {
+  'use strict';
+  const req = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
+  const RULES = req('RULES', './rules.js');
+  const CPU = req('CPU', './cpu.js');
+  const SEATS = req('SEATS', './seats.js');
+  const BOARD = req('BOARD', './board.js');
+  const G = BOARD.GRAPH;
+
+  const CPU_STEP = 900;      // ms between CPU moves
+  const CPU_AFTER_ROLL = 1800; // let the dice land first
+  const CPU_ANSWER = 1200;   // a CPU "thinks" before answering an offer
+  const AWAY_DISCARD = 30000;
+  // what a phone may pass straight to the rules
+  const ACTS = ['discard', 'steal', 'buyDev', 'play', 'bankTrade', 'offer', 'answer', 'counter', 'confirmTrade', 'cancelOffer', 'endTurn', 'endRoadBuilding'];
+  const TAP_KIND = { settlement: 'vertex', city: 'vertex', road: 'edge', robber: 'hex' };
+
+  function create(deps, saved) {
+    const T = {
+      seats: saved ? saved.seats : SEATS.create(),
+      opts: saved ? saved.opts : { layout: 'random', tokens: 'random', timer: 0 },
+      state: saved ? saved.state : null,
+      pending: null,
+      seed: saved ? saved.seed : (deps.seed >>> 0) || 1,
+    };
+    const pads = new Map(); // pad -> { phone, name }
+    let cpuAt = 0;
+    const offerSeen = {};   // offer id -> when it was first seen
+    let turnKey = '', turnAt = 0;
+    const awaySince = {};   // seat -> when its phone went away
+
+    const now = () => deps.now();
+    const entry = (seat) => SEATS.bySeat(T.seats, seat);
+    // a phone can be on two connections for a moment (a new one before the old one drops)
+    const padsOfSeat = (seat) => {
+      const e = entry(seat);
+      if (!e || !e.phone) return [];
+      return [...pads].filter(([, p]) => p.phone === e.phone).map(([pad]) => pad);
+    };
+    const seatOfPad = (pad) => {
+      const p = pads.get(pad);
+      const e = p && SEATS.byPhone(T.seats, p.phone);
+      return e && !e.gone ? e.seat : null;
+    };
+    const robot = (seat) => SEATS.robot(T.seats, seat);
+    const names = () => T.seats.list.slice().sort((a, b) => a.seat - b.seat).map((e) => ({ name: e.name, color: e.color, cpu: e.cpu || e.auto }));
+    const you = (seat) => { const e = entry(seat); return { seat, name: e.name, color: e.color }; };
+    const canStart = () => !T.state && T.seats.list.length >= 3 && T.seats.list.length <= SEATS.MAX;
+
+    // ---- who is acting, and what glows -------------------------------------------
+    function actor() {
+      const s = T.state;
+      if (!s || s.phase === 'over') return null;
+      if (s.phase === 'setup') return RULES.setupSeat(s);
+      return s.turn;
+    }
+
+    // setup pieces, the robber and free roads open by themselves; builds open on 'want'
+    function refreshPending() {
+      const s = T.state;
+      const old = T.pending;
+      let next = null;
+      if (s && s.phase !== 'over') {
+        const seat = actor();
+        if (s.phase === 'setup') next = { seat, kind: s.setup.step, auto: true };
+        else if (s.phase === 'robber') next = { seat, kind: 'robber', auto: true };
+        else if (s.phase === 'roadBuilding') next = { seat, kind: 'road', auto: true, free: true };
+        else if (s.phase === 'main' && old && !old.auto && old.seat === seat) next = { seat, kind: old.kind, auto: false };
+      }
+      if (next) {
+        next.spots = next.kind === 'robber'
+          ? G.hexes.map((h) => h.id).filter((h) => h !== s.board.robber)
+          : RULES.spots(s, next.seat, next.kind);
+        next.free = !!next.free;
+        next.at = old && old.seat === next.seat && old.kind === next.kind && next.spots.includes(old.at) ? old.at : null;
+        if (!next.spots.length) next = null;
+      }
+      const changed = JSON.stringify(old) !== JSON.stringify(next);
+      T.pending = next;
+      if (changed) deps.emit({ t: 'pending' });
+    }
+
+    // ---- telling everyone ------------------------------------------------------------
+    // the host: the first person (not a CPU) still in the lobby
+    const hostSeat = () => {
+      const people = T.seats.list.filter((e) => !e.cpu && !e.gone).sort((a, b) => a.seat - b.seat);
+      return people.length ? people[0].seat : null;
+    };
+    function sendLobby(pad, seat) {
+      deps.send(pad, { t: 'lobby', you: you(seat), seats: names(), canStart: canStart(), host: seat === hostSeat() });
+    }
+    function sendState(pad, seat) {
+      const p = T.pending && T.pending.seat === seat ? { piece: T.pending.kind, ready: T.pending.at !== null } : null;
+      deps.send(pad, { t: 'state', view: RULES.view(T.state, seat), you: you(seat), names: names(), pending: p });
+    }
+    function sendTo(pad) {
+      const seat = seatOfPad(pad);
+      if (seat === null) return;
+      if (T.state) sendState(pad, seat); else sendLobby(pad, seat);
+    }
+    function broadcast() {
+      for (const pad of pads.keys()) sendTo(pad);
+    }
+    function changed() {
+      refreshPending();
+      broadcast();
+    }
+
+    function run(seat, action) {
+      const r = RULES.apply(T.state, seat, action);
+      if (!r.ok) return r;
+      deps.emit({ t: 'rules', events: r.events });
+      if (T.state.phase === 'over') deps.emit({ t: 'over', seat: T.state.winner });
+      changed();
+      return r;
+    }
+
+    function roll(seat, power, angle) {
+      const r = RULES.apply(T.state, seat, { t: 'roll' });
+      if (!r.ok) return r;
+      deps.emit({ t: 'throw', seat, edge: entry(seat).edge, power, angle, dice: T.state.dice.slice() });
+      deps.emit({ t: 'rules', events: r.events });
+      changed();
+      return r;
+    }
+
+    // ---- lobby ------------------------------------------------------------------------
+    T.join = ({ pad, phone, name }) => {
+      name = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 16);
+      pads.set(pad, { phone, name });
+      const r = SEATS.join(T.seats, { phone, name });
+      if (r.kind === 'ask') { deps.send(pad, { t: 'ask', choices: r.choices }); return; }
+      if (r.kind === 'watch') { deps.send(pad, { t: 'watch' }); return; }
+      delete awaySince[r.seat];
+      deps.emit({ t: 'seats' });
+      if (T.state) sendTo(pad); else broadcast();
+    };
+
+    T.leave = (pad) => {
+      const p = pads.get(pad);
+      if (!p) return;
+      const seat = seatOfPad(pad);
+      pads.delete(pad);
+      if ([...pads.values()].some((q) => q.phone === p.phone)) return; // still here on another connection
+      SEATS.leave(T.seats, p.phone);
+      if (seat !== null) awaySince[seat] = now();
+      deps.emit({ t: 'seats' });
+      if (!T.state) broadcast();
+    };
+
+    T.addCpu = () => {
+      if (!SEATS.addCpu(T.seats)) return false;
+      deps.emit({ t: 'seats' });
+      broadcast();
+      return true;
+    };
+    T.drop = (seat) => {
+      const e = entry(seat);
+      if (!e || !SEATS.drop(T.seats, seat)) return false;
+      for (const [pad, p] of pads) if (p.phone === e.phone && e.phone) deps.send(pad, { t: 'reject', why: 'removed' });
+      deps.emit({ t: 'seats' });
+      broadcast();
+      return true;
+    };
+    T.moveSeat = (seat, edge, pos) => {
+      if (!SEATS.move(T.seats, seat, edge, pos)) return false;
+      deps.emit({ t: 'seats' });
+      return true;
+    };
+    T.setOption = (key, value) => {
+      if (T.state || !Object.prototype.hasOwnProperty.call(T.opts, key)) return false;
+      T.opts[key] = value;
+      deps.emit({ t: 'seats' });
+      return true;
+    };
+
+    T.start = () => {
+      if (!canStart()) return false;
+      SEATS.start(T.seats);
+      T.state = RULES.newGame({ seats: T.seats.list.length, layout: T.opts.layout, tokens: T.opts.tokens, seed: T.seed });
+      deps.emit({ t: 'start' });
+      cpuAt = now() + CPU_STEP;
+      changed();
+      return true;
+    };
+
+    // the end screen's Play again / Back to lobby: same people, a fresh island next time
+    T.again = () => {
+      // the next game: whoever is here (and the CPUs), each playing for themselves
+      T.seats.list = T.seats.list.filter((e) => !e.gone && (e.cpu || e.online));
+      for (const e of T.seats.list) e.auto = false;
+      for (const k of Object.keys(offerSeen)) delete offerSeen[k];
+      T.seats.started = false;
+      T.state = null;
+      T.pending = null;
+      T.seed = (Math.imul(T.seed, 1664525) + 1013904223) >>> 0;
+      for (const k of Object.keys(awaySince)) delete awaySince[k];
+      turnKey = '';
+      deps.emit({ t: 'seats' });
+      broadcast();
+    };
+
+    // ---- the board ------------------------------------------------------------------
+    T.tap = (kind, id) => {
+      const p = T.pending;
+      if (!p || robot(p.seat) || TAP_KIND[p.kind] !== kind || !p.spots.includes(id)) return false;
+      p.at = id;
+      deps.emit({ t: 'pending' });
+      for (const pad of padsOfSeat(p.seat)) sendTo(pad);
+      return true;
+    };
+
+    function confirm(seat) {
+      const p = T.pending;
+      if (!p || p.seat !== seat || p.at === null) return;
+      let a;
+      if (T.state.phase === 'setup') a = p.kind === 'settlement' ? { t: 'placeSettlement', v: p.at } : { t: 'placeRoad', e: p.at };
+      else if (p.kind === 'robber') a = { t: 'moveRobber', hex: p.at };
+      else a = { t: 'build', piece: p.kind, at: p.at };
+      const r = run(seat, a);
+      if (r.ok && !p.auto) { T.pending = null; changed(); }
+    }
+
+    // ---- phones -----------------------------------------------------------------------
+    T.message = (pad, m) => {
+      if (!m || typeof m !== 'object') return;
+      const p = pads.get(pad);
+      if (!p) return;
+      if (m.t === 'claim') {
+        if (SEATS.claim(T.seats, p.phone, m.seat)) { delete awaySince[m.seat]; deps.emit({ t: 'seats' }); sendTo(pad); }
+        else { const r = SEATS.join(T.seats, p); deps.send(pad, r.kind === 'ask' ? { t: 'ask', choices: r.choices } : { t: 'watch' }); }
+        return;
+      }
+      const seat = seatOfPad(pad);
+      if (seat === null) return;
+      // someone using their own phone takes their seat back from the CPU
+      if (m.t !== 'hb' && entry(seat).auto) { entry(seat).auto = false; deps.emit({ t: 'seats' }); broadcast(); }
+      if (m.t === 'name') {
+        const e = entry(seat);
+        e.name = String(m.name || '').replace(/\s+/g, ' ').trim().slice(0, 16) || e.name;
+        deps.emit({ t: 'seats' });
+        broadcast();
+        return;
+      }
+      if (m.t === 'start') { if (!T.state && seat === hostSeat()) T.start(); return; }
+      if (!T.state || T.state.phase === 'over') return;
+      switch (m.t) {
+        case 'want': {
+          if (actor() !== seat || T.state.phase !== 'main') return;
+          const v = RULES.view(T.state, seat);
+          if (!v.options.buildable[m.piece]) { deps.send(pad, { t: 'oops', why: "You can't build that now" }); return; }
+          T.pending = { seat, kind: m.piece, auto: false, at: null, spots: [] };
+          changed();
+          return;
+        }
+        case 'cancel':
+          if (T.pending && T.pending.seat === seat) {
+            if (T.pending.auto) T.pending.at = null; else T.pending = null;
+            deps.emit({ t: 'pending' });
+            changed();
+          }
+          return;
+        case 'confirm': confirm(seat); return;
+        case 'throw': {
+          const power = Math.max(0, Math.min(1, Number(m.power) || 0.5));
+          const angle = Math.max(-1, Math.min(1, Number(m.angle) || 0));
+          const r = roll(seat, power, angle);
+          if (!r.ok) { deps.send(pad, { t: 'oops', why: r.why }); return; }
+          cpuAt = Math.max(cpuAt, now() + CPU_AFTER_ROLL);
+          return;
+        }
+        case 'act': {
+          if (!m.a || !ACTS.includes(m.a.t)) return;
+          const r = run(seat, m.a);
+          if (!r.ok) deps.send(pad, { t: 'oops', why: r.why });
+          return;
+        }
+        default:
+      }
+    };
+
+    // ---- the tablet's badge menu ------------------------------------------------------
+    T.badge = (seat, choice) => {
+      if (!T.state || !entry(seat)) return false;
+      if (choice === 'skip') {
+        if (actor() !== seat) return false;
+        return run(-1, { t: 'skipTurn', seat }).ok;
+      }
+      if (choice === 'cpu') {
+        const ok = SEATS.toCpu(T.seats, seat);
+        deps.emit({ t: 'seats' });
+        broadcast();
+        return ok;
+      }
+      if (choice === 'remove') {
+        const gone = padsOfSeat(seat);
+        const r = run(-1, { t: 'removeSeat', seat });
+        if (!r.ok) return false;
+        SEATS.remove(T.seats, seat);
+        for (const pad of gone) deps.send(pad, { t: 'reject', why: 'removed' });
+        deps.emit({ t: 'seats' });
+        broadcast();
+        return true;
+      }
+      return false;
+    };
+
+    // ---- the clock ---------------------------------------------------------------------
+    T.tick = () => {
+      const s = T.state;
+      if (!s || s.phase === 'over') return;
+      const t = now();
+
+      // whose turn it is changed: restart the turn timer
+      const key = s.phase === 'setup' ? `s${s.setup.index}` : `t${s.turnNo}`;
+      if (key !== turnKey) { turnKey = key; turnAt = t; }
+
+      // CPU answers to offers
+      for (const o of s.offers) {
+        if (offerSeen[o.id] === undefined) offerSeen[o.id] = t;
+        if (t - offerSeen[o.id] < CPU_ANSWER) continue;
+        for (const k of o.to) {
+          if (o.answers[k] === null && robot(k) && o.from !== k) {
+            run(k, { t: 'answer', offer: o.id, answer: CPU.answer(s, k, o) });
+          }
+        }
+      }
+
+      // phones that are away and owe a discard
+      if (s.phase === 'discard') {
+        for (const k of Object.keys(s.owed).map(Number)) {
+          if (robot(k) || entry(k).online) continue;
+          if (awaySince[k] !== undefined && t - awaySince[k] >= AWAY_DISCARD) run(-1, { t: 'autoDiscard', seat: k });
+        }
+      }
+
+      // the turn timer
+      const a = actor();
+      if (T.opts.timer > 0 && a !== null && !robot(a) && s.phase !== 'discard' && t - turnAt >= T.opts.timer * 1000) {
+        run(-1, { t: 'skipTurn', seat: a });
+        return;
+      }
+
+      // CPU moves, one at a time
+      if (t < cpuAt) return;
+      const movers = Object.keys(s.owed).map(Number).concat(a === null ? [] : [a]);
+      for (const k of movers) {
+        if (!robot(k)) continue;
+        const act = CPU.next(s, k);
+        if (!act) continue;
+        if (act.t === 'roll') { roll(k, 0.4 + ((t / 250) % 5) / 10, 0); cpuAt = t + CPU_AFTER_ROLL; }
+        else { run(k, act); cpuAt = t + CPU_STEP; }
+        return;
+      }
+    };
+
+    T.badges = () => (T.state ? RULES.badges(T.state) : []).map((b) => {
+      const e = entry(b.seat);
+      return Object.assign(b, { name: e.name, color: e.color, edge: e.edge, pos: e.pos, online: e.online, cpu: e.cpu, auto: e.auto });
+    });
+
+    T.snapshot = () => JSON.stringify({ v: 1, seats: T.seats, opts: T.opts, state: T.state, seed: T.seed });
+
+    if (saved) {
+      // nobody's phone is connected yet after a reload
+      for (const e of T.seats.list) if (!e.cpu && !e.gone) { e.online = false; awaySince[e.seat] = now(); }
+      refreshPending();
+    }
+    return T;
+  }
+
+  function restore(json, deps) {
+    const saved = JSON.parse(json);
+    if (!saved || saved.v !== 1) return null;
+    return create(deps, saved);
+  }
+
+  const TABLE = { create, restore };
+  if (typeof module === 'object' && module.exports) module.exports = TABLE;
+  else root.TABLE = TABLE;
+})(this);

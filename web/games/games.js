@@ -25,4 +25,15 @@ window.PACK_GAMES = [
     cover: 'games/cutitout/cover.svg',
     box: { bg: '#b98a57', edge: '#7a5532', ink: '#fbf8ef', font: 'Bungee, Rubik, sans-serif' },
   },
+  {
+    id: 'settlers',
+    title: 'Settlers',
+    kind: 'Tabletop island trading game',
+    players: [3, 4],
+    minutes: '60–90',
+    tagline: 'Build roads and towns on a little island, trade with the table, and race to 10 points.',
+    about: 'Lay the tablet flat in the middle of the table: it holds a 3D island everyone builds on. Your phone is your hand of cards. Roll by flicking the dice off your phone, trade with each other or the bank, then tap a glowing spot on the tablet and confirm it on your phone to build. First to 10 points wins. CPU players can fill empty seats.',
+    cover: 'games/settlers/cover.svg',
+    box: { bg: '#1d5f80', edge: '#14465f', ink: '#ffcf6b', font: 'Bungee, Rubik, sans-serif' },
+  },
 ];

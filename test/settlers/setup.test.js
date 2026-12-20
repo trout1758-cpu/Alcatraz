@@ -70,3 +70,11 @@ test('wrong seat or wrong phase is refused with a reason and changes nothing', (
   }
   assert.equal(JSON.stringify(s), before);
 });
+
+test('the view names who is acting, in setup and after', () => {
+  const s = RULES.newGame({ seats: 3, layout: 'beginner', tokens: 'spiral', seed: 2 });
+  assert.equal(RULES.view(s, 1).actor, 0);
+  RULES.apply(s, 0, { t: 'placeSettlement', v: RULES.spots(s, 0, 'settlement')[0] });
+  RULES.apply(s, 0, { t: 'placeRoad', e: RULES.spots(s, 0, 'road')[0] });
+  assert.equal(RULES.view(s, 0).actor, 1);
+});

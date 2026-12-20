@@ -162,3 +162,11 @@ test('skipping a turn never discards for players who are there', () => {
   assert.equal(s.phase, 'roll');
   assert.equal(s.turn, 1);
 });
+
+test('badges reveal secret victory points once the game is over', () => {
+  const s = RULES.newGame({ seats: 3, layout: 'beginner', tokens: 'spiral', seed: 4 });
+  s.seats[1].devs.push('victoryPoint', 'victoryPoint');
+  assert.equal(RULES.badges(s)[1].vp, 0);
+  s.phase = 'over';
+  assert.equal(RULES.badges(s)[1].vp, 2);
+});

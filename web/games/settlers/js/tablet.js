@@ -1,0 +1,390 @@
+// Settlers — the tablet page. The tablet is the referee (TABLE) and draws the island.
+// Phones talk to it through the pack's local server: /ws?role=game.
+import { createWorld } from './view/world.js';
+import { buildIsland } from './view/island.js';
+import { createPieces } from './view/pieces.js';
+import { createCamera } from './view/camera.js';
+import { createDice } from './view/dice.js';
+import { createOverlay, cardsText, RES_ICON } from './view/overlay.js';
+import { createSfx } from './view/sfx.js';
+
+const { TABLE, RULES, SEATS, PACK, BOARD } = window;
+const SAVE = 'settlers-save';
+const $ = (id) => document.getElementById(id);
+const sfx = createSfx();
+
+// ---- the 3D world ---------------------------------------------------------------------
+const world = createWorld($('world'));
+let island = null, pieces = null;
+let glowKey = '';
+// the camera keeps one handle while islands come and go
+const islandRef = {
+  hexAt: (x, y) => (island ? island.hexAt(x, y) : null),
+  hexPos: (h, y) => island.hexPos(h, y),
+  faceEdge: (e) => island && island.faceEdge(e),
+};
+const camera = createCamera(world, islandRef, { onTap });
+const dice = createDice(world);
+
+function showIsland(board) {
+  if (island) island.dispose();
+  if (pieces) pieces.dispose();
+  island = buildIsland(world, board);
+  pieces = createPieces(world, island);
+  glowKey = '';
+}
+// before a game: a sample island (the beginner layout) sits behind the lobby
+showIsland(RULES.newGame({ seats: 4, layout: 'beginner', tokens: 'spiral', seed: 1 }).board);
+
+// ---- the overlay ------------------------------------------------------------------------
+const overlay = createOverlay($('hud'), {
+  move: (seat, edge, pos) => T.moveSeat(seat, edge, pos),
+  drop: (seat) => T.drop(seat),
+  badge: (seat, choice) => T.badge(seat, choice),
+  menuInfo: (seat) => {
+    const e = SEATS.bySeat(T.seats, seat);
+    if (!T.state || !e || e.gone || T.state.phase === 'over') return null;
+    return { name: e.name, canSkip: actor() === seat, canCpu: !e.cpu && !e.auto, canRemove: true };
+  },
+  relayout: () => schedule(),
+});
+
+// ---- the referee ------------------------------------------------------------------------
+const pads = new Set();
+const padInfo = new Map(); // pad -> { pad, phone, name }, to hand to a resumed game
+// while the Resume question is up, phones wait: nothing joins the lobby and nothing is saved
+let asking = false;
+let ws = null;
+const enc = new TextEncoder(), dec = new TextDecoder();
+
+function send(pad, msg) {
+  if (!ws || ws.readyState !== 1) return;
+  const body = enc.encode(JSON.stringify(msg));
+  const out = new Uint8Array(body.length + 1);
+  out[0] = pad;
+  out.set(body, 1);
+  ws.send(out);
+}
+
+const deps = { send, emit, now: () => Date.now(), seed: (Math.random() * 2 ** 32) >>> 0 };
+let T = TABLE.create(deps);
+
+function actor() {
+  const s = T.state;
+  if (!s || s.phase === 'over') return null;
+  return s.phase === 'setup' ? RULES.setupSeat(s) : s.turn;
+}
+const entry = (seat) => SEATS.bySeat(T.seats, seat);
+const colors = () => T.seats.list.slice().sort((a, b) => a.seat - b.seat).map((e) => e.color);
+const nameOf = (seat) => (entry(seat) ? entry(seat).name : 'Someone');
+
+// ---- what the referee tells the view -------------------------------------------------------
+let lastActor = null;
+let diceBusy = Promise.resolve();
+let diceAway = 0;
+function emit(ev) {
+  switch (ev.t) {
+    case 'start':
+      showIsland(T.state.board);
+      lastActor = null;
+      $('lobby').classList.add('hidden');
+      $('win').classList.add('hidden');
+      sfx.play('start');
+      break;
+    case 'throw': {
+      sfx.play('dice');
+      clearTimeout(diceAway);
+      diceBusy = dice.roll(ev).then(() => {
+        sfx.play('land');
+        diceAway = setTimeout(() => dice.clear(), 3500); // off the board before they hide a number
+      });
+      break;
+    }
+    case 'rules':
+      // what a roll pays out shows once the dice have landed
+      diceBusy.then(() => { for (const e of ev.events) story(e); });
+      break;
+    case 'over':
+      diceBusy.then(() => setTimeout(showWin, 900));
+      break;
+    default:
+  }
+  schedule();
+}
+
+// one rules event -> a sound, a float over a badge, or a banner
+function story(e) {
+  switch (e.t) {
+    case 'dice':
+      for (const [seat, cards] of Object.entries(e.gains || {})) {
+        const text = cardsText(cards);
+        if (text) overlay.float(+seat, `+ ${text}`);
+      }
+      if (e.dice && e.dice[0] + e.dice[1] === 7) { overlay.banner('Seven! The robber wakes up', edgeOf(e.seat), '#ff8072'); sfx.play('robber'); }
+      else if (Object.keys(e.gains || {}).length) sfx.play('gain');
+      break;
+    case 'gains':
+      for (const [seat, cards] of Object.entries(e.gains || {})) { const text = cardsText(cards); if (text) overlay.float(+seat, `+ ${text}`); }
+      sfx.play('gain');
+      break;
+    case 'build': sfx.play(e.piece === 'road' ? 'road' : 'build'); break;
+    case 'buyDev': overlay.float(e.seat, '+1 development card'); sfx.play('card'); break;
+    case 'play': overlay.banner(`${nameOf(e.seat)} plays ${CARD[e.card] || 'a card'}`, edgeOf(e.seat), entry(e.seat) && entry(e.seat).color); sfx.play('card'); break;
+    case 'discard': overlay.float(e.seat, `− ${e.n} cards`, 'loss'); break;
+    case 'robber': sfx.play('robber'); break;
+    case 'steal': overlay.float(e.from, '− 1 card', 'loss'); overlay.float(e.to, '+ 1 card'); sfx.play('steal'); break;
+    case 'trade':
+      overlay.float(e.a, `− ${cardsText(e.give)}   + ${cardsText(e.get)}`);
+      overlay.float(e.b, `− ${cardsText(e.get)}   + ${cardsText(e.give)}`);
+      sfx.play('trade');
+      break;
+    case 'bankTrade': overlay.float(e.seat, `− ${e.n} ${RES_ICON[e.give]}   + 1 ${RES_ICON[e.get]}`); sfx.play('trade'); break;
+    case 'longest': if (e.seat !== null && e.seat !== undefined) { overlay.banner(`${nameOf(e.seat)} has the longest road`, edgeOf(e.seat), entry(e.seat).color); sfx.play('fanfare'); } break;
+    case 'army': if (e.seat !== null && e.seat !== undefined) { overlay.banner(`${nameOf(e.seat)} has the largest army`, edgeOf(e.seat), entry(e.seat).color); sfx.play('fanfare'); } break;
+    case 'offer': sfx.play('offer'); break;
+    case 'removed': PACK.toast(`${nameOf(e.seat)} left the game`); break;
+    default:
+  }
+}
+const CARD = { knight: 'a knight', roadBuilding: 'road building', yearOfPlenty: 'year of plenty', monopoly: 'monopoly' };
+const edgeOf = (seat) => (entry(seat) ? entry(seat).edge : 0);
+
+// ---- drawing, at most once a frame -----------------------------------------------------------
+let queued = false;
+function schedule() {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => { queued = false; draw(); save(); });
+}
+
+function draw() {
+  const s = T.state;
+  document.body.classList.toggle('in-game', !!s);
+  if (!s) { drawLobby(); return; }
+  pieces.sync(s, colors());
+
+  // the turn moved on: back to the table view, turned toward that player
+  const a = actor();
+  if (a !== null && a !== lastActor) {
+    lastActor = a;
+    const e = entry(a);
+    camera.newTurn(e.edge);
+    overlay.banner(s.phase === 'setup' ? `${e.name}: place a ${s.setup.step}` : `${e.name}'s turn`, e.edge, e.color);
+    sfx.play('turn');
+  }
+
+  // what glows, and the ghost piece waiting for Confirm
+  const p = T.pending;
+  const human = p && !SEATS.robot(T.seats, p.seat);
+  const key = human ? JSON.stringify([p.kind, p.spots, p.at]) : '';
+  if (key !== glowKey) {
+    glowKey = key;
+    const KIND = { settlement: 'vertex', city: 'vertex', road: 'edge', robber: 'hex' };
+    if (human) island.setGlow(KIND[p.kind], p.spots, p.at);
+    else island.setGlow(null);
+    pieces.ghost(human && p.at !== null ? p.kind : null, human ? p.at : null, human ? entry(p.seat).color : null);
+  }
+
+  overlay.seats(T.badges(), { mode: 'game', active: a });
+  drawOffer(s);
+}
+
+function drawOffer(s) {
+  const o = s.offers && s.offers.length ? s.offers[s.offers.length - 1] : null;
+  if (!o) { overlay.offer(null); return; }
+  const box = document.createElement('div');
+  const line = document.createElement('div');
+  line.className = 'offer-line';
+  line.textContent = `Gives ${cardsText(o.give)}  ·  wants ${cardsText(o.get)}`;
+  box.appendChild(line);
+  const who = document.createElement('div');
+  who.className = 'offer-who';
+  for (const k of o.to) {
+    const ans = o.answers[k];
+    const chip = document.createElement('span');
+    chip.className = `ans ${ans || 'wait'}`;
+    chip.textContent = `${nameOf(k)} ${ans === 'accept' ? '✓' : ans === 'decline' ? '✕' : ans === 'counter' ? '↺' : '…'}`;
+    who.appendChild(chip);
+  }
+  box.appendChild(who);
+  overlay.offer(o.from, box);
+}
+
+// ---- the lobby ----------------------------------------------------------------------------
+function drawLobby() {
+  $('lobby').classList.remove('hidden');
+  overlay.seats(T.seats.list.map((e) => Object.assign({}, e)), { mode: 'lobby' });
+  const n = T.seats.list.length;
+  $('count').textContent = `${n} / ${SEATS.MAX}`;
+  $('start').disabled = n < 3 || n > SEATS.MAX;
+  $('add-cpu').disabled = n >= SEATS.MAX;
+  $('start-hint').textContent = n < 3 ? `You need 3 or 4 players. Add a CPU to fill a seat.` : 'Drag the name tags to where everyone is sitting, then start.';
+  for (const b of document.querySelectorAll('[data-opt]')) b.classList.toggle('on', String(T.opts[b.dataset.opt]) === b.dataset.val);
+}
+
+$('add-cpu').addEventListener('click', () => T.addCpu());
+$('start').addEventListener('click', () => { sfx.unlock(); T.start(); });
+for (const b of document.querySelectorAll('[data-opt]')) {
+  b.addEventListener('click', () => {
+    const v = b.dataset.opt === 'timer' ? Number(b.dataset.val) : b.dataset.val;
+    T.setOption(b.dataset.opt, v);
+  });
+}
+
+// ---- tapping the board ----------------------------------------------------------------------
+function onTap(x, y) {
+  sfx.unlock();
+  if (!island) return;
+  const hit = island.pick(x, y);
+  if (hit && T.tap(hit.kind, hit.id)) sfx.play('tap');
+}
+
+// ---- the end of a game ----------------------------------------------------------------------
+function showWin() {
+  const s = T.state;
+  if (!s || s.phase !== 'over') return;
+  const list = T.badges().filter((b) => !b.removed).sort((a, b) => b.vp - a.vp);
+  const w = entry(s.winner);
+  $('win-title').textContent = `${w.name} wins!`;
+  $('win-title').style.color = w.color;
+  const ol = $('win-list');
+  ol.innerHTML = '';
+  for (const b of list) {
+    const li = document.createElement('li');
+    const dot = document.createElement('span');
+    dot.className = 'dot';
+    dot.style.background = b.color;
+    li.appendChild(dot);
+    li.appendChild(document.createTextNode(`${b.name}`));
+    const vp = document.createElement('b');
+    vp.textContent = `${b.vp} VP`;
+    li.appendChild(vp);
+    ol.appendChild(li);
+  }
+  $('win').classList.remove('hidden');
+  sfx.play('win');
+}
+PACK.endButtons($('win-buttons'), {
+  again: () => { $('win').classList.add('hidden'); T.again(); T.start(); },
+  lobby: () => { $('win').classList.add('hidden'); T.again(); },
+});
+
+// Back: in a game a second press ends it and returns to the lobby
+PACK.gameBack({
+  where: () => (!T.state ? 'lobby' : T.state.phase === 'over' ? 'end' : 'game'),
+  end: () => { $('win').classList.add('hidden'); T.again(); },
+});
+
+// ---- saving, so a reload (or a crash) picks the game back up ----------------------------------
+function save() {
+  if (asking) return;
+  try {
+    if (T.state && T.state.phase !== 'over') localStorage.setItem(SAVE, T.snapshot());
+    else localStorage.removeItem(SAVE);
+  } catch (e) { /* storage full or blocked: play on */ }
+}
+
+function offerResume() {
+  let json = null;
+  try { json = localStorage.getItem(SAVE); } catch (e) { /* no storage */ }
+  if (!json) return;
+  let saved;
+  try { saved = JSON.parse(json); } catch (e) { return; }
+  if (!saved || !saved.state) return;
+  const names = saved.seats.list.filter((e) => !e.gone).map((e) => e.name).join(', ');
+  $('resume-who').textContent = names;
+  $('resume').classList.remove('hidden');
+  asking = true;
+  const answered = () => {
+    asking = false;
+    $('resume').classList.add('hidden');
+  };
+  $('resume-yes').onclick = () => {
+    answered();
+    const t = TABLE.restore(json, deps);
+    if (!t) { for (const info of padInfo.values()) T.join(info); return; }
+    T = t;
+    // the phones already here belong to the resumed game
+    for (const info of padInfo.values()) T.join(info);
+    showIsland(T.state.board);
+    $('lobby').classList.add('hidden');
+    lastActor = null;
+    schedule();
+  };
+  $('resume-no').onclick = () => {
+    answered();
+    try { localStorage.removeItem(SAVE); } catch (e) { /* fine */ }
+    for (const info of padInfo.values()) T.join(info);
+  };
+}
+
+// ---- the connection --------------------------------------------------------------------------
+function connect() {
+  if (!/^https?:$/.test(location.protocol)) { $('join-warn').classList.remove('hidden'); return; }
+  const sock = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=game`);
+  sock.binaryType = 'arraybuffer';
+  ws = sock;
+  sock.onmessage = (e) => onMessage(e.data);
+  sock.onclose = () => {
+    if (ws !== sock) return;
+    ws = null;
+    for (const pad of [...pads]) { pads.delete(pad); padInfo.delete(pad); T.leave(pad); }
+    setTimeout(connect, 2000);
+  };
+  sock.onerror = () => { $('join-warn').classList.remove('hidden'); };
+}
+
+function onMessage(data) {
+  if (typeof data === 'string') {
+    let m;
+    try { m = JSON.parse(data); } catch (e) { return; }
+    if (m.t === 'hello') drawJoin((m.urls || [])[0]);
+    else if (m.t === 'join') {
+      const wrong = PACK.wrongGame(m, 'settlers');
+      if (wrong) { send(m.pad, wrong); return; }
+      pads.add(m.pad);
+      padInfo.set(m.pad, { pad: m.pad, phone: m.id, name: m.name });
+      if (!asking) T.join(padInfo.get(m.pad));
+    } else if (m.t === 'leave') {
+      pads.delete(m.pad);
+      padInfo.delete(m.pad);
+      if (!asking) T.leave(m.pad);
+    }
+    return;
+  }
+  const bytes = new Uint8Array(data);
+  if (bytes.length < 2) return;
+  let m;
+  try { m = JSON.parse(dec.decode(bytes.subarray(1))); } catch (e) { return; }
+  T.message(bytes[0], m);
+}
+
+function drawJoin(url) {
+  url = PACK.joinUrl(url, 'settlers');
+  $('join-url').textContent = url || 'No network found';
+  $('join-warn').classList.toggle('hidden', !!url);
+  const canvas = $('qr');
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (!url) return;
+  const qr = window.qrcode(0, 'M');
+  qr.addData(url);
+  qr.make();
+  const n = qr.getModuleCount();
+  const cell = Math.floor(canvas.width / (n + 4));
+  const off = Math.floor((canvas.width - cell * n) / 2);
+  ctx.fillStyle = '#1d1a17';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect(off + c * cell, off + r * cell, cell, cell);
+}
+
+// phones drop a quiet connection after 4.5 s, so say something every second
+setInterval(() => { for (const pad of pads) send(pad, { t: 'hb' }); }, 1000);
+setInterval(() => T.tick(), 250);
+
+PACK.bar(document.body, { rules: $('rules') });
+drawLobby();
+offerResume();
+connect();
+// for the browser check: the referee and the view
+window.__settlers = { get T() { return T; }, pads, camera, world, get island() { return island; }, BOARD };

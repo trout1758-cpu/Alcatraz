@@ -1,0 +1,82 @@
+// Settlers — tablet sounds, made on the spot with WebAudio (no sound files).
+// Browsers keep audio locked until a touch, so the page calls unlock() on taps.
+export function createSfx() {
+  let ctx = null, master = null;
+  // the pack's Settings > Volume
+  const vol = () => {
+    try { const v = localStorage.getItem('hpp-volume'); return v === null ? 0.8 : Math.max(0, Math.min(1, +v || 0)); } catch (e) { return 0.8; }
+  };
+
+  function unlock() {
+    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ctx = new AC();
+    master = ctx.createGain();
+    master.gain.value = vol();
+    master.connect(ctx.destination);
+  }
+
+  // a single note: type, frequency (or [from, to]), start offset, length, loudness
+  function tone(type, f, at, len, gain = 0.25) {
+    const t0 = ctx.currentTime + at;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type;
+    if (Array.isArray(f)) { o.frequency.setValueAtTime(f[0], t0); o.frequency.exponentialRampToValueAtTime(f[1], t0 + len); }
+    else o.frequency.setValueAtTime(f, t0);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(gain, t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+    o.connect(g).connect(master);
+    o.start(t0);
+    o.stop(t0 + len + 0.02);
+  }
+
+  // a burst of filtered noise: wood clacks, dice rattles
+  function noise(at, len, freq, gain = 0.3, q = 1.5) {
+    const t0 = ctx.currentTime + at;
+    const n = Math.floor(ctx.sampleRate * len);
+    const buf = ctx.createBuffer(1, n, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = freq;
+    f.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    src.connect(f).connect(g).connect(master);
+    src.start(t0);
+  }
+
+  const SOUNDS = {
+    tap: () => tone('sine', 880, 0, 0.07, 0.12),
+    dice: () => { for (let i = 0; i < 7; i++) noise(i * 0.09 + Math.random() * 0.03, 0.05, 1800 + Math.random() * 1200, 0.35, 4); },
+    land: () => { noise(0, 0.08, 900, 0.5, 3); noise(0.07, 0.06, 1300, 0.3, 3); },
+    build: () => { noise(0, 0.06, 600, 0.6, 5); noise(0.11, 0.06, 800, 0.45, 5); tone('triangle', 330, 0.02, 0.18, 0.12); },
+    road: () => { noise(0, 0.05, 700, 0.5, 5); },
+    gain: () => { tone('triangle', 784, 0, 0.12, 0.13); tone('triangle', 1175, 0.08, 0.18, 0.11); },
+    card: () => { noise(0, 0.12, 3000, 0.25, 0.8); tone('sine', 660, 0.05, 0.12, 0.08); },
+    steal: () => { tone('square', [500, 220], 0, 0.22, 0.07); },
+    robber: () => { tone('sawtooth', 110, 0, 0.5, 0.09); tone('sawtooth', 104, 0.05, 0.5, 0.07); },
+    trade: () => { tone('triangle', 523, 0, 0.1, 0.12); tone('triangle', 659, 0.08, 0.1, 0.12); tone('triangle', 784, 0.16, 0.16, 0.12); },
+    offer: () => { tone('sine', 988, 0, 0.1, 0.1); tone('sine', 1319, 0.1, 0.14, 0.09); },
+    turn: () => { tone('sine', 587, 0, 0.16, 0.1); tone('sine', 880, 0.1, 0.24, 0.1); },
+    start: () => { [392, 523, 659, 784].forEach((f, i) => tone('triangle', f, i * 0.1, 0.3, 0.12)); },
+    fanfare: () => { [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, i * 0.08, 0.25, 0.12)); },
+    win: () => { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone('triangle', f, i * 0.14, 0.4, 0.14)); },
+  };
+
+  function play(name) {
+    if (!ctx || ctx.state !== 'running' || !SOUNDS[name]) return;
+    master.gain.value = vol();
+    try { SOUNDS[name](); } catch (e) { /* never let a sound stop the game */ }
+  }
+
+  // the first touch anywhere unlocks sound
+  window.addEventListener('pointerdown', unlock, { once: true });
+  return { play, unlock };
+}

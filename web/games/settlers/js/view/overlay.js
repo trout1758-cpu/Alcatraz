@@ -1,0 +1,204 @@
+// Settlers — everything drawn over the 3D board on the tablet: the name tags around the
+// edges (draggable in the lobby, badges in a game), the badge menu, floating gains,
+// the trade offer bubble, the turn banner. Every label faces the person on its edge.
+const EDGES = window.EDGES;
+
+export const RES_ICON = { wood: '🌲', brick: '🧱', wool: '🐑', grain: '🌾', ore: '⛰️' };
+const RES_ORDER = ['wood', 'brick', 'wool', 'grain', 'ore'];
+
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+
+// "2 🌲 1 🌾" from { wood: 2, grain: 1 }
+export function cardsText(cards) {
+  return RES_ORDER.filter((r) => cards && cards[r]).map((r) => `${cards[r]} ${RES_ICON[r]}`).join('  ');
+}
+
+// hud: the layer over the canvas. on: { move(seat, edge, pos), drop(seat), badge(seat, choice) }
+export function createOverlay(hud, on) {
+  const anchors = new Map(); // seat -> { anchor, tag, edge }
+  let mode = 'lobby';
+  let menuFor = null;
+
+  const size = () => ({ W: hud.clientWidth || window.innerWidth, H: hud.clientHeight || window.innerHeight });
+
+  function anchorFor(seat) {
+    let a = anchors.get(seat);
+    if (!a) {
+      const anchor = el('div', 'anchor');
+      const tag = el('div', 'seat-tag');
+      anchor.appendChild(tag);
+      hud.appendChild(anchor);
+      a = { anchor, tag, edge: 0 };
+      anchors.set(seat, a);
+      tag.addEventListener('pointerdown', (e) => startDrag(e, seat));
+      tag.addEventListener('click', (e) => {
+        if (e.target.closest('.drop')) { on.drop(seat); return; }
+        if (mode === 'game') openMenu(seat);
+      });
+    }
+    return a;
+  }
+
+  function place(a, edge, pos) {
+    const { W, H } = size();
+    const p = EDGES.point(edge, pos, W, H);
+    a.edge = edge;
+    a.anchor.style.transform = `translate(${p.x}px, ${p.y}px) rotate(${p.rot}deg)`;
+  }
+
+  // list: [{ seat, name, color, edge, pos, cpu, auto, online, ... badge fields in a game }]
+  function seats(list, opts = {}) {
+    mode = opts.mode || 'lobby';
+    const spots = EDGES.spread(list);
+    const keep = new Set(list.map((e) => e.seat));
+    for (const [seat, a] of anchors) if (!keep.has(seat)) { a.anchor.remove(); anchors.delete(seat); }
+    for (const e of list) {
+      const a = anchorFor(e.seat);
+      place(a, spots[e.seat].edge, spots[e.seat].pos);
+      const t = a.tag;
+      t.className = `seat-tag ${mode}`;
+      t.classList.toggle('active', opts.active === e.seat);
+      t.classList.toggle('off', !e.online && !e.cpu && !e.auto);
+      t.classList.toggle('gone', !!e.removed);
+      t.style.setProperty('--seat', e.color);
+      t.innerHTML = '';
+      const head = el('div', 'head');
+      head.appendChild(el('span', 'dot'));
+      head.appendChild(el('span', 'name', e.name));
+      if (e.cpu) head.appendChild(el('span', 'chip', 'CPU'));
+      else if (e.auto) head.appendChild(el('span', 'chip', 'CPU playing'));
+      else if (!e.online) head.appendChild(el('span', 'chip warn', 'away'));
+      t.appendChild(head);
+      if (mode === 'lobby') {
+        const x = el('button', 'drop', '✕');
+        x.setAttribute('aria-label', `Remove ${e.name}`);
+        t.appendChild(x);
+      } else if (!e.removed) {
+        const row = el('div', 'stats');
+        const vp = el('span', 'vp');
+        vp.appendChild(el('b', '', String(e.vp)));
+        vp.appendChild(el('small', '', ' VP'));
+        row.appendChild(vp);
+        row.appendChild(el('span', 'stat', `🂠 ${e.cards}`)).title = 'Resource cards';
+        row.appendChild(el('span', 'stat', `✦ ${e.devs}`)).title = 'Development cards';
+        if (e.knights) row.appendChild(el('span', 'stat', `⚔ ${e.knights}`)).title = 'Knights played';
+        if (e.longest) row.appendChild(el('span', 'mark', '🛤 Longest road'));
+        if (e.army) row.appendChild(el('span', 'mark', '🛡 Largest army'));
+        t.appendChild(row);
+      } else {
+        t.appendChild(el('div', 'stats', 'Left the game'));
+      }
+    }
+    if (menuFor !== null && !keep.has(menuFor)) closeMenu();
+  }
+
+  // ---- dragging a name tag to another seat (lobby only) ----------------------------------
+  let drag = null;
+  function startDrag(e, seat) {
+    if (mode !== 'lobby' || e.target.closest('.drop')) return;
+    const a = anchors.get(seat);
+    drag = { seat, id: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, ghost: null, a };
+    a.tag.setPointerCapture(e.pointerId);
+  }
+  hud.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 10) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      drag.ghost = drag.a.tag.cloneNode(true);
+      drag.ghost.classList.add('dragging');
+      hud.appendChild(drag.ghost);
+      drag.a.tag.classList.add('lifted');
+    }
+    const { W, H } = size();
+    const n = EDGES.nearest(e.clientX, e.clientY, W, H);
+    drag.ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -50%) rotate(${EDGES.point(n.edge, 0.5, W, H).rot}deg)`;
+  });
+  const endDrag = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag;
+    drag = null;
+    if (!d.moved) return;
+    d.ghost.remove();
+    d.a.tag.classList.remove('lifted');
+    const { W, H } = size();
+    const n = EDGES.nearest(e.clientX, e.clientY, W, H);
+    on.move(d.seat, n.edge, n.pos);
+  };
+  hud.addEventListener('pointerup', endDrag);
+  hud.addEventListener('pointercancel', endDrag);
+
+  // ---- the badge menu: Skip turn / CPU takes over / Remove player -------------------------
+  let menu = null;
+  function closeMenu() { if (menu) menu.remove(); menu = null; menuFor = null; }
+  function openMenu(seat) {
+    closeMenu();
+    const a = anchors.get(seat);
+    const info = on.menuInfo(seat);
+    if (!a || !info) return;
+    menuFor = seat;
+    menu = el('div', 'menu');
+    menu.appendChild(el('div', 'menu-title', info.name));
+    const btn = (label, cls, fn) => {
+      const b = el('button', `pack-btn ${cls}`, label);
+      b.addEventListener('click', (ev) => { ev.stopPropagation(); fn(); });
+      menu.appendChild(b);
+      return b;
+    };
+    if (info.canSkip) btn('Skip this turn', '', () => { closeMenu(); on.badge(seat, 'skip'); });
+    if (info.canCpu) btn('CPU takes over', '', () => { closeMenu(); on.badge(seat, 'cpu'); });
+    if (info.canRemove) {
+      const r = btn('Remove player', 'danger', () => {
+        if (!r.dataset.sure) { r.dataset.sure = '1'; r.textContent = `Yes, remove ${info.name}`; return; }
+        closeMenu();
+        on.badge(seat, 'remove');
+      });
+    }
+    btn('Close', 'quiet', closeMenu);
+    a.anchor.appendChild(menu);
+  }
+  hud.addEventListener('pointerdown', (e) => { if (menu && !e.target.closest('.menu') && !e.target.closest('.seat-tag')) closeMenu(); });
+
+  // ---- little things that float up from a badge ---------------------------------------------
+  function float(seat, text, cls = '') {
+    const a = anchors.get(seat);
+    if (!a) return;
+    const f = el('div', `float ${cls}`, text);
+    a.anchor.appendChild(f);
+    setTimeout(() => f.remove(), 2600);
+  }
+
+  // the offer bubble over the offering player's badge
+  function offer(seat, node) {
+    for (const a of anchors.values()) { const o = a.anchor.querySelector('.offer'); if (o) o.remove(); }
+    const a = anchors.get(seat);
+    if (!a || !node) return;
+    node.classList.add('offer');
+    a.anchor.appendChild(node);
+  }
+
+  // a big line across the middle, turned toward one edge
+  let bannerT = 0;
+  const bannerEl = el('div', 'banner');
+  hud.appendChild(bannerEl);
+  function banner(text, edge, color) {
+    const rot = [0, 90, 180, -90][edge] || 0;
+    bannerEl.textContent = text;
+    bannerEl.style.setProperty('--seat', color || '#ffcf6b');
+    bannerEl.style.transform = `translate(-50%, -50%) rotate(${rot}deg)`;
+    bannerEl.classList.remove('show');
+    void bannerEl.offsetWidth;
+    bannerEl.classList.add('show');
+    clearTimeout(bannerT);
+    bannerT = setTimeout(() => bannerEl.classList.remove('show'), 1700);
+  }
+
+  window.addEventListener('resize', () => on.relayout());
+
+  return { seats, float, offer, banner, closeMenu };
+}

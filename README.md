@@ -7,6 +7,7 @@ Open the app on the TV (or a computer, or an Android tablet), tap a game on the 
 | --- | --- | --- |
 | [Alcatraz](docs/games/alcatraz.md) | Co-op tunnel card game: seal every exit before the inmate escapes | 1 to 6 |
 | [Cut It Out!](docs/games/cutitout.md) | Word-tile party game: answer the prompt with a note made from the words you're dealt, then vote | 2 to 8 (plus an audience) |
+| [Settlers](docs/games/settlers.md) | Tabletop island trading game: a tablet lies flat with a 3D island, phones are your hands of cards | 3 to 4 (CPUs can fill seats) |
 
 More games are on the way; each one lives in its own folder (see [Adding a game](#adding-a-game)).
 
@@ -111,6 +112,7 @@ web/                     everything the TV and the phones load (what the app upd
   games/games.js         the list of games on the shelf
   games/alcatraz/        Alcatraz (see docs/games/alcatraz.md)
   games/cutitout/        Cut It Out! (see docs/games/cutitout.md)
+  games/settlers/        Settlers (see docs/games/settlers.md)
 app/                     the Windows and Mac app (Electron): window, local server, updates
   lib/server.js          the local web server and phone relay
   lib/updater.js         "Check for updates": downloads the newest web/ from GitHub
