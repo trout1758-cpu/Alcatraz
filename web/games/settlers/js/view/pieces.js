@@ -71,7 +71,7 @@ export function createPieces(world, island) {
       fresh.push(w);
     }
     const target = island.hexPos(state.board.robber, TILE_H - 0.05);
-    target.x += 0.32; // beside the token so its number still shows
+    target.x += 0.45; // beside the token so its number still shows
     if (!hop.to) { robber.position.copy(target); hop.to = target.clone(); }
     else if (!hop.to.equals(target)) { hop.from = robber.position.clone(); hop.to = target.clone(); hop.start = performance.now() / 1000; }
     return fresh;
@@ -91,7 +91,7 @@ export function createPieces(world, island) {
       h.position.y = 0.5;
       g.add(b, h);
       g.position.copy(island.hexPos(at, TILE_H - 0.05));
-      g.position.x += 0.28; // beside the token, so the number still shows
+      g.position.x += 0.45; // beside the token, so the number still shows
       ghost.obj = g;
     } else {
       ghost.obj = shape(kind, color, true);

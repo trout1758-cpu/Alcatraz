@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#14324a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<title>Settlers</title>
+<link rel="stylesheet" href="pad.css">
+</head>
+<body>
+
+<section id="join" class="screen">
+  <h1 class="logo">Settlers</h1>
+  <p class="lead">Your phone is your hand of cards. The board is on the tablet.</p>
+  <form id="join-form">
+    <label for="name">Your name</label>
+    <input id="name" maxlength="16" autocomplete="nickname" placeholder="Name" required>
+    <button class="big" type="submit">Join</button>
+  </form>
+</section>
+
+<section id="wait" class="screen hidden">
+  <h1 class="logo">Settlers</h1>
+  <p class="you-line"><span id="you-dot" class="dot"></span><span>You're in as <b id="you-name"></b></span></p>
+  <form id="rename-form" class="rename">
+    <input id="rename" maxlength="16" aria-label="Change your name">
+    <button type="submit" class="small">Change name</button>
+  </form>
+  <ol id="wait-seats" class="seats"></ol>
+  <p id="wait-text" class="lead"></p>
+  <button id="wait-start" class="big hidden">Start</button>
+  <p class="lead fine">Find your name tag on the edge of the tablet. Drag it to where you're sitting.</p>
+</section>
+
+<section id="ask" class="screen hidden">
+  <h1 class="logo">Settlers</h1>
+  <h2>Are you one of these?</h2>
+  <p class="lead">A game is going. If you were playing and your phone dropped out, tap your name to pick up your hand.</p>
+  <div id="ask-list" class="ask-list"></div>
+  <button id="ask-none" class="big quiet">None of these, just watch</button>
+</section>
+
+<section id="watch" class="screen hidden">
+  <h1 class="logo">Settlers</h1>
+  <h2>Watching</h2>
+  <p class="lead">This game is already going and all the seats are taken. Follow along on the tablet.</p>
+</section>
+
+<section id="msg" class="screen hidden">
+  <h1 class="logo">Settlers</h1>
+  <h2 id="msg-title"></h2>
+  <p id="msg-text" class="lead"></p>
+  <button id="msg-retry" class="big">Join again</button>
+</section>
+
+<section id="game" class="screen game hidden">
+  <header class="top">
+    <span id="me-dot" class="dot"></span><b id="me-name"></b>
+    <span id="status" class="status"></span>
+  </header>
+  <div id="panel" class="panel"></div>
+  <div id="offers" class="offers"></div>
+  <div class="hand-wrap">
+    <div id="hand" class="hand"></div>
+    <div id="devs" class="devs"></div>
+  </div>
+  <nav id="actions" class="actions"></nav>
+</section>
+
+<div id="tray" class="tray hidden" aria-label="Dice: drag them, shake, and flick them up off the top">
+  <div class="tray-hint">Shake the dice, then flick them up</div>
+  <div id="die-a" class="die"></div><div id="die-b" class="die"></div>
+  <button id="tray-roll" class="small quiet">Or tap to roll</button>
+</div>
+
+<div id="offline" class="offline hidden">Reconnecting…</div>
+<div id="toast" class="toast"></div>
+
+<script src="../../../shared/phone.js"></script>
+<script src="../js/board.js"></script>
+<script src="../js/rules.js"></script>
+<script src="pad.js"></script>
+</body>
+</html>

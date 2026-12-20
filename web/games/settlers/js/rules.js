@@ -643,6 +643,7 @@
       removed: p.removed,
       phase: s.phase,
       turn: s.turn,
+      actor: s.phase === 'setup' ? setupSeat(s) : s.turn,
       mine,
       owe: s.owed[seat] || 0,
       dice: s.dice,

@@ -335,3 +335,16 @@ test('again: back to the lobby with the same people, removed seats gone, a fresh
   assert.equal(r.T.start(), true);
   assert.notEqual(JSON.stringify(r.T.state.board.terrain) + JSON.stringify(r.T.state.board.tokens), first);
 });
+
+test('the first person to join is the host and can start from their phone', () => {
+  const r = rig();
+  r.T.join({ pad: 1, phone: 'ph1', name: 'Ann' });
+  r.T.join({ pad: 2, phone: 'ph2', name: 'Bo' });
+  r.T.addCpu();
+  assert.equal(r.last(1, 'lobby').host, true);
+  assert.equal(r.last(2, 'lobby').host, false);
+  r.T.message(2, { t: 'start' });
+  assert.equal(r.T.state, null);
+  r.T.message(1, { t: 'start' });
+  assert.ok(r.T.state);
+});

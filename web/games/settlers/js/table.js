@@ -90,8 +90,13 @@
     }
 
     // ---- telling everyone ------------------------------------------------------------
+    // the host: the first person (not a CPU) still in the lobby
+    const hostSeat = () => {
+      const people = T.seats.list.filter((e) => !e.cpu && !e.gone).sort((a, b) => a.seat - b.seat);
+      return people.length ? people[0].seat : null;
+    };
     function sendLobby(pad, seat) {
-      deps.send(pad, { t: 'lobby', you: you(seat), seats: names(), canStart: canStart() });
+      deps.send(pad, { t: 'lobby', you: you(seat), seats: names(), canStart: canStart(), host: seat === hostSeat() });
     }
     function sendState(pad, seat) {
       const p = T.pending && T.pending.seat === seat ? { piece: T.pending.kind, ready: T.pending.at !== null } : null;
@@ -241,6 +246,7 @@
         broadcast();
         return;
       }
+      if (m.t === 'start') { if (!T.state && seat === hostSeat()) T.start(); return; }
       if (!T.state || T.state.phase === 'over') return;
       switch (m.t) {
         case 'want': {

@@ -51,6 +51,7 @@ const overlay = createOverlay($('hud'), {
 
 // ---- the referee ------------------------------------------------------------------------
 const pads = new Set();
+const padInfo = new Map(); // pad -> { pad, phone, name }, to hand to a resumed game
 let ws = null;
 const enc = new TextEncoder(), dec = new TextDecoder();
 
@@ -295,7 +296,8 @@ function offerResume() {
     const t = TABLE.restore(json, deps);
     if (!t) return;
     T = t;
-    for (const pad of pads) send(pad, { t: 'hb' });
+    // the phones already here belong to the resumed game
+    for (const info of padInfo.values()) T.join(info);
     showIsland(T.state.board);
     $('lobby').classList.add('hidden');
     lastActor = null;
@@ -317,7 +319,7 @@ function connect() {
   sock.onclose = () => {
     if (ws !== sock) return;
     ws = null;
-    for (const pad of [...pads]) { pads.delete(pad); T.leave(pad); }
+    for (const pad of [...pads]) { pads.delete(pad); padInfo.delete(pad); T.leave(pad); }
     setTimeout(connect, 2000);
   };
   sock.onerror = () => { $('join-warn').classList.remove('hidden'); };
@@ -332,9 +334,11 @@ function onMessage(data) {
       const wrong = PACK.wrongGame(m, 'settlers');
       if (wrong) { send(m.pad, wrong); return; }
       pads.add(m.pad);
-      T.join({ pad: m.pad, phone: m.id, name: m.name });
+      padInfo.set(m.pad, { pad: m.pad, phone: m.id, name: m.name });
+      T.join(padInfo.get(m.pad));
     } else if (m.t === 'leave') {
       pads.delete(m.pad);
+      padInfo.delete(m.pad);
       T.leave(m.pad);
     }
     return;
@@ -374,4 +378,4 @@ drawLobby();
 offerResume();
 connect();
 // for the browser check: the referee and the view
-window.__settlers = { get T() { return T; }, camera, world, get island() { return island; }, BOARD };
+window.__settlers = { get T() { return T; }, pads, camera, world, get island() { return island; }, BOARD };
