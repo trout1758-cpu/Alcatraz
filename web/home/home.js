@@ -1,5 +1,6 @@
-// Harris Party Pack — the home screen. Pick a game from the shelf and press
-// Play to open its lobby. Phones can join here already: they wait on the pack's
+// Harris Party Pack — the home screen. Tapping a game on the shelf only picks it:
+// the big panel changes to that game, and its "Play <game> now" button opens the
+// lobby. (With a TV remote, OK on a box jumps to that button.) Phones can join here already: they wait on the pack's
 // phone page (/pad/) and follow the TV into the game that's picked.
 (function () {
   'use strict';
@@ -29,7 +30,7 @@
     img.alt = '';
     b.append(t, img);
     b.addEventListener('focus', () => pick(i));
-    b.addEventListener('click', () => (picked === i ? play() : pick(i)));
+    b.addEventListener('click', () => { pick(i); $('play').focus(); });
     boxes.appendChild(b);
   });
   // room for what's next
@@ -51,7 +52,7 @@
     const [lo, hi] = g.players;
     $('f-facts').textContent = `${lo === hi ? lo : `${lo} to ${hi}`} players, about ${g.minutes} minutes, phones as controllers`;
     $('f-about').textContent = g.about;
-    $('play').textContent = `Play ${g.title}`;
+    $('play').textContent = `Play ${g.title} now`;
     try { localStorage.setItem('hpp-last', g.id); } catch (e) { /* private mode */ }
   }
 
@@ -61,7 +62,7 @@
   }
 
   $('play').addEventListener('click', play);
-  $('settings').addEventListener('click', () => PACK.openSettings());
+  PACK.bar(document.body); // Settings, in the same place as in every game's lobby
   pick(picked);
   $('play').focus();
 

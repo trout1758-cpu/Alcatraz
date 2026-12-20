@@ -336,8 +336,7 @@
   $('side-easy').onclick = () => { S.side = 'easy'; render(); broadcast(); };
   $('start').onclick = start;
   $('again').onclick = backToLobby;
-  $('to-home').onclick = () => PACK.goHome();
-  $('to-settings').onclick = () => PACK.openSettings();
+  PACK.bar($('lobby'));
 
   // Back (the Android button, Esc): the lobby goes to the home screen; in a game,
   // a second press within a few seconds ends it and goes back to the lobby.

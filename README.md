@@ -1,7 +1,7 @@
 # Harris Party Pack
 
 Card and board games for the big screen, with **phones as controllers**.
-Open the app on the TV (or a computer, or an Android tablet), pick a game from the shelf on the home screen and press **Play**. Its lobby shows a QR code; everyone scans it with their phone and joins. Everything runs on your home Wi-Fi, and nothing goes over the internet while you play.
+Open the app on the TV (or a computer, or an Android tablet), tap a game on the shelf on the home screen (that only picks it), then press **Play <game> now**. Its lobby shows a QR code; everyone scans it with their phone and joins. Everything runs on your home Wi-Fi, and nothing goes over the internet while you play.
 
 | Game | What it is | Players |
 | --- | --- | --- |
@@ -86,7 +86,7 @@ web/games/<id>/
   cover.svg      the box art on the home screen's shelf
 ```
 
-1. Make the folder. The TV page includes `../../shared/pack.css` and `../../shared/pack.js` (Settings, Back, the TV remote, going home), and the phone page includes `../../../shared/phone.js` (the phone's id and name, following the TV).
+1. Make the folder. The TV page includes `../../shared/pack.css` and `../../shared/pack.js` (Settings, Back, the TV remote, going home). Give the lobby `class="screen pack-lobby"` (the shared layout: the game's pitch on the left, the join card on the right) and call `PACK.bar(lobbyElement)` (add `{ music: true }` if the game has music) so **All games**, **Music** and **Settings** sit in the same top-right spot as on the home screen and in every other game. The phone page includes `../../../shared/phone.js` (the phone's id and name, following the TV).
 2. On the TV, answer every phone that joins from somewhere else with `PACK.wrongGame(msg, '<id>')` (see `web/games/alcatraz/js/tv.js`); on the phone, connect with `PHONE.query('<id>')` and call `PHONE.follow(msg)` on every message.
 3. Add the game to `web/games/games.js`: its title, player count, length, a short description and how its box looks.
 
