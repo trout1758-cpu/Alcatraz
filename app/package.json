@@ -1,0 +1,47 @@
+{
+  "name": "harris-party-pack",
+  "productName": "Harris Party Pack",
+  "version": "1.0.0",
+  "description": "Harris Party Pack: card and board games for the big screen, with phones as controllers",
+  "main": "main.js",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/run.js",
+    "dist:win": "electron-builder --win --publish never",
+    "dist:mac": "electron-builder --mac --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.3.2",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "com.harrispartypack.app",
+    "productName": "Harris Party Pack",
+    "files": ["main.js", "preload.js", "lib/**", "build/icon.png", "package.json", "!build/adhoc-sign.js"],
+    "extraResources": [{ "from": "../web", "to": "web", "filter": ["**/*"] }],
+    "directories": { "output": "dist", "buildResources": "build" },
+    "afterPack": "build/adhoc-sign.js",
+    "win": {
+      "icon": "build/icon.png",
+      "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "portable", "arch": ["x64"] }]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Harris Party Pack",
+      "artifactName": "HarrisPartyPack-Setup-${version}.exe"
+    },
+    "portable": { "artifactName": "HarrisPartyPack-Portable-${version}.exe" },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.board-games",
+      "identity": null,
+      "target": [{ "target": "dmg", "arch": ["universal"] }]
+    },
+    "dmg": { "artifactName": "HarrisPartyPack-${version}-Mac.dmg" }
+  }
+}

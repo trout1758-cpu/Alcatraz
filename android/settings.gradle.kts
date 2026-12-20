@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "AlcatrazTablet"
+rootProject.name = "HarrisPartyPack"
 include(":app")

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Alcatraz local server (macOS / Linux).
+"""Harris Party Pack local server (macOS / Linux).
 
-Serves the game to this computer's browser at http://localhost:<port>/ and the
+Serves the pack (home screen and games) to this computer's browser at http://localhost:<port>/ and the
 Wi-Fi phone controller to phones on the same network at
 http://<this-computer's-IP>:<port>/pad/. Phones and the game talk through a
 WebSocket relay at /ws. Everything stays on the local network; no internet
-connection is used. launcher/AlcatrazServer.cs is the Windows twin of this file.
+connection is used. launcher/PartyPackServer.cs is the Windows twin of this file.
 """
 import base64
 import hashlib
@@ -20,7 +20,7 @@ import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'game'))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'web'))
 WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 PORTS = range(8080, 8091)
 
@@ -296,10 +296,10 @@ def main():
     Handler.hub = Hub(port)
     url = 'http://localhost:%d/' % port
     print('')
-    print('  Alcatraz is running at %s' % url)
+    print('  Harris Party Pack is running at %s' % url)
     ips = lan_ips()
     if ips:
-        print('  Wi-Fi phones join at http://%s:%d/pad/ (or scan the QR code in the game lobby)' % (ips[0], port))
+        print('  Wi-Fi phones join at http://%s:%d/pad/ (or scan the QR code on the TV)' % (ips[0], port))
     else:
         print('  Not connected to a network yet, so Wi-Fi phones cannot join.')
     print('  Press Ctrl+C to stop.')

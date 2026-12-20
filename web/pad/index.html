@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1a2133">
+<title>Harris Party Pack</title>
+<link rel="stylesheet" href="../shared/pack.css">
+<link rel="stylesheet" href="pad.css">
+</head>
+<body>
+<main>
+  <h1>Harris<br>Party Pack</h1>
+
+  <form id="join" class="hidden">
+    <label for="name">Your name</label>
+    <input id="name" maxlength="16" autocomplete="nickname" placeholder="Name" required>
+    <button type="submit">Join</button>
+  </form>
+
+  <div id="wait" class="hidden">
+    <p class="you">You're in as <b id="you"></b>.</p>
+    <p id="msg" class="msg">Connecting to the TV…</p>
+    <button id="rename" class="link" type="button">Change name</button>
+  </div>
+</main>
+<script src="../shared/phone.js"></script>
+<script src="pad.js"></script>
+</body>
+</html>

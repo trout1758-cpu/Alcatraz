@@ -6,34 +6,33 @@ plugins {
 }
 
 android {
-    namespace = "com.alcatraz.tablet"
+    namespace = "com.harrispartypack.tv"
     compileSdk = 35
 
-    // CI builds number themselves so each new APK installs as a newer version.
+    // CI builds number themselves so each new APK installs as a newer version
+    // (Settings > Check for updates compares this "build" number too).
     val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 
     defaultConfig {
-        applicationId = "com.alcatraz.tablet"
+        applicationId = "com.harrispartypack.tv"
         minSdk = 26
         targetSdk = 35
         versionCode = buildNumber
         versionName = "1.0.$buildNumber"
     }
 
-    // The game itself (../../game) is the app's assets.
+    // The pack itself (../../web: the home screen and every game) is the app's
+    // assets, next to src/main/assets (which holds pack-android/bridge.js).
     sourceSets {
         getByName("main") {
-            assets.srcDirs("../../game")
+            assets.srcDirs("src/main/assets", "../../web")
         }
-    }
-    androidResources {
-        // leave the game's tests out of the app
-        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!tests"
     }
 
     // One fixed key for every build (local or CI), so a newer APK installs
     // over the old one instead of Android refusing a signature mismatch.
-    // A hobby key kept in the repo on purpose; not a Play Store key.
+    // A hobby key kept in the repo on purpose (from when this was the Alcatraz
+    // app); not a Play Store key.
     signingConfigs {
         create("dev") {
             storeFile = file("alcatraz-dev.keystore")

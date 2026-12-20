@@ -1,5 +1,5 @@
-# Alcatraz launcher for Windows.
-# Starts a small local server (launcher/AlcatrazServer.cs) that serves the game
+# Harris Party Pack launcher for Windows.
+# Starts a small local server (launcher/PartyPackServer.cs) that serves the game
 # to this computer at http://localhost and the Wi-Fi phone controller to phones
 # on the same network, then opens the game in Chrome or Edge.
 # If that server can't start, falls back to a localhost-only server so the game
@@ -7,7 +7,7 @@
 param([switch]$NoBrowser)
 $ErrorActionPreference = 'Stop'
 
-$root = Join-Path $PSScriptRoot 'game'
+$root = Join-Path $PSScriptRoot 'web'
 
 function Open-Game($url) {
   if ($NoBrowser) { return }
@@ -26,9 +26,9 @@ function Open-Game($url) {
 # ---- normal mode: game + Wi-Fi phone server ----------------------------------------
 $server = $null
 try {
-  $source = [IO.File]::ReadAllText((Join-Path (Join-Path $PSScriptRoot 'launcher') 'AlcatrazServer.cs'))
+  $source = [IO.File]::ReadAllText((Join-Path (Join-Path $PSScriptRoot 'launcher') 'PartyPackServer.cs'))
   Add-Type -TypeDefinition $source -Language CSharp
-  $server = New-Object AlcatrazServer -ArgumentList $root
+  $server = New-Object PartyPackServer -ArgumentList $root
   if ($server.Start(8080, 8090) -lt 0) { throw 'no free port between 8080 and 8090' }
 } catch {
   Write-Host ''
@@ -40,10 +40,10 @@ try {
 if ($server) {
   $url = "http://localhost:$($server.Port)/"
   Write-Host ''
-  Write-Host "  Alcatraz is running at $url"
+  Write-Host "  Harris Party Pack is running at $url"
   $lan = $server.LanAddresses()
   if ($lan.Count -gt 0) {
-    Write-Host "  Wi-Fi phones join at http://$($lan[0]):$($server.Port)/pad/ (or scan the QR code in the game lobby)"
+    Write-Host "  Wi-Fi phones join at http://$($lan[0]):$($server.Port)/pad/ (or scan the QR code on the TV)"
     Write-Host '  If Windows asks whether to allow access, click "Allow" so phones can connect.'
   } else {
     Write-Host '  Not connected to a network yet, so Wi-Fi phones cannot join.'
@@ -85,7 +85,7 @@ if (-not $listener) {
 }
 $url = $listener.Prefixes | Select-Object -First 1
 Write-Host ''
-Write-Host "  Alcatraz is running at $url (local-only mode)"
+Write-Host "  Harris Party Pack is running at $url (local-only mode)"
 Write-Host '  Keep this window open while you play. Close it to stop the game server.'
 Write-Host ''
 Open-Game $url

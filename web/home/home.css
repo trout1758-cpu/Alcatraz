@@ -1,0 +1,83 @@
+/* Harris Party Pack — the home screen: a game shelf in a lamp-lit room. */
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; }
+body {
+  margin: 0; overflow: hidden; color: var(--pk-ink); font: 18px/1.5 Rubik, system-ui, sans-serif;
+  background:
+    radial-gradient(60% 70% at 72% 18%, #ffcf6b26 0, transparent 70%),
+    radial-gradient(120% 90% at 50% 0%, var(--pk-wall-2) 0, var(--pk-wall) 75%);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "top top" "feature feature" "shelf couch";
+  padding: 3.5vh 4vw 0; column-gap: 3vw;
+}
+button { font: inherit; color: inherit; cursor: pointer; border: 0; }
+button:focus-visible { outline: 4px solid var(--pk-lamp); outline-offset: 4px; }
+
+/* ---- the name over the room ---- */
+.top { grid-area: top; display: flex; justify-content: space-between; align-items: flex-start; }
+.brand {
+  margin: 0; font: 400 clamp(34px, 4.4vw, 76px)/.92 Bungee, Rubik, sans-serif; color: var(--pk-lamp);
+  letter-spacing: .01em; text-shadow: 0 0 28px #ffcf6b55, 0 4px 0 #8a5530;
+}
+.top-btn {
+  display: flex; align-items: center; gap: 10px; background: #ffffff10; border-radius: 999px; padding: 12px 20px;
+  font-weight: 600; font-size: clamp(16px, 1.2vw, 21px); box-shadow: inset 0 0 0 2px #ffffff22;
+}
+.top-btn:hover { background: #ffffff1c; }
+
+/* ---- the game that's picked ---- */
+.feature { grid-area: feature; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 4vw; align-items: center; padding: 2vh 0; }
+.feature-art { display: grid; place-items: center; height: 100%; max-height: 46vh; }
+.feature-art img { width: min(100%, 720px); height: auto; max-height: 100%; object-fit: contain; filter: drop-shadow(0 24px 34px #000b); }
+.feature-text h2 { margin: 0; font-size: clamp(48px, 6vw, 110px); line-height: 1; font-weight: 400; }
+.kind { margin: .4em 0 0; font-size: clamp(18px, 1.5vw, 26px); color: var(--pk-ink); font-weight: 600; }
+.facts { margin: .2em 0 0; color: var(--pk-dim); font-size: clamp(16px, 1.25vw, 22px); }
+.about { margin: 1.2em 0 1.4em; color: var(--pk-dim); font-size: clamp(16px, 1.25vw, 22px); max-width: 46ch; }
+.play {
+  background: var(--pk-lamp); color: #2a1a06; font: 400 clamp(26px, 2.4vw, 40px)/1 Bungee, Rubik, sans-serif;
+  padding: .55em 1.6em .5em; border-radius: 16px; box-shadow: 0 6px 0 #a8792a, 0 18px 40px #ffcf6b33;
+}
+.play:active { transform: translateY(4px); box-shadow: 0 2px 0 #a8792a; }
+
+/* ---- the shelf ---- */
+.shelf { grid-area: shelf; position: relative; padding: 0 1vw; }
+.boxes { display: flex; align-items: flex-end; gap: 1.6vw; height: clamp(170px, 26vh, 300px); padding: 0 1vw; }
+.box {
+  flex: none; position: relative; height: 88%; aspect-ratio: 3 / 4; border-radius: 6px 6px 3px 3px; padding: 0; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: space-between; text-align: left;
+  box-shadow: inset 0 0 0 3px var(--edge), 6px 0 0 #00000040, 0 10px 18px #0007;
+  transition: transform .18s ease-out, height .18s ease-out;
+}
+.box .box-title { padding: 10% 9% 0; font-size: clamp(18px, 1.8vw, 32px); line-height: 1; }
+.box img { width: 100%; padding: 0 8% 14%; }
+.box.on { height: 100%; transform: translateY(-6%); box-shadow: inset 0 0 0 3px var(--edge), 6px 0 0 #00000040, 0 0 0 4px var(--pk-lamp), 0 24px 40px #000a; }
+.slot {
+  flex: none; height: 70%; width: clamp(110px, 9.5vw, 170px); border-radius: 6px; border: 3px dashed #ffffff24; color: #ffffff55;
+  display: flex; align-items: center; text-align: center; padding: 0 12px; font-size: clamp(13px, 1vw, 17px);
+}
+.slot span { width: 100%; }
+.plank {
+  height: clamp(22px, 3.2vh, 36px); margin: 0 -1vw; border-radius: 4px 4px 0 0;
+  background: linear-gradient(#a9693b, var(--pk-wood) 30%, #6b3f22 70%, var(--pk-wood-dark));
+  box-shadow: 0 -2px 0 #c98a58 inset, 0 16px 30px #000a;
+}
+
+/* ---- joining early ---- */
+.couch {
+  grid-area: couch; align-self: end; display: flex; gap: 18px; align-items: center; margin-bottom: 3vh;
+  background: #00000038; border-radius: 18px; padding: 16px 20px; max-width: 30vw;
+}
+#qr { width: clamp(96px, 8vw, 150px); height: auto; background: #fff; border-radius: 10px; flex: none; }
+.couch p { margin: 0; }
+.couch-head { font: 400 clamp(18px, 1.4vw, 24px)/1.1 Bungee, Rubik, sans-serif; color: var(--pk-lamp); }
+.couch-text { color: var(--pk-dim); font-size: clamp(14px, 1vw, 17px); margin-top: 6px !important; }
+.couch-url { font-weight: 600; font-size: clamp(14px, 1vw, 17px); word-break: break-all; margin-top: 4px !important; }
+.couch-list { color: var(--pk-ink); font-size: clamp(14px, 1vw, 17px); margin-top: 6px !important; }
+.couch.off #qr { display: none; }
+
+@media (max-aspect-ratio: 4/3) {
+  body { grid-template-columns: 1fr; grid-template-areas: "top" "feature" "shelf" "couch"; overflow: auto; }
+  .feature { grid-template-columns: 1fr; }
+  .couch { max-width: none; margin: 2vh 0; }
+}
+@media (prefers-reduced-motion: reduce) { .box { transition: none; } }

@@ -1,0 +1,18 @@
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; color: var(--pk-ink); font: 18px/1.5 Rubik, system-ui, sans-serif;
+  background: radial-gradient(120% 80% at 50% 0%, var(--pk-wall-2) 0, var(--pk-wall) 80%);
+  display: grid; place-items: center; padding: 24px env(safe-area-inset-right) 24px env(safe-area-inset-left);
+}
+main { width: min(420px, 100% - 40px); }
+h1 { font: 400 44px/.95 Bungee, Rubik, sans-serif; color: var(--pk-lamp); margin: 0 0 28px; text-shadow: 0 3px 0 #8a5530; }
+label { display: block; font-weight: 600; margin-bottom: 8px; }
+input { width: 100%; font: inherit; font-size: 22px; padding: 14px 16px; border-radius: 12px; border: 2px solid #ffffff30; background: #0003; color: inherit; }
+input:focus { outline: none; border-color: var(--pk-lamp); }
+button { font: inherit; cursor: pointer; border: 0; }
+form button { margin-top: 16px; width: 100%; background: var(--pk-lamp); color: #2a1a06; font: 400 24px/1 Bungee, Rubik, sans-serif; padding: 16px; border-radius: 14px; }
+.you { font-size: 22px; margin: 0 0 10px; }
+.msg { color: var(--pk-dim); font-size: 20px; margin: 0 0 22px; }
+.link { background: none; color: var(--pk-lamp); padding: 0; text-decoration: underline; }
+.hidden { display: none !important; }
