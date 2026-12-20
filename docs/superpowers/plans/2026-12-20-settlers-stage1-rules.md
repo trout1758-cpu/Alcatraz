@@ -40,7 +40,7 @@
 - Produces: `BOARD.rng(seedOrState)` → `{ next(): number in [0,1), int(n): 0..n-1, state(): number }` (mulberry32; `state()` is the 32-bit state to store). `BOARD.GRAPH` (built once): `{ hexes: [{id,q,r,x,y,vertices:[6 vids],neighbors:[hexIds]}], vertices: [{id,x,y,hexes:[hexIds],adj:[vids],edges:[eids]}], edges: [{id,v:[a,b],x,y,coastal:boolean}], coast: [eids in clockwise order], harborSpots: [9 × {edge, vertices:[a,b]}] }`. Hex ids 0–18 in spiral order (outer ring clockwise from the top-left hex, then middle ring, then centre). Pointy-top hexes, unit size 1, centre (0,0).
 
 - [ ] **Step 1: Write failing tests** `the board has 19 hexes, 54 corners and 72 edges`; `every corner touches 1–3 hexes and has 2–3 neighbours`; `the coast is 30 edges in a closed loop`; `9 harbor spots on distinct coastal edges with no shared corners`; `rng with the same seed repeats; state() resumes the sequence`.
-- [ ] **Step 2: Run** `node --test test/settlers/` → FAIL (module missing).
+- [ ] **Step 2: Run** `node --test test/settlers/*.test.js` → FAIL (module missing).
 - [ ] **Step 3: Implement.** Vertices are deduplicated by rounding positions to 1e-6. Harbor spots: walk `coast` and take edges at gaps 3,3,4,3,3,4,3,3,4 starting from coast index 0.
 - [ ] **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit** `Settlers: board geometry and seeded dice`.
