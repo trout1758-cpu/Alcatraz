@@ -331,9 +331,68 @@
     return [{ t: 'bankTrade', seat, give: a.give, n, get: a.get }];
   };
 
-  // filled in with longest road and road building
+  // filled in with longest road and largest army
   function roadsChanged() { return []; }
-  function freeRoadPlaced() {}
+  function armyChanged() { return []; }
+
+  // ---- development cards -------------------------------------------------------------
+  H.buyDev = (s, seat) => {
+    if (s.phase !== 'main') return 'Roll the dice first';
+    if (!isTurn(s, seat)) return 'Not your turn';
+    if (!s.deck.length) return 'No development cards left';
+    if (!afford(s.seats[seat].hand, COST.dev)) return "You don't have the cards";
+    move(COST.dev, s.seats[seat].hand, s.bank);
+    s.seats[seat].newDevs.push(s.deck.pop());
+    return [{ t: 'buyDev', seat }];
+  };
+
+  H.play = (s, seat, a) => {
+    if (!isTurn(s, seat)) return 'Not your turn';
+    if (s.phase !== 'main' && !(s.phase === 'roll' && a.card === 'knight')) return "You can't play that now";
+    if (a.card === 'victoryPoint') return 'Victory point cards stay hidden until they win you the game';
+    const p = s.seats[seat];
+    if (!p.devs.includes(a.card)) return p.newDevs.includes(a.card) ? "You can't play a card the turn you buy it" : "You don't have that card";
+    if (s.devPlayed) return 'Only one development card per turn';
+    const events = [{ t: 'play', seat, card: a.card }];
+    if (a.card === 'knight') {
+      p.knights++;
+      s.afterRobber = s.phase;
+      s.phase = 'robber';
+      events.push(...armyChanged(s));
+    } else if (a.card === 'roadBuilding') {
+      s.freeRoads = Math.min(2, p.pieces.road);
+      if (s.freeRoads && spots(s, seat, 'road').length) s.phase = 'roadBuilding';
+      else s.freeRoads = 0;
+    } else if (a.card === 'yearOfPlenty') {
+      if (!RES.includes(a.res) || !RES.includes(a.res2)) return 'Pick two resources';
+      const want = hand0(); want[a.res]++; want[a.res2]++;
+      if (!afford(s.bank, want)) return "The bank doesn't have those";
+      move(want, s.bank, p.hand);
+      events[0].gains = want;
+    } else if (a.card === 'monopoly') {
+      if (!RES.includes(a.res)) return 'Pick a resource';
+      let n = 0;
+      s.seats.forEach((q, k) => { if (k !== seat) { n += q.hand[a.res]; q.hand[a.res] = 0; } });
+      p.hand[a.res] += n;
+      events[0].res = a.res; events[0].n = n;
+    } else return 'Unknown card';
+    p.devs.splice(p.devs.indexOf(a.card), 1);
+    s.devPlayed = true;
+    return events;
+  };
+
+  function freeRoadPlaced(s, seat) {
+    s.freeRoads--;
+    if (s.freeRoads <= 0 || !spots(s, seat, 'road').length) { s.freeRoads = 0; s.phase = 'main'; }
+  }
+
+  H.endRoadBuilding = (s, seat) => {
+    if (s.phase !== 'roadBuilding') return 'Not building free roads';
+    if (!isTurn(s, seat)) return 'Not your turn';
+    s.freeRoads = 0;
+    s.phase = 'main';
+    return [];
+  };
 
   // ---- applying an action ---------------------------------------------------------
   function apply(state, seat, action) {
