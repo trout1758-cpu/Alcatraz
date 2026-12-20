@@ -331,9 +331,74 @@
     return [{ t: 'bankTrade', seat, give: a.give, n, get: a.get }];
   };
 
-  // filled in with longest road and largest army
-  function roadsChanged() { return []; }
-  function armyChanged() { return []; }
+  // ---- longest road, largest army, points -------------------------------------------
+  // the longest trail of a seat's roads, never passing through an opponent's building
+  function roadLength(s, seat) {
+    const mine = (e) => s.roads[e] === seat;
+    const blocked = (v) => { const b = buildingAt(s, v); return b && b.seat !== seat; };
+    const used = new Set();
+    const walk = (v) => {
+      if (used.size && blocked(v)) return 0;
+      let best = 0;
+      const vx = G.vertices[v];
+      for (let i = 0; i < vx.edges.length; i++) {
+        const e = vx.edges[i];
+        if (!mine(e) || used.has(e)) continue;
+        used.add(e);
+        best = Math.max(best, 1 + walk(vx.adj[i]));
+        used.delete(e);
+      }
+      return best;
+    };
+    let best = 0;
+    const starts = new Set();
+    for (const e of Object.keys(s.roads)) if (s.roads[e] === seat) for (const v of G.edges[e].v) starts.add(v);
+    for (const v of starts) best = Math.max(best, walk(v));
+    return best;
+  }
+
+  // who holds a badge: the holder keeps it on a tie; a lone leader at `min` or more
+  // takes it; otherwise (nobody, or a tie for the lead) it is set aside
+  function holder(cur, vals, min) {
+    const best = Math.max(...vals);
+    if (cur !== null && vals[cur] >= min && vals[cur] === best) return cur;
+    const leaders = vals.map((x, k) => k).filter((k) => vals[k] === best && best >= min);
+    return leaders.length === 1 ? leaders[0] : null;
+  }
+
+  function roadsChanged(s) {
+    const lens = s.seats.map((p, k) => (p.removed ? 0 : roadLength(s, k)));
+    const was = s.longest;
+    s.longest = holder(was, lens, 5);
+    return s.longest === was ? [] : [{ t: 'longest', seat: s.longest }];
+  }
+
+  function armyChanged(s) {
+    const was = s.army;
+    s.army = holder(was, s.seats.map((p) => (p.removed ? 0 : p.knights)), 3);
+    return s.army === was ? [] : [{ t: 'army', seat: s.army }];
+  }
+
+  function score(s, seat, opts) {
+    let n = 0;
+    for (const b of Object.values(s.buildings)) if (b.seat === seat) n += b.kind === 'city' ? 2 : 1;
+    if (s.longest === seat) n += 2;
+    if (s.army === seat) n += 2;
+    if (opts && opts.hidden) {
+      const p = s.seats[seat];
+      n += p.devs.concat(p.newDevs).filter((c) => c === 'victoryPoint').length;
+    }
+    return n;
+  }
+
+  // you only win on your own turn
+  function checkWin(s) {
+    if (s.phase === 'setup' || s.phase === 'over' || s.seats[s.turn].removed) return [];
+    if (score(s, s.turn, { hidden: true }) < WIN) return [];
+    s.phase = 'over';
+    s.winner = s.turn;
+    return [{ t: 'win', seat: s.turn }];
+  }
 
   // ---- development cards -------------------------------------------------------------
   H.buyDev = (s, seat) => {
@@ -496,12 +561,13 @@
     const s = clone(state);
     const out = H[action.t](s, seat, action);
     if (typeof out === 'string') return { ok: false, why: out };
+    out.push(...checkWin(s));
     for (const k of Object.keys(state)) delete state[k];
     Object.assign(state, s);
     return { ok: true, events: out };
   }
 
-  const RULES = { RES, BANK, WIN, PIECES, COST, DECK, newGame, apply, spots, setupSeat, rates };
+  const RULES = { RES, BANK, WIN, PIECES, COST, DECK, newGame, apply, spots, setupSeat, rates, roadLength, score };
   if (typeof module === 'object' && module.exports) module.exports = RULES;
   else root.RULES = RULES;
 })(this);
