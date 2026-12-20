@@ -1,0 +1,319 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { RULES, G, rigDice, give, empty } = require('./helpers.js');
+const TABLE = require('../../web/games/settlers/js/table.js');
+
+// a table with a fake clock and a record of everything sent
+function rig(seed = 5) {
+  const clock = { t: 0 };
+  const sent = [];
+  const events = [];
+  const deps = { send: (pad, msg) => sent.push({ pad, msg }), emit: (e) => events.push(e), now: () => clock.t, seed };
+  const T = TABLE.create(deps);
+  const last = (pad, type) => { for (let i = sent.length - 1; i >= 0; i--) if (sent[i].pad === pad && (!type || sent[i].msg.t === type)) return sent[i].msg; return null; };
+  const run = (ms) => { for (let i = 0; i < ms / 250; i++) { clock.t += 250; T.tick(); } };
+  return { T, clock, sent, events, deps, last, run };
+}
+
+// three phones (pads 1-3) and optionally CPUs, started
+function started(cpus = 0, seed = 5) {
+  const r = rig(seed);
+  for (let i = 1; i <= 3 - cpus; i++) r.T.join({ pad: i, phone: 'ph' + i, name: 'P' + i });
+  for (let i = 0; i < cpus; i++) r.T.addCpu();
+  assert.equal(r.T.start(), true);
+  return r;
+}
+
+const padOf = (r, seat) => { const e = r.T.seats.list.find((x) => x.seat === seat); return Number(e.phone.slice(2)); };
+
+// the acting seat places its setup piece by tapping the first spot and confirming
+function setupStep(r) {
+  const p = r.T.pending;
+  if (r.T.seats.list.find((e) => e.seat === p.seat).cpu) { r.run(1000); return; }
+  const kind = p.kind === 'road' ? 'edge' : 'vertex';
+  assert.equal(r.T.tap(kind, p.spots[0]), true);
+  r.T.message(padOf(r, p.seat), { t: 'confirm' });
+}
+
+test('lobby: phones join, CPUs fill, start needs 3-4', () => {
+  const r = rig();
+  r.T.join({ pad: 1, phone: 'ph1', name: 'Ann' });
+  r.T.join({ pad: 2, phone: 'ph2', name: 'Bo' });
+  assert.equal(r.T.start(), false);
+  assert.equal(r.last(1, 'lobby').canStart, false);
+  r.T.addCpu();
+  assert.equal(r.last(2, 'lobby').seats.length, 3);
+  assert.equal(r.last(1, 'lobby').canStart, true);
+  r.T.addCpu();
+  assert.equal(r.T.addCpu(), false);
+  r.T.join({ pad: 3, phone: 'ph3', name: 'Cy' });
+  assert.equal(r.last(3, 'watch').t, 'watch');
+});
+
+test('start renumbers seats by where they sit and deals the island from the options', () => {
+  const r = rig();
+  for (let i = 1; i <= 3; i++) r.T.join({ pad: i, phone: 'ph' + i, name: 'P' + i });
+  const s3 = r.T.seats.list.find((e) => e.phone === 'ph3').seat;
+  r.T.moveSeat(s3, 0, 0.1); // ph3 sits first
+  r.T.setOption('layout', 'beginner');
+  r.T.setOption('tokens', 'spiral');
+  assert.equal(r.T.start(), true);
+  assert.equal(r.T.seats.list.find((e) => e.phone === 'ph3').seat, 0);
+  assert.equal(r.T.state.board.terrain[18], 'desert');
+  assert.equal(r.T.state.seats.length, 3);
+  assert.equal(r.last(3, 'state').you.seat, 0);
+  assert.ok(r.events.some((e) => e.t === 'start'));
+});
+
+test('setup opens a pending placement for the right seat; tap then confirm places it', () => {
+  const r = started();
+  assert.deepEqual([r.T.pending.seat, r.T.pending.kind], [0, 'settlement']);
+  const pad = padOf(r, 0);
+  assert.deepEqual(r.last(pad, 'state').pending, { piece: 'settlement', ready: false });
+  r.T.message(pad, { t: 'confirm' }); // nothing chosen yet
+  assert.equal(Object.keys(r.T.state.buildings).length, 0);
+  const v = r.T.pending.spots[3];
+  r.T.tap('vertex', v);
+  assert.deepEqual(r.last(pad, 'state').pending, { piece: 'settlement', ready: true });
+  r.T.message(pad, { t: 'confirm' });
+  assert.equal(r.T.state.buildings[v].seat, 0);
+  assert.deepEqual([r.T.pending.seat, r.T.pending.kind], [0, 'road']);
+  while (r.T.state.phase === 'setup') setupStep(r);
+  assert.equal(r.T.state.phase, 'roll');
+  assert.equal(r.T.pending, null);
+});
+
+test('a tap on a spot that is not glowing does nothing', () => {
+  const r = started();
+  setupStep(r);
+  const p = r.T.pending; // road
+  const bad = G.edges.find((e) => !p.spots.includes(e.id)).id;
+  assert.equal(r.T.tap('edge', bad), false);
+  assert.equal(r.T.tap('vertex', p.spots[0]), false);
+  assert.equal(r.T.pending.at, null);
+});
+
+test('confirm from another seat is refused', () => {
+  const r = started();
+  r.T.tap('vertex', r.T.pending.spots[0]);
+  r.T.message(padOf(r, 1), { t: 'confirm' });
+  assert.equal(Object.keys(r.T.state.buildings).length, 0);
+});
+
+// play setup, then put seat 0 into its main phase
+function toMain(r) {
+  while (r.T.state.phase === 'setup') setupStep(r);
+  rigDice(r.T.state, 5);
+  r.T.message(padOf(r, 0), { t: 'throw', power: 0.6, angle: 0 });
+  assert.equal(r.T.state.phase, 'main');
+}
+
+test('want road shows spots; cancel clears them; confirm builds and pays', () => {
+  const r = started();
+  toMain(r);
+  const pad = padOf(r, 0);
+  r.T.message(pad, { t: 'want', piece: 'road' });
+  assert.equal(r.T.pending, null); // can't afford
+  give(r.T.state, 0, { wood: 1, brick: 1 });
+  r.T.message(pad, { t: 'want', piece: 'road' });
+  assert.equal(r.T.pending.kind, 'road');
+  r.T.message(pad, { t: 'cancel' });
+  assert.equal(r.T.pending, null);
+  r.T.message(pad, { t: 'want', piece: 'road' });
+  const e = r.T.pending.spots[0];
+  r.T.tap('edge', e);
+  r.T.message(pad, { t: 'confirm' });
+  assert.equal(r.T.state.roads[e], 0);
+  assert.equal(r.T.state.seats[0].hand.wood, 0);
+  assert.equal(r.T.pending, null);
+});
+
+test('throw rolls and emits the dice from the seat\'s edge', () => {
+  const r = started();
+  while (r.T.state.phase === 'setup') setupStep(r);
+  r.T.message(padOf(r, 1), { t: 'throw', power: 1, angle: 0 }); // not their turn
+  assert.equal(r.T.state.phase, 'roll');
+  r.T.message(padOf(r, 0), { t: 'throw', power: 0.8, angle: 0.2 });
+  const ev = r.events.find((e) => e.t === 'throw');
+  assert.equal(ev.seat, 0);
+  assert.equal(ev.edge, r.T.seats.list.find((x) => x.seat === 0).edge);
+  assert.deepEqual(ev.dice, r.T.state.dice);
+});
+
+test('robber: a 7 opens a hex placement after everyone discards', () => {
+  const r = started();
+  while (r.T.state.phase === 'setup') setupStep(r);
+  for (let k = 0; k < 3; k++) empty(r.T.state, k);
+  give(r.T.state, 1, { wood: 8 });
+  rigDice(r.T.state, 7);
+  r.T.message(padOf(r, 0), { t: 'throw', power: 0.5, angle: 0 });
+  assert.equal(r.T.state.phase, 'discard');
+  assert.equal(r.T.pending, null);
+  assert.equal(r.last(padOf(r, 1), 'state').view.owe, 4);
+  r.T.message(padOf(r, 1), { t: 'act', a: { t: 'discard', cards: { wood: 4 } } });
+  assert.deepEqual([r.T.pending.seat, r.T.pending.kind], [0, 'robber']);
+  assert.ok(!r.T.pending.spots.includes(r.T.state.board.robber));
+  r.T.tap('hex', r.T.pending.spots[0]);
+  r.T.message(padOf(r, 0), { t: 'confirm' });
+  assert.notEqual(r.T.state.phase, 'robber');
+});
+
+test('acts pass through to the rules and a refused act tells the phone why', () => {
+  const r = started();
+  toMain(r);
+  r.T.message(padOf(r, 0), { t: 'act', a: { t: 'buyDev' } });
+  assert.match(r.last(padOf(r, 0), 'oops').why, /cards/);
+  r.T.message(padOf(r, 0), { t: 'act', a: { t: 'removeSeat', seat: 1 } }); // tablet-only action
+  assert.equal(r.T.state.seats[1].removed, false);
+  r.T.message(padOf(r, 0), { t: 'act', a: { t: 'endTurn' } });
+  assert.equal(r.T.state.turn, 1);
+});
+
+test('CPU seats play whole games by themselves via tick', () => {
+  const r = rig(9);
+  for (let i = 0; i < 4; i++) r.T.addCpu();
+  r.T.start();
+  for (let i = 0; i < 4000 && r.T.state.phase !== 'over'; i++) r.run(1000);
+  assert.equal(r.T.state.phase, 'over');
+  assert.ok(r.events.some((e) => e.t === 'over'));
+  assert.ok(r.events.some((e) => e.t === 'throw'));
+});
+
+test('CPU answers an offer aimed at it', () => {
+  const r = started(1);
+  toMain(r);
+  const cpu = r.T.seats.list.find((e) => e.cpu).seat;
+  for (let k = 0; k < 3; k++) empty(r.T.state, k);
+  give(r.T.state, 0, { ore: 1 });
+  give(r.T.state, cpu, { grain: 2, ore: 2, wool: 1 });
+  r.T.message(padOf(r, 0), { t: 'act', a: { t: 'offer', give: { ore: 1 }, get: { wool: 1 }, to: [cpu] } });
+  r.run(500);
+  assert.equal(r.T.state.offers[0].answers[cpu], null); // thinks for a moment
+  r.run(1500);
+  assert.equal(r.T.state.offers[0].answers[cpu], 'accept');
+});
+
+test('the turn timer skips a slow human', () => {
+  const r = started();
+  while (r.T.state.phase === 'setup') setupStep(r);
+  r.T.opts.timer = 60;
+  r.run(30000);
+  assert.equal(r.T.state.turn, 0);
+  r.run(31000);
+  assert.equal(r.T.state.turn, 1);
+});
+
+test('an offline seat owing a discard is auto-discarded after 30 s', () => {
+  const r = started();
+  while (r.T.state.phase === 'setup') setupStep(r);
+  give(r.T.state, 2, { wood: 10 });
+  r.T.leave(padOf(r, 2));
+  rigDice(r.T.state, 7);
+  r.T.message(padOf(r, 0), { t: 'throw', power: 0.5, angle: 0 });
+  r.run(20000);
+  assert.equal(r.T.state.phase, 'discard');
+  r.run(11000);
+  assert.equal(r.T.state.phase, 'robber');
+});
+
+test('badge: CPU takes over, and the person\'s phone takes it back', () => {
+  const r = started();
+  while (r.T.state.phase === 'setup') setupStep(r);
+  r.T.leave(padOf(r, 0));
+  r.T.badge(0, 'cpu');
+  r.run(3000);
+  assert.ok(r.events.some((e) => e.t === 'throw' && e.seat === 0)); // the CPU rolled for them
+  r.T.join({ pad: 7, phone: 'ph1', name: 'P1' });
+  assert.equal(r.last(7, 'state').you.seat, 0);
+  assert.equal(r.T.seats.list.find((e) => e.seat === 0).auto, false);
+});
+
+test('hand back stops the CPU', () => {
+  const r = started();
+  while (r.T.state.phase === 'setup') setupStep(r);
+  rigDice(r.T.state, 5);
+  r.T.leave(padOf(r, 0));
+  r.T.badge(0, 'cpu');
+  r.run(250); // first CPU step
+  r.T.join({ pad: 7, phone: 'ph1', name: 'P1' });
+  const before = JSON.stringify(r.T.state);
+  r.run(10000);
+  assert.equal(JSON.stringify(r.T.state), before);
+});
+
+test('badge: remove drops the seat for good and tells their phone', () => {
+  const r = started();
+  while (r.T.state.phase === 'setup') setupStep(r);
+  r.T.badge(1, 'remove');
+  assert.equal(r.T.state.seats[1].removed, true);
+  assert.equal(r.last(padOf(r, 1), 'reject').why, 'removed');
+  r.T.join({ pad: 9, phone: 'new', name: 'X' });
+  assert.equal(r.last(9).t, 'watch');
+});
+
+test('badge: skip only works on the seat whose turn it is', () => {
+  const r = started();
+  while (r.T.state.phase === 'setup') setupStep(r);
+  r.T.badge(2, 'skip');
+  assert.equal(r.T.state.turn, 0);
+  r.T.badge(0, 'skip');
+  assert.equal(r.T.state.turn, 1);
+});
+
+test('an unknown phone mid-game is asked, then claims the seat', () => {
+  const r = started();
+  r.T.leave(padOf(r, 2));
+  r.T.join({ pad: 8, phone: 'fresh', name: 'P3' });
+  assert.deepEqual(r.last(8, 'ask').choices, [{ seat: 2, name: 'P3' }]);
+  r.T.message(8, { t: 'claim', seat: 2 });
+  assert.equal(r.last(8, 'state').you.seat, 2);
+});
+
+test('reconnect keeps a pending placement', () => {
+  const r = started();
+  const v = r.T.pending.spots[0];
+  r.T.tap('vertex', v);
+  r.T.leave(1);
+  r.T.join({ pad: 11, phone: 'ph1', name: 'P1' });
+  assert.deepEqual(r.last(11, 'state').pending, { piece: 'settlement', ready: true });
+  r.T.message(11, { t: 'confirm' });
+  assert.equal(r.T.state.buildings[v].seat, 0);
+});
+
+test('simultaneous discards and confirm', () => {
+  const r = started();
+  while (r.T.state.phase === 'setup') setupStep(r);
+  for (let k = 0; k < 3; k++) empty(r.T.state, k);
+  give(r.T.state, 1, { wood: 8 });
+  give(r.T.state, 2, { ore: 9 });
+  rigDice(r.T.state, 7);
+  r.T.message(padOf(r, 0), { t: 'throw', power: 0.5, angle: 0 });
+  r.T.message(padOf(r, 0), { t: 'confirm' }); // too early, ignored
+  r.T.message(padOf(r, 2), { t: 'act', a: { t: 'discard', cards: { ore: 4 } } });
+  r.T.message(padOf(r, 1), { t: 'act', a: { t: 'discard', cards: { wood: 4 } } });
+  assert.equal(r.T.state.seats[1].hand.wood, 4);
+  assert.equal(r.T.state.seats[2].hand.ore, 5);
+  assert.equal(r.T.pending.kind, 'robber');
+});
+
+test('restore keeps seats and phones', () => {
+  const r = started();
+  setupStep(r);
+  const snap = r.T.snapshot();
+  const r2 = rig();
+  const T2 = TABLE.restore(snap, r2.deps);
+  assert.deepEqual(T2.state, r.T.state);
+  T2.join({ pad: 4, phone: 'ph2', name: 'P2' });
+  const m = r2.sent.filter((x) => x.pad === 4).pop().msg;
+  assert.equal(m.t, 'state');
+  assert.equal(m.you.seat, r.T.seats.list.find((e) => e.phone === 'ph2').seat);
+  assert.equal(T2.pending.kind, 'road');
+});
+
+test('badges carry names, colors and edges for the view', () => {
+  const r = started();
+  const b = r.T.badges();
+  assert.equal(b.length, 3);
+  for (const x of b) { assert.ok(x.name); assert.ok(x.color); assert.ok(x.edge >= 0); assert.equal(typeof x.vp, 'number'); }
+});
