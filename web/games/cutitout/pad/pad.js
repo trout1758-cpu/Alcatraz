@@ -20,6 +20,7 @@
     noteRound: -1,      // the round S.rows belongs to
     noteEl: null, scale: 1,
     drag: null,
+    submitted: false,   // Submit pressed: the note is locked in (until Keep editing)
     grab: null,         // the mouse dragging the pile sideways
     pile: null,         // the pile's lines of tile ids (see renderBank)
     backHere: null,     // a word coming back off the paper goes where you're looking
@@ -59,7 +60,7 @@
     if (!S.ws || S.ws.readyState !== 1) return;
     send({ t: 'hb' });
     // keep the TV's copy of the note fresh, in case a message got lost
-    if (writing() && performance.now() - S.lastSent > 3000) sendNote();
+    if (editing() && performance.now() - S.lastSent > 3000) sendNote();
     // Wi-Fi can drop without closing the socket: the TV sends something every second.
     if (performance.now() - S.lastMsg > 4500) S.ws.close();
   }, 1000);
@@ -77,12 +78,17 @@
 
   const isPlayer = () => !!S.st && S.st.you >= 0;
   const writing = () => !!S.st && S.st.phase === 'write' && isPlayer();
+  // writing and not submitted yet: the words can move
+  const editing = () => writing() && !S.submitted;
 
   function take(st) {
     const prev = S.st;
     S.st = st;
     S.deadline = st.left ? performance.now() + st.left : 0;
     if (st.hand) S.hand = st.hand;
+    // (a state sent just before the TV saw a Submit press shouldn't undo it)
+    if (st.phase !== 'write') S.submitted = false;
+    else if (performance.now() - (S.doneAt || 0) > 1500) S.submitted = !!st.done;
     // a new round starts with blank paper; coming back mid-round picks up the TV's copy
     if (st.phase === 'intro' || st.phase === 'lobby') { S.rows = empty(); S.noteRound = -1; }
     else if (st.phase === 'write' && S.noteRound !== st.round) {
@@ -172,7 +178,7 @@
   }
 
   function sendNote() {
-    if (!writing()) return;
+    if (!editing()) return;
     S.lastSent = performance.now();
     send({ t: 'note', rows: S.rows });
   }
@@ -186,7 +192,7 @@
     const bank = $('bank');
     const placed = new Set(S.rows.flat());
     const tiles = S.hand.filter((t) => !placed.has(t.id));
-    bank.classList.toggle('locked', !writing());
+    bank.classList.toggle('locked', !editing());
     // pile words a bit bigger than on the paper on a phone, so they're easy to grab
     // (the same size in every phase, so the pile never reshuffles between rounds)
     const top = $('top');
@@ -302,10 +308,28 @@
     ex.disabled = !st.canEx;
     ex.textContent = st.exchanged ? 'Exchanged' : 'Exchange';
     const left = S.hand.length - S.rows.flat().length;
-    $('pile-hint').textContent = writing()
-      ? `${left} word${left === 1 ? '' : 's'} left · drag one up onto the paper`
-      : `Your ${S.hand.length} words`;
+    $('pile-hint').textContent = !writing() ? `Your ${S.hand.length} words`
+      : S.submitted ? 'Your note is in.'
+      : `${left} word${left === 1 ? '' : 's'} left · drag one up onto the paper`;
+    // Submit when you're done; Keep editing takes it back while the clock runs
+    const sub = $('submit');
+    sub.classList.toggle('hidden', !writing());
+    sub.textContent = S.submitted ? 'Keep editing' : 'Submit';
+    sub.classList.toggle('big', !S.submitted);
+    sub.classList.toggle('seg', S.submitted);
+    sub.disabled = !S.submitted && !S.rows.flat().length;
+    $('note-box').classList.toggle('sent', writing() && S.submitted);
+    $('sent-stamp').classList.toggle('hidden', !(writing() && S.submitted));
   }
+
+  $('submit').onclick = () => {
+    if (!writing() || S.drag) return;
+    S.submitted = !S.submitted;
+    S.doneAt = performance.now();
+    send(S.submitted ? { t: 'done', on: true, rows: S.rows } : { t: 'done', on: false });
+    renderFoot();
+    renderBank();
+  };
 
   $('exchange').onclick = () => {
     if (!S.st || !S.st.canEx) return;
@@ -399,7 +423,7 @@
   document.addEventListener('pointerdown', (e) => {
     if (S.drag || S.grab) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    const hit = writing() ? tileAt(e) : null;
+    const hit = editing() ? tileAt(e) : null;
     const inBank = e.target.closest && e.target.closest('#bank');
     if (!hit) {
       if (inBank && e.pointerType === 'mouse') startGrab(e);

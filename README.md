@@ -98,7 +98,7 @@ Push to `main`, then press **Check for updates** in the app: the new game appear
 web/                     everything the TV and the phones load (what the app updates)
   index.html, home/      the home screen: the game shelf, Settings, the early-join QR code
   pad/                   the phone page everyone scans; it follows the TV into games
-  shared/                pack.js / pack.css (Settings, Back, TV remote), phone.js, qrcode.js, fonts
+  shared/                pack.js / pack.css (Settings, Back, TV remote), phone.js, qrcode.js, music.js (TV music), fonts
   games/games.js         the list of games on the shelf
   games/alcatraz/        Alcatraz (see docs/games/alcatraz.md)
   games/cutitout/        Cut It Out! (see docs/games/cutitout.md)

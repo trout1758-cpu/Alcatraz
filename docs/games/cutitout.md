@@ -24,7 +24,8 @@ If a phone sleeps or drops off the Wi-Fi, it rejoins the same seat, with the sam
    - The pile holds still while you work: taking a word out leaves the rest where they are, and a word you drag back off the paper drops in where you're looking, with a quick flash so you can spot it.
    - Words are placed by dragging only; tapping a word just gives it a little hop as a reminder.
    - A line can't wrap. When a line is full, you can squeeze **one more word** onto it and the line shrinks a little to fit; after that it takes no more words (the line turns red), so use another one.
-   - There's no Submit button. When the clock hits 0, **whatever is on your paper, where it is, is your note.** In the last 10 seconds a big see-through countdown shows on every phone. It never gets in the way of your fingers.
+   - Press **Submit** (under your pile) when your note is done. It locks the note in; **Keep editing** unlocks it while the clock is still running. Once every player has submitted, the round ends early.
+   - If time runs out first, **whatever is on your paper, where it is, is your note**, submitted or not. In the last 10 seconds a big see-through countdown shows on every phone. It never gets in the way of your fingers.
 3. **Reading.** The notes are shown on the TV one at a time, in a random order, with no names. A note with no words on it is skipped.
 4. **Voting.** All the notes go up together, lettered **A**, **B**, **C**… Vote on your phone for the best one. You can't vote for your own, and you can change your vote until everyone has voted or the clock runs out (45 seconds). The audience votes too.
 5. **The point.** The note with the most votes wins its author **1 point**. Then the TV shows who wrote what and how many votes each note got.
@@ -55,6 +56,12 @@ Add to either file and push to `main`; **Check for updates** in the app picks th
 
 The published word list of the boxed game this is inspired by isn't available anywhere online, so this list was written from scratch in the same spirit: lots of everyday words, a good share of silly ones (*buffalo*, *toupee*, *narwhal*, *yeet*), and plenty of small words and punctuation to glue them together.
 
+## Music
+
+The TV plays music the whole time: a laid-back groove in the lobby and between rounds, light "thinking music" while everyone writes (it speeds up and the clock ticks in the last 10 seconds), something soft while the notes are read, and a game-show bounce for the vote, with short jingles for a new round, time's up, a tie, a round win and the game win. It's all original and made live in the browser (`web/shared/music.js` plays it, `js/songs.js` has the tunes), so there are no sound files.
+
+**Music on/off** is in the top corner of the lobby, or press **M** on a keyboard. The TV remembers it. In a web browser the music starts the first time you click or press a key (browsers don't allow sound before that); the apps play it straight away.
+
 ## Trying it out quickly
 
 Open the TV page with `?fast=10` (for example `http://localhost:8080/games/cutitout/?fast=10`) and every clock in the game runs ten times faster.
@@ -68,6 +75,7 @@ web/games/cutitout/
   js/words.js         the word bank
   js/prompts.js       the prompts
   js/note.js          drawing a note and its word tiles (TV and phones)
+  js/songs.js         the music
   js/tv.js            the TV: runs the game
   css/note.css        the note paper and the tile looks
   css/tv.css          the TV
