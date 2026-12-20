@@ -9,11 +9,11 @@ The table lives on the TV. Each player's phone shows their own three cards and t
 
 ## Joining
 
-Pick **Alcatraz** on the pack's home screen and press **Play**. Phones scan the QR code (the same one as on the home screen; a phone that already joined there comes along by itself), type a name and tap **Join**. Up to **6 players**.
+Pick **Alcatraz** on the pack's home screen and press **Play**. Phones scan the QR code in the lobby, type a name and tap **Join**. Up to **6 players**.
 
-The first player in the list can pick the Super Card side (**Normal**, 6 exits, or **Easy**, 5 exits) and start the game from their phone. The TV has the same buttons.
+The first player in the list is the host (the crown) and can pick the Super Card side (**Normal**, 6 exits, or **Easy**, 5 exits) and start the game from their phone. The TV has the same buttons.
 If a phone sleeps or drops off the Wi-Fi, it rejoins the same seat with the same cards when it comes back. Reloading the page works too.
-**All games** (top right of the lobby) or **Back** goes back to the home screen. In a game, pressing Back twice ends it and returns to the lobby.
+**All games** (top right of the lobby) or **Back** goes back to the home screen. In a game, pressing Back twice ends it and returns to the lobby. **How to play** (top right of the lobby) shows the rules on the TV; phones have a short version under **How to play** while they wait. At the end, the host (or the TV) picks **Play again** or **Back to lobby**.
 
 ## Playing a turn on your phone
 

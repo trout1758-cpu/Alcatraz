@@ -7,6 +7,7 @@
 //   MUSIC.hurry(true)                   the song's hurry-up layer (and a little faster)
 //   MUSIC.on / MUSIC.set(bool) / MUSIC.toggle()   remembered on this TV
 //   MUSIC.onchange                      called when it's switched on or off
+//   MUSIC.setVolume(0..1)               Settings > Sound (remembered on this TV)
 //
 // A song:
 //   { bpm, swing (0..0.3), bars, vol,
@@ -35,6 +36,7 @@
 
   const MUSIC = {
     on: store.get('hpp-music') !== 'off',
+    volume: store.get('hpp-volume') === null ? 0.8 : Math.max(0, Math.min(1, +store.get('hpp-volume') || 0)),
     onchange: null,
     define(songs) { Object.assign(SONGS, songs); },
     play(name) { want = name || null; if (ready()) switchTo(want); },
@@ -43,8 +45,14 @@
     set(on) {
       MUSIC.on = !!on;
       store.set('hpp-music', MUSIC.on ? 'on' : 'off');
-      if (ready()) out.gain.setTargetAtTime(MUSIC.on ? 0.5 : 0, ctx.currentTime, 0.08);
+      if (ready()) out.gain.setTargetAtTime(level(), ctx.currentTime, 0.08);
       if (MUSIC.onchange) MUSIC.onchange(MUSIC.on);
+    },
+    // 0 to 1, from Settings > Sound
+    setVolume(v) {
+      MUSIC.volume = Math.max(0, Math.min(1, +v || 0));
+      store.set('hpp-volume', String(MUSIC.volume));
+      if (ready()) out.gain.setTargetAtTime(level(), ctx.currentTime, 0.05);
     },
     toggle() { MUSIC.set(!MUSIC.on); },
   };
@@ -54,7 +62,7 @@
     if (ctx || !AC) return;
     ctx = new AC();
     out = ctx.createGain();
-    out.gain.value = MUSIC.on ? 0.5 : 0;
+    out.gain.value = level();
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16;
     comp.ratio.value = 4;
@@ -66,6 +74,8 @@
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     timer = setInterval(tick, 25);
   }
+  // at the default 80% it plays exactly as loud as it always has
+  function level() { return MUSIC.on ? 0.625 * MUSIC.volume : 0; }
   const ready = () => !!ctx && ctx.state === 'running';
   function wake() {
     boot();

@@ -10,8 +10,15 @@
 //                       joined from another page to this game's phone page
 //   PACK.toast(text)
 //   PACK.bar(parent, opts) the buttons every screen has in the same top-right spot:
-//                       All games (not on the home screen), Music (opts.music) and
-//                       Settings, always last, so it sits in the same place everywhere
+//                       All games (not on the home screen), How to play (opts.rules:
+//                       a <template> with the rules), Music (opts.music) and Settings,
+//                       always last, so it sits in the same place everywhere
+//   PACK.seats(list, o) a lobby's seat list, the same in every game: a crown on the
+//                       host, (reconnecting), open seats, and a Remove button per seat
+//   PACK.lobbyHint(o)   the line under Start, worded the same in every game
+//   PACK.endButtons(el, { again, lobby }) Play again, Back to lobby, All games
+//   PACK.gameBack({ where, end }) the Back button in a game: lobby -> home screen,
+//                       end screen -> lobby, playing -> press twice to end the game
 (function () {
   'use strict';
   const app = window.packApp || null;
@@ -50,11 +57,14 @@
   // ---- phones on the wrong page ----------------------------------------------------
   // Every phone scans the same address (/pad/, the pack's phone page). The TV
   // sends phones that belong somewhere else to the right page for what's on screen.
+  // the server offers /pad/ addresses; a game's QR code goes straight to its own phone page
+  PACK.joinUrl = (url, id) => (url ? url.replace(/\/pad\/?$/, `/games/${id}/pad/`) : '');
   PACK.wrongGame = (m, id) => (m.slot === id ? null : { t: 'reject', why: 'game', go: `/games/${id}/pad/` });
 
   // ---- the top bar: the same buttons in the same place on every screen -----------------
   const ICON = {
     home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/>',
+    rules: '<circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.4-2.7 4.1"/><path d="M12 17.6h.01"/>',
     music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   };
@@ -74,12 +84,17 @@
       home.addEventListener('click', () => PACK.goHome());
       bar.appendChild(home);
     }
+    if (opts.rules) {
+      const how = pill('pack-how', 'rules', 'How to play');
+      how.addEventListener('click', () => PACK.showRules(opts.rules));
+      bar.appendChild(how);
+    }
     const M = window.MUSIC;
     if (opts.music && M) {
       const mus = pill('pack-music', 'music', '');
       const show = () => { mus.lastChild.textContent = M.on ? 'Music on' : 'Music off'; mus.setAttribute('aria-pressed', M.on ? 'true' : 'false'); mus.classList.toggle('off', !M.on); };
       const prev = M.onchange;
-      M.onchange = (on) => { show(); PACK.toast(on ? 'Music on' : 'Music off', 1500); if (prev) prev(on); };
+      M.onchange = (on) => { show(); syncSound(); PACK.toast(on ? 'Music on' : 'Music off', 1500); if (prev) prev(on); };
       mus.addEventListener('click', () => M.toggle());
       document.addEventListener('keydown', (e) => { if ((e.key === 'm' || e.key === 'M') && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) M.toggle(); });
       show();
@@ -92,6 +107,101 @@
     return bar;
   };
 
+  // ---- How to play: the game's rules over the screen ------------------------------------
+  let rulesEl = null;
+  PACK.showRules = (tpl) => {
+    if (!rulesEl) {
+      rulesEl = document.createElement('div');
+      rulesEl.id = 'pack-rules';
+      rulesEl.className = 'pack-modal hidden';
+      rulesEl.setAttribute('role', 'dialog');
+      rulesEl.setAttribute('aria-modal', 'true');
+      rulesEl.innerHTML = '<div class="pack-sheet pack-rules"><h2>How to play</h2><div class="pack-rules-body"></div><div class="pack-row pack-end"><button class="pack-btn" id="pack-rules-close" data-first>Close</button></div></div>';
+      document.body.appendChild(rulesEl);
+      rulesEl.addEventListener('click', (e) => { if (e.target === rulesEl) closeRules(); });
+      $('#pack-rules-close').addEventListener('click', closeRules);
+    }
+    const body = $('.pack-rules-body', rulesEl);
+    body.innerHTML = '';
+    body.appendChild(tpl.content.cloneNode(true));
+    rulesReturn = document.activeElement;
+    rulesEl.classList.remove('hidden');
+    $('#pack-rules-close').focus();
+  };
+  let rulesReturn = null;
+  const rulesOpen = () => !!rulesEl && !rulesEl.classList.contains('hidden');
+  function closeRules() {
+    rulesEl.classList.add('hidden');
+    if (rulesReturn && rulesReturn.focus) rulesReturn.focus();
+  }
+
+  // ---- the lobby: seats, the hint under Start, the end screen, Back ----------------------
+  const escHTML = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const CROWN = '<svg class="pack-crown" viewBox="0 0 24 24" width="20" height="20" aria-label="host"><path fill="#ffcf6b" stroke="#8a5a12" stroke-width="1.2" stroke-linejoin="round" d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg>';
+  PACK.CROWN = CROWN;
+
+  // list: the <ol>; o: { players: [{ id, name, color, online }], max, host (the host's id), remove(id) }
+  PACK.seats = (list, o) => {
+    const rows = [];
+    for (let i = 0; i < o.max; i++) {
+      const p = o.players[i];
+      rows.push(p
+        ? `<li class="${p.online ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span><span class="pack-seat-name">${escHTML(p.name)}</span>` +
+          `${p.id === o.host ? CROWN : ''}${p.online ? '' : ' <small>(reconnecting)</small>'}` +
+          `<button class="pack-remove" data-id="${escHTML(p.id)}" aria-label="Remove ${escHTML(p.name)}" title="Remove from the game">✕</button></li>`
+        : '<li class="empty">Open seat</li>');
+    }
+    list.innerHTML = rows.join('');
+    if (!list.dataset.packSeats) {
+      list.dataset.packSeats = '1';
+      list.addEventListener('click', (e) => {
+        const b = e.target.closest('.pack-remove');
+        if (b && list.packRemove) list.packRemove(b.dataset.id);
+      });
+    }
+    list.packRemove = o.remove;
+  };
+
+  // o: { online (players connected), min, max, host (name or '') }
+  PACK.lobbyHint = (o) => {
+    if (!o.online) return `Waiting for players. You need ${o.min === o.max ? o.min : `${o.min} to ${o.max}`}.`;
+    if (o.online < o.min) return `You need at least ${o.min} players.`;
+    return o.host ? `${o.host} (the host, with the crown) can also start from their phone.` : 'Ready when you are.';
+  };
+
+  PACK.endButtons = (el, o) => {
+    el.classList.add('pack-end-buttons');
+    el.innerHTML = '<button class="pack-big" data-first>Play again</button><button class="pack-big quiet">Back to lobby</button><button class="pack-big quiet">All games</button>';
+    const [again, lobby, home] = el.children;
+    again.addEventListener('click', o.again);
+    lobby.addEventListener('click', o.lobby);
+    home.addEventListener('click', () => PACK.goHome());
+    return el;
+  };
+
+  // where(): 'lobby', 'end' or 'game'; end(): stop the game and go back to the lobby
+  PACK.gameBack = (o) => {
+    let at = 0;
+    PACK.onBack = () => {
+      const w = o.where();
+      if (w === 'lobby') return false;
+      if (w === 'end') { o.end(); return true; }
+      const now = Date.now();
+      if (now - at < 2500) { o.end(); return true; }
+      at = now;
+      PACK.toast('Press Back again to end this game', 2500);
+      return true;
+    };
+  };
+
+  // ---- keep the screen on during a game (the apps do this themselves too) ----------------
+  let lock = null;
+  async function stayAwake() {
+    try { if (navigator.wakeLock && !lock && document.visibilityState === 'visible') { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } } catch (e) { /* not allowed here */ }
+  }
+  document.addEventListener('visibilitychange', stayAwake);
+  stayAwake();
+
   // ---- going home, Back ------------------------------------------------------------
   PACK.goHome = () => { location.href = '/'; };
 
@@ -99,6 +209,7 @@
   // esc: the keyboard's Esc, which never closes the app
   PACK.back = (esc = false) => {
     if (settingsOpen()) { closeSettings(); return 'ok'; }
+    if (rulesOpen()) { closeRules(); return 'ok'; }
     if (PACK.onBack && PACK.onBack()) return 'ok';
     if (!PACK.isHome) { PACK.goHome(); return 'ok'; }
     if (esc) return 'ok';
@@ -112,7 +223,7 @@
   // ---- the highlight: TV remotes and arrow keys -----------------------------------
   const FOCUSABLE = 'button, a[href], input, select, [data-nav]';
   function targets() {
-    const scope = settingsOpen() ? $('#pack-settings') : document;
+    const scope = settingsOpen() ? $('#pack-settings') : rulesOpen() ? rulesEl : document;
     return Array.from(scope.querySelectorAll(FOCUSABLE)).filter((el) => !el.disabled && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
   }
 
@@ -190,6 +301,12 @@
             to update every game from this screen.</p>
         </section>
         <section>
+          <h3>Sound</h3>
+          <p class="pack-small">For every game that has music.</p>
+          <label class="pack-toggle"><input type="checkbox" id="pack-music-on"> Music</label>
+          <label class="pack-range">Volume <input type="range" id="pack-volume" min="0" max="100" step="5"><span id="pack-volume-num"></span></label>
+        </section>
+        <section>
           <h3>Screen</h3>
           <div class="pack-row">
             <button class="pack-btn quiet" id="pack-full">Full screen on or off</button>
@@ -213,6 +330,17 @@
     $('#pack-full').addEventListener('click', toggleFullscreen);
     $('#pack-quit').addEventListener('click', () => app && app.quit());
     $('#pack-reset').addEventListener('click', resetGames);
+    $('#pack-music-on').addEventListener('change', (e) => {
+      if (window.MUSIC) window.MUSIC.set(e.target.checked);
+      else store.set('hpp-music', e.target.checked ? 'on' : 'off');
+      syncSound();
+    });
+    $('#pack-volume').addEventListener('input', (e) => {
+      const v = +e.target.value / 100;
+      if (window.MUSIC && window.MUSIC.setVolume) window.MUSIC.setVolume(v);
+      else store.set('hpp-volume', String(v));
+      syncSound();
+    });
     const auto = $('#pack-auto');
     auto.checked = !!prefs.autoCheck;
     auto.addEventListener('change', () => { prefs.autoCheck = auto.checked; savePrefs(); });
@@ -227,6 +355,16 @@
     }
   }
 
+  // the Sound controls show what's saved on this TV (music.js reads the same keys)
+  function syncSound() {
+    const on = $('#pack-music-on');
+    if (!on) return;
+    on.checked = store.get('hpp-music') !== 'off';
+    const v = Math.round(100 * (store.get('hpp-volume') === null ? 0.8 : +store.get('hpp-volume')));
+    $('#pack-volume').value = v;
+    $('#pack-volume-num').textContent = `${v}%`;
+  }
+
   const settingsOpen = () => { const el = $('#pack-settings'); return !!el && !el.classList.contains('hidden'); };
   let returnFocus = null;
 
@@ -234,6 +372,7 @@
     build();
     returnFocus = document.activeElement;
     $('#pack-settings').classList.remove('hidden');
+    syncSound();
     refreshVersion();
     $(app ? '#pack-check' : '#pack-full').focus();
   };

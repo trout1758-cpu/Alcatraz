@@ -16,7 +16,6 @@
     phase: 'lobby',
     side: 'normal',
     game: null,
-    toastTimer: 0,
   };
 
   // ---- connection to the local server -------------------------------------------
@@ -127,6 +126,9 @@
         if (S.phase === 'lobby' && p === leader()) start();
         return;
       case 'again':
+        if (S.phase !== 'lobby' && S.phase !== 'playing' && p === leader()) playAgain();
+        return;
+      case 'lobby':
         if (S.phase !== 'lobby' && S.phase !== 'playing' && p === leader()) backToLobby();
         return;
       case 'place': {
@@ -178,6 +180,22 @@
     }
     if (g.phase === 'playing' && g.last && g.last.kind === 'pass') toast(`${S.players[g.last.seat].name} has no card that fits and passes`);
     showScreen();
+    render();
+    broadcast();
+  }
+
+  function playAgain() {
+    backToLobby();
+    start();
+  }
+
+  // the TV's Remove button: for a phone that left for good, or a seat that's stuck
+  function removePlayer(id) {
+    if (S.phase !== 'lobby') return;
+    const p = S.players.find((q) => q.id === id);
+    if (!p) return;
+    send(p, { t: 'reject', why: 'removed' });
+    S.players.splice(S.players.indexOf(p), 1);
     render();
     broadcast();
   }
@@ -258,21 +276,14 @@
 
   function render() {
     // lobby
-    const slots = [];
-    for (let i = 0; i < MAX; i++) {
-      const p = S.players[i];
-      slots.push(p
-        ? `<li class="${p.online ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${p.online ? '' : ' <small>(reconnecting)</small>'}</li>`
-        : '<li class="empty">Open seat</li>');
-    }
-    $('slots').innerHTML = slots.join('');
+    const l = leader();
+    PACK.seats($('slots'), { players: S.players, max: MAX, host: l && l.id, remove: removePlayer });
     $('count').textContent = `${S.players.length} / ${MAX}`;
     $('side-normal').classList.toggle('on', S.side === 'normal');
     $('side-easy').classList.toggle('on', S.side === 'easy');
     const anyone = S.players.some((p) => p.online);
     $('start').disabled = !anyone;
-    const l = leader();
-    $('start-hint').textContent = anyone ? `${l.name} can also start from their phone.` : 'Waiting for someone to join.';
+    $('start-hint').textContent = PACK.lobbyHint({ online: S.players.filter((p) => p.online).length, min: 1, max: MAX, host: l && l.name });
 
     // game HUD
     const g = S.game;
@@ -293,16 +304,10 @@
     return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
-  function toast(text) {
-    const t = $('toast');
-    t.textContent = text;
-    t.classList.add('show');
-    clearTimeout(S.toastTimer);
-    S.toastTimer = setTimeout(() => t.classList.remove('show'), 3500);
-  }
+  const toast = (text) => PACK.toast(text);
 
   function drawJoin() {
-    const url = S.urls[0];
+    const url = PACK.joinUrl(S.urls[0], 'alcatraz');
     $('join-url').textContent = url || 'No network found';
     $('join-warn').classList.toggle('hidden', !!url);
     const canvas = $('qr');
@@ -335,24 +340,16 @@
   $('side-normal').onclick = () => { S.side = 'normal'; render(); broadcast(); };
   $('side-easy').onclick = () => { S.side = 'easy'; render(); broadcast(); };
   $('start').onclick = start;
-  $('again').onclick = backToLobby;
-  PACK.bar($('lobby'));
+  PACK.endButtons($('end-buttons'), { again: playAgain, lobby: backToLobby });
+  PACK.bar($('lobby'), { rules: $('rules') });
 
-  // Back (the Android button, Esc): the lobby goes to the home screen; in a game,
-  // a second press within a few seconds ends it and goes back to the lobby.
-  let backAt = 0;
-  PACK.onBack = () => {
-    if (S.phase === 'lobby') return false;
-    if (S.phase !== 'playing') { backToLobby(); return true; }
-    const now = Date.now();
-    if (now - backAt < 2500) { backToLobby(); return true; }
-    backAt = now;
-    toast('Press Back again to end this game');
-    return true;
-  };
+  // Back (the Android button, Esc): the lobby goes to the home screen, the end screen
+  // to the lobby, and in a game a second press within a few seconds ends it.
+  PACK.gameBack({ where: () => (S.phase === 'lobby' ? 'lobby' : S.phase === 'playing' ? 'game' : 'end'), end: backToLobby });
 
   // for automated tests and debugging
   window.ALC_TV = S;
+  window.ALC_TV_DO = { start, playAgain, backToLobby, showScreen, render, broadcast };
 
   drawJoin();
   render();

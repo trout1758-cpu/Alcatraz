@@ -7,12 +7,12 @@ Everyone gets the same prompt. You answer it with a note made only from the word
 
 ## Joining
 
-Pick **Cut It Out!** on the pack's home screen and press **Play**. Phones scan the QR code (the same one as on the home screen; a phone that already joined there comes along by itself), type a name and tap **Join**. **2 to 8 players.** With only two (and no audience), each player can only vote for the other note, so every round is a tie that a coin flip settles. Three or more is the real game.
+Pick **Cut It Out!** on the pack's home screen and press **Play**. Phones scan the QR code in the lobby, type a name and tap **Join**. **2 to 8 players.** With only two (and no audience), each player can only vote for the other note, so every round is a tie that a coin flip settles. Three or more is the real game.
 
-The first player in the list can start the game from their phone; the TV has a **Start** button too.
+The first player in the list is the host (the crown) and can start the game from their phone; the TV has a **Start** button too.
 Anyone who joins once all 8 seats are taken, or after the game has started, joins the **audience**: they don't make notes, but they vote on every one. When the game goes back to the lobby, audience members take any free seats.
 If a phone sleeps or drops off the Wi-Fi, it rejoins the same seat, with the same words and the same note, when it comes back.
-**All games** (top right of the lobby) or **Back** goes back to the home screen. In a game, pressing Back twice ends it and returns to the lobby.
+**All games** (top right of the lobby) or **Back** goes back to the home screen. In a game, pressing Back twice ends it and returns to the lobby. **How to play** (top right of the lobby) shows the rules on the TV; phones have a short version under **How to play** while they wait. At the end, the host (or the TV) picks **Play again** or **Back to lobby**.
 
 ## A round
 
@@ -60,7 +60,7 @@ The published word list of the boxed game this is inspired by isn't available an
 
 The TV plays music the whole time: a laid-back groove in the lobby and between rounds, light "thinking music" while everyone writes (it speeds up and the clock ticks in the last 10 seconds), something soft while the notes are read, and a game-show bounce for the vote, with short jingles for a new round, time's up, a tie, a round win and the game win. It's all original and made live in the browser (`web/shared/music.js` plays it, `js/songs.js` has the tunes), so there are no sound files.
 
-**Music on/off** is in the top corner of the lobby, or press **M** on a keyboard. The TV remembers it. In a web browser the music starts the first time you click or press a key (browsers don't allow sound before that); the apps play it straight away.
+**Music on/off** is in the top corner of the lobby, or press **M** on a keyboard; **Settings → Sound** has it too, with a volume slider. The TV remembers both. In a web browser the music starts the first time you click or press a key (browsers don't allow sound before that); the apps play it straight away.
 
 ## Trying it out quickly
 

@@ -299,7 +299,7 @@ def main():
     print('  Harris Party Pack is running at %s' % url)
     ips = lan_ips()
     if ips:
-        print('  Wi-Fi phones join at http://%s:%d/pad/ (or scan the QR code on the TV)' % (ips[0], port))
+        print('  Pick a game on the TV; phones join by scanning the QR code in its lobby (on http://%s:%d)' % (ips[0], port))
     else:
         print('  Not connected to a network yet, so Wi-Fi phones cannot join.')
     print('  Press Ctrl+C to stop.')

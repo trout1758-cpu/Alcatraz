@@ -168,6 +168,9 @@
         if (p === leader()) start();
         return;
       case 'again':
+        if (p === leader() && S.phase === 'over') playAgain();
+        return;
+      case 'lobby':
         if (p === leader() && S.phase === 'over') backToLobby();
         return;
       case 'note':
@@ -364,6 +367,24 @@
     }
   }
 
+  function playAgain() {
+    backToLobby();
+    start();
+  }
+
+  // the TV's Remove button: for a phone that left for good, or a seat that's stuck
+  function removePlayer(id) {
+    if (S.phase !== 'lobby') return;
+    const p = S.players.find((q) => q.id === id);
+    if (!p) return;
+    send(p, { t: 'reject', why: 'removed' });
+    S.players.splice(S.players.indexOf(p), 1);
+    S.players.forEach((q, i) => { q.color = COLORS[i]; });
+    fillSeats();
+    render();
+    broadcast();
+  }
+
   function backToLobby() {
     clearTimeout(S.timer);
     S.phase = 'lobby';
@@ -447,13 +468,6 @@
     return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
-  function toast(text) {
-    const t = $('toast');
-    t.textContent = text;
-    t.classList.add('show');
-    clearTimeout(S.toastTimer);
-    S.toastTimer = setTimeout(() => t.classList.remove('show'), 3500);
-  }
 
   // the logo, each letter cut from a different magazine
   (function logo() {
@@ -475,22 +489,15 @@
 
   function render() {
     // lobby
-    const slots = [];
-    for (let i = 0; i < MAX; i++) {
-      const p = S.players[i];
-      slots.push(p
-        ? `<li class="${p.online ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${p.online ? '' : ' <small>(reconnecting)</small>'}</li>`
-        : '<li class="empty">Open seat</li>');
-    }
-    $('slots').innerHTML = slots.join('');
+    const l = leader();
+    PACK.seats($('slots'), { players: S.players, max: MAX, host: l && l.id, remove: removePlayer });
     $('count').textContent = `${S.players.length} / ${MAX}`;
     const audN = S.aud.filter((a) => a.online).length;
     $('aud-line').classList.toggle('hidden', !audN);
     $('aud-line').textContent = `${audN} more watching from the audience. They vote too.`;
     const enough = S.players.filter((p) => p.online).length >= MIN;
     $('start').disabled = !enough;
-    const l = leader();
-    $('start-hint').textContent = enough ? `${l.name} can also start from their phone.` : S.players.length ? 'You need at least 2 players.' : 'Waiting for players. You need 2 to 8.';
+    $('start-hint').textContent = PACK.lobbyHint({ online: S.players.filter((p) => p.online).length, min: MIN, max: MAX, host: l && l.name });
 
     score();
     const playing = S.phase !== 'lobby';
@@ -560,9 +567,10 @@
         break;
       case 'over': {
         const w = S.players[S.winner];
-        const d = center(`<div class="final"><p class="headline">${esc(w.name)} wins!</p><p class="subline">First to ${CIO.WIN} points.</p><div class="scores"></div><button id="again" class="big" data-first>Play again</button></div>`);
+        const d = center(`<div class="final"><p class="headline">${esc(w.name)} wins!</p><p class="subline">First to ${CIO.WIN} points.</p><div class="scores"></div><div class="end-buttons"></div></div>`);
         d.querySelector('.scores').innerHTML = scoreChips();
-        d.querySelector('#again').onclick = backToLobby;
+        PACK.endButtons(d.querySelector('.end-buttons'), { again: playAgain, lobby: backToLobby });
+        d.querySelector('[data-first]').focus();
         break;
       }
     }
@@ -664,7 +672,7 @@
   }
 
   // All games, Music and Settings, in the same place as on every screen (M toggles the music too)
-  PACK.bar($('lobby'), { music: true });
+  PACK.bar($('lobby'), { music: true, rules: $('rules') });
 
   let lastSec = 0;
   function tick() {
@@ -683,7 +691,7 @@
   setInterval(tick, 250);
 
   function drawJoin() {
-    const url = S.urls[0];
+    const url = PACK.joinUrl(S.urls[0], 'cutitout');
     $('join-url').textContent = url || 'No network found';
     $('join-warn').classList.toggle('hidden', !!url);
     const canvas = $('qr');
@@ -704,25 +712,16 @@
   window.addEventListener('resize', () => { lastStage = ''; if (S.phase !== 'lobby') drawPlay(); });
   $('start').onclick = start;
 
-  // Back (the Android button, Esc): the lobby goes to the home screen; in a game,
-  // a second press within a few seconds ends it and goes back to the lobby.
-  let backAt = 0;
-  PACK.onBack = () => {
-    if (S.phase === 'lobby') return false;
-    if (S.phase === 'over') { backToLobby(); return true; }
-    const now = Date.now();
-    if (now - backAt < 2500) { backToLobby(); return true; }
-    backAt = now;
-    toast('Press Back again to end this game');
-    return true;
-  };
+  // Back (the Android button, Esc): the lobby goes to the home screen, the end screen
+  // to the lobby, and in a game a second press within a few seconds ends it.
+  PACK.gameBack({ where: () => (S.phase === 'lobby' ? 'lobby' : S.phase === 'over' ? 'end' : 'game'), end: backToLobby });
 
   // notes are measured once the fonts are in
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { lastStage = ''; if (S.phase !== 'lobby') drawPlay(); });
 
   // for automated tests and debugging
   window.CIO_TV = S;
-  window.CIO_TV_DO = { start, backToLobby, endVote, timeUp, skip: () => { const t = S.timer; clearTimeout(t); } };
+  window.CIO_TV_DO = { start, playAgain, backToLobby, endVote, timeUp, render, broadcast, skip: () => { const t = S.timer; clearTimeout(t); } };
 
   drawJoin();
   render();

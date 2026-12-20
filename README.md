@@ -1,7 +1,7 @@
 # Harris Party Pack
 
 Card and board games for the big screen, with **phones as controllers**.
-Open the app on the TV (or a computer, or an Android tablet), tap a game on the shelf on the home screen (that only picks it), then press **Play <game> now**. Its lobby shows a QR code; everyone scans it with their phone and joins. Everything runs on your home Wi-Fi, and nothing goes over the internet while you play.
+Open the app on the TV (or a computer, or an Android tablet), tap a game on the shelf on the home screen (that only picks it), then press **Play <game> now**. The game's lobby shows its own QR code; everyone scans it with their phone and joins. Everything runs on your home Wi-Fi, and nothing goes over the internet while you play.
 
 | Game | What it is | Players |
 | --- | --- | --- |
@@ -60,10 +60,18 @@ If an update ever causes trouble, **Settings → Undo game updates** goes back t
 ## Joining from a phone
 
 1. Put the phone on the **same Wi-Fi** as the TV.
-2. Scan the QR code on the home screen or in a game's lobby (or type the address shown under it). It's the same code everywhere.
-3. Type your name and tap **Join**.
+2. Pick a game on the TV and press **Play**. Scan the QR code in that game's lobby (or type the address shown under it).
+3. Type your name and tap **Join**. Your name is remembered for every game.
 
-A phone that joins on the home screen waits there and **follows the TV**: when a game opens, the phone opens that game's controller by itself, and when the TV goes back to the home screen, the phone comes back too. Your name is remembered for every game.
+Every lobby works the same way:
+
+- The first player to join is the **host** (the crown next to their name). The host can start the game from their phone, and at the end can pick **Play again** or **Back to lobby**. The TV has the same buttons.
+- The **✕** next to a name on the TV takes that player out (for someone who left, or a seat that's stuck). Their phone can tap **Join again**.
+- **All games**, **How to play**, **Music** (in games that have it) and **Settings** are in the same top-right spot on every screen.
+- **Back** (the remote's button, or Esc) goes from a lobby to the home screen. During a game, press it twice to end the game; on the end screen it goes back to the lobby.
+- Phones and the TV stay awake during a game.
+
+Each game handles its own connections: how a phone that drops gets back in, and whether there's an audience, is up to that game (see its page).
 
 ## Settings
 
@@ -71,6 +79,7 @@ A phone that joins on the home screen waits there and **follows the TV**: when a
 | --- | --- |
 | Check for updates / Update now | Gets the newest games (see [Updating](#updating)). |
 | Check for updates when the app starts | Looks quietly a few seconds after the app opens. On by default. |
+| Music, Volume | For every game that has music. Remembered on this TV. |
 | Full screen on or off | Also **F11** on Windows (**Ctrl+Cmd+F** on a Mac). |
 | Undo game updates | Goes back to the games that came with the app. |
 | Quit Harris Party Pack | Closes the app. |
@@ -86,7 +95,7 @@ web/games/<id>/
   cover.svg      the box art on the home screen's shelf
 ```
 
-1. Make the folder. The TV page includes `../../shared/pack.css` and `../../shared/pack.js` (Settings, Back, the TV remote, going home). Give the lobby `class="screen pack-lobby"` (the shared layout: the game's pitch on the left, the join card on the right) and call `PACK.bar(lobbyElement)` (add `{ music: true }` if the game has music) so **All games**, **Music** and **Settings** sit in the same top-right spot as on the home screen and in every other game. The phone page includes `../../../shared/phone.js` (the phone's id and name, following the TV).
+1. Make the folder. The TV page includes `../../shared/pack.css` and `../../shared/pack.js` (Settings, Back, the TV remote, going home). Give the lobby `class="screen pack-lobby"` (the shared layout: the game's pitch on the left, the join card on the right) and call `PACK.bar(lobbyElement, { rules: templateElement })` (add `music: true` if the game has music) so **All games**, **How to play**, **Music** and **Settings** sit in the same top-right spot as on the home screen and in every other game. Use `PACK.seats` for the seat list (crown on the host, ✕ to remove a player), `PACK.lobbyHint` for the line under **Start**, `PACK.endButtons` for the end screen, `PACK.gameBack` for the Back button, `PACK.toast` for pop-up messages and `PACK.joinUrl` for the QR code's address. On the phone, `PHONE.waitText`, `PHONE.CROWN` and `PHONE.REMOVED` keep the waiting screen worded the same. Connections (rejoining, an audience) are the game's own. The phone page includes `../../../shared/phone.js` (the phone's id and name, following the TV).
 2. On the TV, answer every phone that joins from somewhere else with `PACK.wrongGame(msg, '<id>')` (see `web/games/alcatraz/js/tv.js`); on the phone, connect with `PHONE.query('<id>')` and call `PHONE.follow(msg)` on every message.
 3. Add the game to `web/games/games.js`: its title, player count, length, a short description and how its box looks.
 

@@ -18,6 +18,13 @@ input:focus { outline: none; border-color: var(--beam); }
 .side-pick .seg { flex: 1; min-height: 48px; }
 #start { width: 100%; }
 #wait-text { margin-top: 3vh; text-align: center; }
+#who li svg { margin-left: -4px; }
+.howto { margin-top: 3vh; background: var(--band); border-radius: 12px; padding: 12px 14px; }
+.howto summary { font-weight: 600; cursor: pointer; }
+.howto ul { margin: 10px 0 0; padding-left: 1.2em; color: var(--dim); }
+.howto li { margin: .4em 0; }
+.host-end { display: grid; gap: 10px; }
+.host-end .seg { min-height: 48px; }
 
 /* ---- game ---- */
 #game { padding: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; background: #111318; }

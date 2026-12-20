@@ -37,9 +37,18 @@
       <button id="side-normal" class="seg on">Normal · 6 exits</button>
       <button id="side-easy" class="seg">Easy · 5 exits</button>
     </div>
-    <button id="start" class="big">Start the lockdown</button>
+    <button id="start" class="big">Start</button>
   </div>
   <p id="wait-text" class="dim"></p>
+  <details class="howto">
+    <summary>How to play</summary>
+    <ul>
+      <li>On your turn, drag a card onto the table, tap it to turn it, and press <b>Place</b>.</li>
+      <li>It has to join a tunnel, and every edge it touches must match: tunnel to tunnel, dirt to dirt.</li>
+      <li>Seal every tunnel with flashlight dead ends or loops before the cards run out.</li>
+      <li>Nothing fits? Press <b>Swap hand</b>.</li>
+    </ul>
+  </details>
 </section>
 
 <section id="game" class="screen hidden">
@@ -67,7 +76,10 @@
   <div class="card">
     <h2 id="end-title"></h2>
     <p id="end-text"></p>
-    <button id="again" class="big hidden">Play again</button>
+    <div id="host-end" class="host-end hidden">
+      <button id="again" class="big">Play again</button>
+      <button id="to-lobby" class="seg">Back to lobby</button>
+    </div>
     <p id="end-wait" class="dim"></p>
   </div>
 </div>
