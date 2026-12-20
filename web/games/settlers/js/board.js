@@ -102,7 +102,55 @@
 
   const GRAPH = buildGraph();
 
-  const BOARD = { rng, GRAPH };
+  // ---- island layouts ------------------------------------------------------------
+  const RESOURCE_OF = { forest: 'wood', pasture: 'wool', fields: 'grain', hills: 'brick', mountains: 'ore', desert: null };
+  const TERRAIN = [].concat(
+    Array(4).fill('forest'), Array(4).fill('pasture'), Array(4).fill('fields'),
+    Array(3).fill('hills'), Array(3).fill('mountains'), ['desert']);
+  // number tokens in the standard spiral order (outer ring clockwise, then inward)
+  const SPIRAL = [5, 2, 6, 3, 8, 10, 9, 12, 11, 4, 8, 10, 9, 4, 5, 6, 3, 11];
+  const HARBORS = ['any', 'any', 'any', 'any', 'wood', 'brick', 'wool', 'grain', 'ore'];
+  // our own balanced starter island, in spiral order, desert in the middle
+  const BEGINNER = {
+    terrain: ['forest', 'pasture', 'fields', 'hills', 'mountains', 'pasture', 'forest', 'fields', 'hills', 'pasture', 'fields', 'forest',
+      'mountains', 'pasture', 'fields', 'forest', 'hills', 'mountains', 'desert'],
+    harbors: ['any', 'wool', 'any', 'ore', 'grain', 'any', 'brick', 'wood', 'any'],
+  };
+
+  function shuffle(xs, r) {
+    const a = xs.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = r.int(i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+
+  const isRed = (t) => t === 6 || t === 8;
+  function redsApart(tokens) {
+    for (const h of GRAPH.hexes) {
+      if (isRed(tokens[h.id]) && h.neighbors.some((n) => isRed(tokens[n]))) return false;
+    }
+    return true;
+  }
+
+  // opts: { layout: 'random'|'beginner', tokens: 'random'|'spiral' }
+  function makeLayout(opts, r) {
+    const beginner = opts.layout === 'beginner';
+    const terrain = beginner ? BEGINNER.terrain.slice() : shuffle(TERRAIN, r);
+    const harbors = beginner ? BEGINNER.harbors.slice() : shuffle(HARBORS, r);
+    const desert = terrain.indexOf('desert');
+    let tokens;
+    if (opts.tokens === 'random') {
+      do {
+        const pile = shuffle(SPIRAL, r);
+        tokens = terrain.map((t) => (t === 'desert' ? 0 : pile.pop()));
+      } while (!redsApart(tokens));
+    } else {
+      let i = 0;
+      tokens = terrain.map((t) => (t === 'desert' ? 0 : SPIRAL[i++]));
+    }
+    return { terrain, tokens, harbors, robber: desert };
+  }
+
+  const BOARD = { rng, GRAPH, RESOURCE_OF, makeLayout, shuffle };
   if (typeof module === 'object' && module.exports) module.exports = BOARD;
   else root.BOARD = BOARD;
 })(this);
