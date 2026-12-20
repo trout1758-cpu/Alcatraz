@@ -43,6 +43,7 @@
     revote: false,
     breaker: null, // { id, name } who breaks the tie
     result: null,  // { win, counts, how }
+    done: new Set(),      // player ids who submitted their note this round
     exchanged: new Set(), // player ids who traded their pile since the last round
     winner: null,
     timer: 0,
@@ -170,10 +171,23 @@
         if (p === leader() && S.phase === 'over') backToLobby();
         return;
       case 'note':
-        // the clock is the only "submit": a note counts as it stands when time runs out
-        if (seat < 0 || (S.phase !== 'write' && S.phase !== 'timeup')) return;
+        // a note counts as it stands when time runs out (or when its player submits it)
+        if (seat < 0 || (S.phase !== 'write' && S.phase !== 'timeup') || S.done.has(p.id)) return;
         S.notes[seat] = CIO.cleanNote(m.rows, S.tiles.hands[seat]);
         renderChips();
+        return;
+      case 'done':
+        // Submit (on: true) locks the note in; "Keep editing" (on: false) unlocks it while the clock runs
+        if (seat < 0 || S.phase !== 'write') return;
+        if (m.on) {
+          if (Array.isArray(m.rows)) S.notes[seat] = CIO.cleanNote(m.rows, S.tiles.hands[seat]);
+          S.done.add(p.id);
+        } else S.done.delete(p.id);
+        sendTo(p);
+        renderChips();
+        // everyone's done: pens down early
+        const allDone = () => S.phase === 'write' && S.players.every((q) => !q.online || S.done.has(q.id));
+        if (allDone()) after(700, () => (allDone() ? timeUp() : after(Math.max(0, S.ends - performance.now()), timeUp)));
         return;
       case 'exchange':
         if (seat < 0 || !canExchange(p)) return;
@@ -233,6 +247,7 @@
     S.round++;
     S.prompt = PROMPTS[S.deck.next()];
     S.notes = S.players.map(() => emptyNote());
+    S.done = new Set();
     S.entries = [];
     S.result = null;
     setPhase('intro');
@@ -387,6 +402,7 @@
     if (seat >= 0 && S.tiles) {
       st.hand = S.tiles.hands[seat].map(word);
       st.note = S.notes[seat];
+      st.done = S.done.has(p.id);
       st.canEx = canExchange(p);
       st.exchanged = S.exchanged.has(p.id) && BREAK.includes(S.phase);
     }
@@ -476,6 +492,7 @@
     const l = leader();
     $('start-hint').textContent = enough ? `${l.name} can also start from their phone.` : S.players.length ? 'You need at least 2 players.' : 'Waiting for players. You need 2 to 8.';
 
+    score();
     const playing = S.phase !== 'lobby';
     $('lobby').classList.toggle('hidden', playing);
     $('play').classList.toggle('hidden', !playing);
@@ -510,7 +527,7 @@
         center(`<div><p class="headline">Round ${S.round}</p><div class="big-prompt">${esc(S.prompt)}</div><p class="subline">Get your words ready. The clock starts in a moment.</p></div>`);
         break;
       case 'write':
-        center(`<div><p class="headline">Cut it out!</p><p class="subline">Make your note on your phone. Whatever's on your paper when time runs out is your answer.</p></div>`);
+        center(`<div><p class="headline">Cut it out!</p><p class="subline">Make your note on your phone and press Submit when you're done. When time runs out, whatever's on your paper counts.</p></div>`);
         break;
       case 'timeup':
         center('<div><p class="headline">Time’s up!</p><p class="subline">Hands off the paper.</p></div>');
@@ -622,7 +639,8 @@
       let cls = '';
       if (S.phase === 'write') {
         const n = (S.notes[seat] || []).flat().length;
-        small = n ? `${n} word${n === 1 ? '' : 's'}` : 'blank';
+        small = S.done.has(p.id) ? 'done!' : n ? `${n} word${n === 1 ? '' : 's'}` : 'blank';
+        if (S.done.has(p.id)) cls = 'done';
       } else if (voting && can.has(p.id)) {
         if (S.votes.has(p.id)) { small = 'voted'; cls = 'done'; } else small = 'voting…';
       }
@@ -632,10 +650,40 @@
     }).join('') + (S.aud.length ? `<div class="chip"><small>Audience</small>${S.aud.length}${voting ? ` <small>· ${S.aud.filter((a) => S.votes.has(a.id)).length} voted</small>` : ''}</div>` : '');
   }
 
+  // ---- music: a song for each part of the game, and a jingle when it changes ----
+  const SONG = { lobby: 'lobby', intro: 'write', write: 'write', timeup: null, reveal: 'read', vote: 'vote', revote: 'vote', tie: 'vote', tiebreak: 'read', result: 'lobby', over: 'lobby' };
+  const STING = { intro: 'round', timeup: 'timeup', tie: 'tie', tiebreak: 'tie', over: 'fanfare' };
+  let scored = '';
+  function score() {
+    if (S.phase === scored) return;
+    scored = S.phase;
+    MUSIC.play(SONG[S.phase]);
+    MUSIC.hurry(false);
+    const sting = S.phase === 'result' ? (S.result && S.result.how !== 'empty' ? 'win' : null) : STING[S.phase];
+    if (sting) MUSIC.sting(sting);
+  }
+
+  function showMusic() {
+    const b = $('to-music');
+    b.textContent = MUSIC.on ? 'Music on' : 'Music off';
+    b.setAttribute('aria-pressed', MUSIC.on ? 'true' : 'false');
+  }
+  MUSIC.onchange = (on) => { showMusic(); toast(on ? 'Music on' : 'Music off'); };
+  $('to-music').onclick = () => MUSIC.toggle();
+  document.addEventListener('keydown', (e) => { if (e.key === 'm' || e.key === 'M') MUSIC.toggle(); });
+  showMusic();
+
+  let lastSec = 0;
   function tick() {
     if (!S.ends) return;
     const ms = left();
     const s = Math.ceil(ms / 1000);
+    // the last ten seconds of writing: the music hurries and the clock ticks
+    if (S.phase === 'write') {
+      MUSIC.hurry(s <= 10);
+      if (s <= 10 && s > 0 && s !== lastSec) MUSIC.sting('tick');
+    }
+    lastSec = s;
     $('clock-num').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     $('clock').classList.toggle('low', s <= 10);
   }
