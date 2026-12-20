@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="game_background">#14161C</color>
+    <color name="launcher_background">#14161C</color>
+
+    <style name="Theme.Alcatraz" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/game_background</item>
+        <item name="android:statusBarColor">@color/game_background</item>
+        <item name="android:navigationBarColor">@color/game_background</item>
+        <item name="android:colorAccent">#F5C84B</item>
+    </style>
+</resources>

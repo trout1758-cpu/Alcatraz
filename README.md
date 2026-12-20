@@ -16,6 +16,17 @@ It's built the same way as [Ricochet Rumble](https://github.com/trout1758-cpu/Ri
 
 The script starts the server and opens the game in Chrome or Edge at `http://localhost:8080`. Keep its window open while you play. Put the computer on the TV (full screen with **F11**).
 
+### On an Android tablet or Android TV
+
+The tablet (or TV) becomes the big screen; phones join it over Wi-Fi the same way.
+
+1. On the tablet, open **https://github.com/trout1758-cpu/alcatraz/releases/download/android-latest/Alcatraz.apk** in Chrome. GitHub rebuilds it whenever the game changes, so this link always gets the newest version.
+2. Open the downloaded file. The first time, Android asks you to allow Chrome to install apps: turn that on. If Play Protect warns about an unknown app, tap **More details → Install anyway**.
+3. Open **Alcatraz**. Put the tablet and the phones on the **same Wi-Fi** (or turn on the tablet's hotspot and join it with the phones).
+
+On an Android TV, which has no Chrome, install the free **Downloader** app, allow it under unknown sources, and type the link above into it.
+To update, download and install the newest `Alcatraz.apk` over the old one. Press **Back** twice to close the app.
+
 ## Join from your phone
 
 1. Put the phone on the **same Wi-Fi** as the computer.
@@ -74,7 +85,9 @@ game/              everything the browser loads
   pad/             the phone page
 launcher/
   server.py        local server for macOS / Linux (the Windows twin is AlcatrazServer.cs)
-test/              rules tests: node --test test/
+android/           the Android app: the game in a full-screen WebView, plus the same
+                   local server in Java (GameServer.java); built by GitHub Actions
+test/              rules tests: node --test test/*.test.js
 tools/playtest/    a simple bot that plays thousands of games to check difficulty
 ```
 
@@ -84,7 +97,8 @@ Messages between the TV and phones are small JSON packets sent through the serve
 ### Tests
 
 ```
-node --test test/
+node --test test/*.test.js     # the rules
+android/test/run.sh            # the Android app's server and phone relay (needs Java 17)
 ```
 
 ### Bot playtest
