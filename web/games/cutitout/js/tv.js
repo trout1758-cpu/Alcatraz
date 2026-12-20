@@ -6,7 +6,7 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const COLORS = ['#d8342a', '#2d63c8', '#3f9a5a', '#e0a100', '#8a4fd6', '#e5609b', '#1aa3a3', '#7a5532'];
-  const MAX = 8, MIN = 2;
+  const MAX = 8, MIN = 3;
   const T = {
     intro: 6000,       // the prompt alone on the TV before the clock starts
     write: 180000,     // three minutes
@@ -219,7 +219,7 @@
   }
 
   function start() {
-    if (S.phase !== 'lobby' || S.players.length < MIN) return;
+    if (S.phase !== 'lobby' || S.players.filter((p) => p.online).length < MIN) return;
     S.tiles = new CIO.Tiles(TILES.length, rand);
     S.deck = S.deck || new CIO.Deck(PROMPTS.length, rand);
     S.players.forEach((p, i) => { p.score = 0; S.tiles.deal(i); });
@@ -382,6 +382,7 @@
       prompt: S.phase === 'lobby' || S.phase === 'intro' ? '' : S.prompt,
       left: left(),
       win: CIO.WIN,
+      min: MIN,
     };
     if (seat >= 0 && S.tiles) {
       st.hand = S.tiles.hands[seat].map(word);
@@ -473,7 +474,7 @@
     const enough = S.players.filter((p) => p.online).length >= MIN;
     $('start').disabled = !enough;
     const l = leader();
-    $('start-hint').textContent = enough ? `${l.name} can also start from their phone.` : S.players.length ? 'You need at least 2 players.' : 'Waiting for players. You need 2 to 8.';
+    $('start-hint').textContent = enough ? `${l.name} can also start from their phone.` : S.players.length ? 'You need at least 3 players.' : 'Waiting for players. You need 3 to 8.';
 
     const playing = S.phase !== 'lobby';
     $('lobby').classList.toggle('hidden', playing);

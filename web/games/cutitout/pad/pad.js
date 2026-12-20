@@ -1,8 +1,7 @@
 // Cut It Out! — a player's phone (or tablet, or computer).
 // The note paper is on top and your pile of 50 words is under it. Drag a word
 // onto any line of the paper; the words on that line move over to make room.
-// Drag a word off the paper to put it back. A tap on a word in the pile adds it
-// to the end of your last line. There's no submit button: when the TV's clock
+// Drag a word off the paper to put it back. There's no submit button: when the TV's clock
 // runs out, whatever is on your paper is your note.
 (function () {
   'use strict';
@@ -21,6 +20,10 @@
     noteRound: -1,      // the round S.rows belongs to
     noteEl: null, scale: 1,
     drag: null,
+    grab: null,         // the mouse dragging the pile sideways
+    pile: null,         // the pile's lines of tile ids (see renderBank)
+    backHere: null,     // a word coming back off the paper goes where you're looking
+    flash: null,
     dirty: false,       // a state came in during a drag; draw it after
     lastSent: 0,
     panelKey: '',
@@ -139,12 +142,12 @@
     $('who').innerHTML = st.players.map((p) => `<li class="${p.online ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</li>`).join('');
     $('aud-note').classList.toggle('hidden', !st.aud);
     $('aud-note').textContent = me ? `${st.aud} in the audience.` : 'All 8 seats are taken. You can still vote on every note.';
-    const enough = st.players.filter((p) => p.online).length >= 2;
+    const enough = st.players.filter((p) => p.online).length >= st.min;
     $('start').classList.toggle('hidden', !st.leader);
     $('start').disabled = !enough;
     const lead = st.players.find((p) => p.online);
     $('wait-text').textContent = st.leader
-      ? (enough ? 'Start when everyone’s in. The TV can start it too.' : 'You need at least 2 players.')
+      ? (enough ? 'Start when everyone’s in. The TV can start it too.' : `You need at least ${st.min} players.`)
       : `Waiting for ${lead ? lead.name : 'the first player'} to start.`;
   }
 
@@ -175,35 +178,121 @@
   }
 
   // ---- the pile ------------------------------------------------------------------
+  // The pile keeps its shape: a word that leaves only leaves a gap in its own
+  // line, and a word that comes back off the paper goes in where you're looking.
+  // The words are only laid out afresh when the pile's size changes (a new
+  // round, an exchange, turning the phone).
   function renderBank() {
     const bank = $('bank');
     const placed = new Set(S.rows.flat());
     const tiles = S.hand.filter((t) => !placed.has(t.id));
     bank.classList.toggle('locked', !writing());
     // pile words a bit bigger than on the paper on a phone, so they're easy to grab
-    const font = Math.max(17, Math.min(24, 23 * (writing() ? S.scale : 0.85) * 1.05));
-    bank.style.setProperty('--bank-font', `${font.toFixed(1)}px`);
-    bank.innerHTML = '';
-    if (!tiles.length) { bank.innerHTML = '<p class="empty">Every word is on your paper.</p>'; return; }
-    // spread the words over as many lines as fit, shortest line first
-    const lineH = font * 1.7 + 8;
+    // (the same size in every phase, so the pile never reshuffles between rounds)
+    const top = $('top');
+    const est = Math.min((top.clientWidth - 16) / NOTE.W, (window.innerHeight * 0.5) / NOTE.H);
+    const font = Math.round(Math.max(17, Math.min(24, 23 * est * 1.05)));
+    bank.style.setProperty('--bank-font', `${font}px`);
+    const lineH = font * 1.6 + 8;
     const n = Math.max(1, Math.floor((bank.clientHeight - 14) / lineH));
-    const lines = [];
-    for (let i = 0; i < n; i++) {
+    const ids = tiles.map((t) => t.id);
+    const have = new Set(ids);
+    const P = S.pile;
+    const kept = P ? P.lines.flat().filter((id) => have.has(id)).length : 0;
+    if (!P || P.n !== n || P.font !== font || kept < ids.length / 2) {
+      S.pile = layout(bank, tiles, n, font);
+    } else {
+      // take out the words that left, put in the ones that came back
+      const widths = lineWidths(bank, P);
+      P.lines = P.lines.map((l) => l.filter((id) => have.has(id)));
+      const inPile = new Set(P.lines.flat());
+      for (const id of ids) {
+        if (inPile.has(id)) continue;
+        const li = widths.indexOf(Math.min(...widths));
+        const at = S.backHere && S.backHere.id === id ? visibleIndex(bank, li) : P.lines[li].length;
+        P.lines[li].splice(at, 0, id);
+        widths[li] += 60;
+        S.flash = S.backHere && S.backHere.id === id ? id : S.flash;
+      }
+    }
+    S.backHere = null;
+    draw(bank);
+  }
+
+  function layout(bank, tiles, n, font) {
+    // measure every word once, then fill the shortest line each time
+    bank.innerHTML = '';
+    const probe = document.createElement('div');
+    probe.className = 'line';
+    bank.appendChild(probe);
+    const els = tiles.map((t) => probe.appendChild(NOTE.tile(t)));
+    const lines = Array.from({ length: n }, () => []);
+    const w = Array(n).fill(0);
+    els.forEach((el, i) => {
+      const li = w.indexOf(Math.min(...w));
+      lines[li].push(tiles[i].id);
+      w[li] += el.offsetWidth + 6;
+    });
+    bank.scrollLeft = 0;
+    return { n, font, lines };
+  }
+
+  function lineWidths(bank, P) {
+    const els = bank.querySelectorAll('.line');
+    return P.lines.map((l, i) => (els[i] ? els[i].offsetWidth : l.length * 60));
+  }
+
+  // where in line li the first word you can see is
+  function visibleIndex(bank, li) {
+    const line = bank.querySelectorAll('.line')[li];
+    if (!line) return 0;
+    const left = bank.scrollLeft;
+    let i = 0;
+    for (const el of line.children) {
+      if (el.classList.contains('lifted')) continue;
+      if (el.offsetLeft + el.offsetWidth / 2 >= left) break;
+      i++;
+    }
+    return i;
+  }
+
+  function draw(bank) {
+    const x = bank.scrollLeft;
+    bank.innerHTML = '';
+    const P = S.pile;
+    if (!P.lines.flat().length) { bank.innerHTML = '<p class="empty">Every word is on your paper.</p>'; scrolled(); return; }
+    for (const ids of P.lines) {
       const l = document.createElement('div');
       l.className = 'line';
+      for (const id of ids) {
+        const el = NOTE.tile(byId(id));
+        if (id === S.flash) el.classList.add('back');
+        l.appendChild(el);
+      }
       bank.appendChild(l);
-      lines.push({ el: l, w: 0 });
     }
-    const els = tiles.map((t) => NOTE.tile(t));
-    els.forEach((el) => lines[0].el.appendChild(el));
-    const widths = els.map((el) => el.offsetWidth + 6);
-    els.forEach((el, i) => {
-      const l = lines.reduce((a, b) => (b.w < a.w ? b : a));
-      l.el.appendChild(el);
-      l.w += widths[i];
-    });
+    S.flash = null;
+    bank.scrollLeft = x;
+    scrolled();
   }
+
+  // the edges fade and the bar under the pile shows where you are in it
+  function scrolled() {
+    const bank = $('bank');
+    const max = bank.scrollWidth - bank.clientWidth;
+    const x = bank.scrollLeft;
+    bank.classList.toggle('more-left', x > 2);
+    bank.classList.toggle('more-right', x < max - 2);
+    const bar = $('pile-bar');
+    bar.style.visibility = max > 2 ? 'visible' : 'hidden';
+    if (max > 2) {
+      const f = bank.clientWidth / bank.scrollWidth;
+      const thumb = bar.firstElementChild;
+      thumb.style.width = `${f * 100}%`;
+      thumb.style.left = `${(x / max) * (1 - f) * 100}%`;
+    }
+  }
+  $('bank').addEventListener('scroll', scrolled, { passive: true });
 
   function renderFoot() {
     const st = S.st;
@@ -303,45 +392,102 @@
     return null;
   }
 
+  // A press on a word in the pile is a scroll or a pick-up, decided by which
+  // way it first moves: sideways scrolls the pile (the browser's own smooth
+  // scrolling on a touch screen), up or down picks the word up. A mouse can also
+  // drag the pile sideways by grabbing the space between words.
   document.addEventListener('pointerdown', (e) => {
-    if (!writing() || S.drag) return;
-    const hit = tileAt(e);
-    if (!hit) return;
+    if (S.drag || S.grab) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const hit = writing() ? tileAt(e) : null;
+    const inBank = e.target.closest && e.target.closest('#bank');
+    if (!hit) {
+      if (inBank && e.pointerType === 'mouse') startGrab(e);
+      return;
+    }
     const id = +hit.el.dataset.id;
     S.drag = { id, src: hit.src, el: hit.el, pid: e.pointerId, x0: e.clientX, y0: e.clientY, touch: e.pointerType !== 'mouse', on: false, hover: null, ghost: null, from: null };
-    if (hit.src === 'note') e.preventDefault();
+    if (hit.src === 'note' || e.pointerType === 'mouse') e.preventDefault();
   });
 
+  function startGrab(e) {
+    const bank = $('bank');
+    S.grab = { pid: e.pointerId, x: e.clientX, left: bank.scrollLeft, moved: false };
+    bank.classList.add('grabbing');
+    e.preventDefault();
+  }
+
   document.addEventListener('pointermove', (e) => {
+    const g = S.grab;
+    if (g && e.pointerId === g.pid) {
+      $('bank').scrollLeft = g.left - (e.clientX - g.x);
+      g.moved = true;
+      return;
+    }
     const d = S.drag;
     if (!d || e.pointerId !== d.pid) return;
     if (!d.on) {
       const dx = e.clientX - d.x0, dy = e.clientY - d.y0;
       if (Math.hypot(dx, dy) < MOVE) return;
-      // in the pile a sideways swipe scrolls; up or down picks the word up
-      if (d.src === 'bank' && d.touch && Math.abs(dx) > Math.abs(dy) * 1.2) { S.drag = null; return; }
+      if (d.src === 'bank' && Math.abs(dx) > Math.abs(dy)) {
+        // sideways: this is a scroll, not a pick-up
+        S.drag = null;
+        catchUp();
+        if (!d.touch) { startGrab({ pointerId: e.pointerId, clientX: d.x0, preventDefault() {} }); $('bank').scrollLeft = S.grab.left - dx; }
+        return;
+      }
       beginDrag(d);
     }
     e.preventDefault();
     moveDrag(d, e.clientX, e.clientY);
   }, { passive: false });
 
+  function endGrab(e) {
+    if (!S.grab || e.pointerId !== S.grab.pid) return false;
+    S.grab = null;
+    $('bank').classList.remove('grabbing');
+    return true;
+  }
+
   document.addEventListener('pointerup', (e) => {
+    if (endGrab(e)) return;
     const d = S.drag;
     if (!d || e.pointerId !== d.pid) return;
     if (!d.on) {
       S.drag = null;
-      if (d.src === 'bank') quickAdd(d.id);
+      if (d.src === 'bank') nudge(d.el);
+      catchUp();
       return;
     }
     endDrag(d);
   });
 
+  // a state that came in while a finger was down
+  function catchUp() {
+    if (!S.dirty) return;
+    S.dirty = false;
+    render();
+  }
+
+  // a tap on a word in the pile: a little hop, and a reminder to drag it up
+  function nudge(el) {
+    el.classList.remove('nudge');
+    void el.offsetWidth;
+    el.classList.add('nudge');
+    const hint = $('pile-hint');
+    hint.classList.remove('shout');
+    void hint.offsetWidth;
+    hint.classList.add('shout');
+  }
+
+  // no long-press menus or text selection on the words
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('.tile')) e.preventDefault(); });
+
   document.addEventListener('pointercancel', (e) => {
+    if (endGrab(e)) return;
     const d = S.drag;
     if (!d || e.pointerId !== d.pid) return;
-    if (d.on) cancelDrag(); else S.drag = null;
+    if (d.on) cancelDrag(); else { S.drag = null; catchUp(); }
   });
 
   // stop the page scrolling or zooming while a word is being dragged
@@ -437,7 +583,8 @@
     finishDrag();
     if (h && !h.no) S.rows[h.r].splice(h.i, 0, d.id);
     else if (h && h.no && d.from) S.rows[d.from.r].splice(d.from.i, 0, d.id); // no room there: back where it was
-    // dropped off the paper: a word from the paper goes back to the pile
+    // dropped off the paper: a word from the paper goes back to the pile, where you're looking
+    else if (!h && d.src === 'note') S.backHere = { id: d.id };
     afterChange();
   }
 
@@ -460,22 +607,6 @@
     S.dirty = false;
     render();
     sendNote();
-  }
-
-  // a tap on a word in the pile puts it at the end of your last line (or the next one)
-  function quickAdd(id) {
-    if (!writing() || !S.noteEl) return;
-    let r = 0;
-    for (let i = 0; i < ROWS; i++) if (S.rows[i].length) r = i;
-    const rows = S.noteEl.querySelectorAll('.row');
-    for (; r < ROWS; r++) {
-      const gap = NOTE.tile(byId(id));
-      gap.classList.add('gap');
-      rows[r].appendChild(gap);
-      const ok = fits(rows[r], gap);
-      gap.remove();
-      if (ok) { S.rows[r].push(id); afterChange(); return; }
-    }
   }
 
   // the mouse wheel scrolls the pile sideways

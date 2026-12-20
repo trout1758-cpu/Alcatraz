@@ -7,7 +7,7 @@ Everyone gets the same prompt. You answer it with a note made only from the word
 
 ## Joining
 
-Pick **Cut It Out!** on the pack's home screen and press **Play**. Phones scan the QR code (the same one as on the home screen; a phone that already joined there comes along by itself), type a name and tap **Join**. **2 to 8 players.**
+Pick **Cut It Out!** on the pack's home screen and press **Play**. Phones scan the QR code (the same one as on the home screen; a phone that already joined there comes along by itself), type a name and tap **Join**. **3 to 8 players.** (With only two, every vote would be a tie: each player can only vote for the other note.)
 
 The first player in the list can start the game from their phone; the TV has a **Start** button too.
 Anyone who joins once all 8 seats are taken, or after the game has started, joins the **audience**: they don't make notes, but they vote on every one. When the game goes back to the lobby, audience members take any free seats.
@@ -20,8 +20,9 @@ If a phone sleeps or drops off the Wi-Fi, it rejoins the same seat, with the sam
 2. **Make your note.** The note paper is at the top of your phone and stays there; your pile of **50 words** is underneath it.
    - **Drag a word up** onto any line of the paper. The paper has 8 lines, and each line is on its own: put three words on the first line and two on the fourth if you like, with nothing in between. Drop a word between two others and they move apart to make room.
    - **Drag a word** on the paper to move it, to the same line or another one. **Drag it off the paper** to put it back in your pile.
-   - **Tap a word** in your pile to add it to the end of your last line.
-   - In the pile, **swipe sideways** to see more words. (A drag up or down always picks a word up.)
+   - In the pile, **swipe sideways** to see more words, even starting on a word: a sideways swipe always scrolls, and a drag up or down always picks a word up. The edges fade and a thin bar under the pile shows where you are. With a mouse, drag the space between words (or use the scroll wheel).
+   - The pile holds still while you work: taking a word out leaves the rest where they are, and a word you drag back off the paper drops in where you're looking, with a quick flash so you can spot it.
+   - Words are placed by dragging only; tapping a word just gives it a little hop as a reminder.
    - A line can't wrap. When a line is full, you can squeeze **one more word** onto it and the line shrinks a little to fit; after that it takes no more words (the line turns red), so use another one.
    - There's no Submit button. When the clock hits 0, **whatever is on your paper, where it is, is your note.** In the last 10 seconds a big see-through countdown shows on every phone. It never gets in the way of your fingers.
 3. **Reading.** The notes are shown on the TV one at a time, in a random order, with no names. A note with no words on it is skipped.
