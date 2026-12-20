@@ -1,0 +1,150 @@
+/* Cut It Out! — a player's phone (or tablet, or laptop).
+   The note paper stays at the top, always in view; your pile of words is under it.
+   On a wide screen the note sits on the left and the pile on the right. */
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; margin: 0; }
+body {
+  font: 16px/1.45 Rubik, system-ui, sans-serif; color: var(--ink); overflow: hidden; overscroll-behavior: none;
+  background: radial-gradient(120% 80% at 50% 0%, #d7a76d 0, #b98a57 50%, #8f6438 100%) fixed;
+  -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none;
+}
+h1, h2, h3 { margin: 0; line-height: 1.1; }
+h2, h3 { font-family: Bungee, sans-serif; font-weight: 400; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; }
+button:disabled { cursor: default; opacity: .5; }
+button:focus-visible { outline: 3px solid #1d1a17; outline-offset: 2px; }
+.hidden { display: none !important; }
+.dim { color: #4d3a26; }
+.big { background: var(--cut-red); color: #fff; font-weight: 800; border-radius: 12px; padding: 14px 22px; font-size: 18px; box-shadow: 0 4px 0 #8d1e17; }
+.big:active { transform: translateY(2px); box-shadow: 0 2px 0 #8d1e17; }
+.seg { background: var(--paper); border-radius: 10px; padding: 10px 14px; font-weight: 600; box-shadow: 0 2px 0 #0003; min-height: 44px; }
+.screen { position: fixed; inset: 0; padding: max(18px, env(safe-area-inset-top)) 18px max(18px, env(safe-area-inset-bottom)); overflow-y: auto; }
+
+/* ---- join and lobby ---- */
+.logo { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 44px; margin-top: 3vh; }
+.logo .word { display: flex; gap: 2px; }
+.logo .tile { height: auto; padding: 4px 6px 2px; font-size: 1em; }
+.logo .tile.lk2, .logo .tile.lk7 { font-size: .86em; }
+.tag { font-weight: 600; color: #2a1c10; margin: 14px 0 0; }
+form { display: grid; gap: 10px; margin-top: 4vh; max-width: 480px; }
+label { font-weight: 600; }
+input { font: inherit; font-size: 18px; padding: 14px; border-radius: 10px; border: 0; background: var(--paper); color: var(--ink); -webkit-user-select: text; user-select: text; box-shadow: inset 0 2px 4px #0002; }
+input:focus { outline: 3px solid #1d1a17; }
+.dot { width: 16px; height: 16px; border-radius: 50%; display: inline-block; flex: none; box-shadow: 0 0 0 2px #0002; }
+.you-line { display: flex; align-items: center; gap: 10px; font-size: 18px; margin: 3vh 0 0; }
+.rename { grid-template-columns: minmax(0, 1fr) auto; margin-top: 12px; }
+#wait h3 { margin: 4vh 0 10px; font-size: 20px; }
+#who { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); max-width: 640px; }
+#who li { display: flex; align-items: center; gap: 10px; background: var(--paper); border-radius: 8px; padding: 10px 12px; font-weight: 600; }
+#who li.off { opacity: .5; }
+#aud-note { margin: 12px 0 0; }
+#start { width: 100%; max-width: 480px; margin-top: 3vh; }
+#wait-text { margin-top: 3vh; text-align: center; max-width: 480px; }
+
+/* ---- the game ---- */
+#game {
+  padding: 0; overflow: hidden; display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'prompt' 'top' 'pile';
+}
+.prompt-bar {
+  grid-area: prompt; display: flex; gap: 10px; align-items: baseline; background: #1d1a17; color: #fff;
+  padding: max(8px, env(safe-area-inset-top)) 12px 8px;
+}
+#p-round { flex: none; font: 400 12px/1 Bungee, sans-serif; color: #ffd84a; white-space: nowrap; }
+#p-prompt { margin: 0; font-weight: 600; font-size: 14px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+#p-prompt:empty::before { content: '\00a0'; }
+.top { grid-area: top; position: relative; padding: 14px 8px 6px; }
+.top .note-box { width: 100%; aspect-ratio: 460 / 396; max-height: 50dvh; touch-action: none; overflow: visible; }
+.top .panel {
+  width: 100%; aspect-ratio: 460 / 396; max-height: 50dvh; overflow-y: auto; background: var(--paper); border-radius: 4px;
+  box-shadow: 0 8px 20px #0004; padding: 14px; color: var(--ink);
+}
+.panel h2 { font-size: 20px; color: var(--cut-red); margin: 0 0 6px; }
+.panel p { margin: 6px 0; }
+.panel .lead { font-weight: 600; font-size: 17px; }
+.panel.solo { display: grid; place-content: center; text-align: center; }
+.panel.solo h2 { font-size: 26px; }
+
+/* voting, and the audience: the panel takes more of the screen */
+#game.tall .top .panel { aspect-ratio: auto; height: 64dvh; max-height: none; }
+#game.aud .top .panel { aspect-ratio: auto; height: calc(100dvh - 90px); max-height: none; }
+@media (min-aspect-ratio: 5/4) { #game.tall .top .panel, #game.aud .top .panel { height: 100%; } #game.aud { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'prompt' 'top'; } }
+
+/* the vote: one button per note, lettered like the TV */
+.votes { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin-top: 8px; }
+.votes.wide { grid-template-columns: minmax(0, 1fr); }
+.vote {
+  position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 6px; border-radius: 8px;
+  background: #efe8d6; box-shadow: 0 2px 0 #0002; text-align: left;
+}
+.vote .mini { position: relative; width: 100%; aspect-ratio: 460 / 396; overflow: hidden; pointer-events: none; }
+.vote .mini .note { box-shadow: 0 1px 3px #0003; }
+.vote .lbl { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+.vote .lbl b { font: 400 22px/1 Bungee, sans-serif; width: 34px; height: 34px; display: grid; place-items: center; background: #1d1a17; color: #fff; border-radius: 50%; }
+.vote.on { background: #ffd84a; box-shadow: 0 0 0 3px #1d1a17; }
+.vote:disabled { opacity: .55; }
+.scores { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; justify-content: center; }
+.score { display: flex; align-items: center; gap: 6px; background: #efe8d6; border-radius: 999px; padding: 6px 12px; font-weight: 600; font-size: 14px; }
+.pts { display: flex; gap: 3px; }
+.pts i { width: 11px; height: 11px; border-radius: 2px; background: #d8cdb9; display: block; transform: rotate(8deg); }
+.pts i.on { background: var(--cut-red); }
+
+/* the pile: rows of words that scroll sideways, so a drag up or down always picks one up */
+.pile { grid-area: pile; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; background: #00000026; border-top: 2px solid #0002; }
+.bank {
+  position: relative; overflow-x: auto; overflow-y: hidden; padding: 10px 12px 6px; touch-action: pan-x;
+  scrollbar-width: none; font-size: var(--bank-font, 20px); overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
+  display: flex; flex-direction: column; gap: 8px;
+  /* fade the edge that has more words past it */
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l, 0px), #000 calc(100% - var(--fade-r, 0px)), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l, 0px), #000 calc(100% - var(--fade-r, 0px)), transparent 100%);
+}
+.bank::-webkit-scrollbar { display: none; }
+.bank.more-left { --fade-l: 26px; }
+.bank.more-right { --fade-r: 34px; }
+.bank .line { display: flex; gap: 6px; flex: none; width: max-content; padding-right: 24px; }
+.bank .tile { cursor: grab; }
+.bank.grabbing, .bank.grabbing .tile { cursor: grabbing; }
+.bank .tile.lifted { opacity: .25; }
+.bank.locked .tile { cursor: default; }
+.bank .empty { color: #4d3a26; font-weight: 600; padding: 8px 4px; }
+.bank .tile.nudge { animation: hop .32s ease-out; }
+@keyframes hop { 40% { transform: translateY(-9px) rotate(var(--tilt, 0deg)); } }
+.bank .tile.back { animation: back .9s ease-out; }
+@keyframes back { 0% { box-shadow: 0 0 0 4px #ffd84a, 0 1px 1.5px #0005; transform: scale(1.12) rotate(var(--tilt, 0deg)); } }
+.pile-bar { position: relative; height: 4px; margin: 0 14px; border-radius: 2px; background: #00000022; }
+.pile-bar i { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: #1d1a17aa; }
+.pile-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 10px max(8px, env(safe-area-inset-bottom)); height: calc(52px + env(safe-area-inset-bottom)); }
+#pile-hint { font-size: 13px; font-weight: 600; }
+#pile-hint.shout { animation: shout 1.2s ease-out; }
+@keyframes shout { 0%, 40% { color: #fff; } }
+#exchange { margin-left: auto; background: #1d1a17; color: #fff; }
+#exchange:disabled { background: #6b5f52; }
+
+/* a word being dragged */
+.ghost { position: fixed; left: 0; top: 0; z-index: 40; pointer-events: none; transform-origin: 0 0; filter: drop-shadow(0 6px 8px #0006); }
+.note .tile { cursor: grab; touch-action: none; }
+
+/* the last ten seconds: big, see-through, and never in the way of a finger */
+.countdown {
+  position: fixed; inset: 0; z-index: 30; pointer-events: none; display: grid; place-items: center;
+  font: 400 min(60vw, 60vh)/1 Bungee, sans-serif; color: #d8342a; opacity: .22;
+}
+
+.overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: #0008; padding: 20px; }
+.card { background: var(--paper); border-radius: 6px; padding: 22px; max-width: 420px; text-align: center; }
+.card h2 { color: var(--cut-red); margin-bottom: 8px; }
+.offline { position: fixed; left: 50%; top: max(10px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 45; background: #1d1a17; color: #fff; padding: 8px 16px; border-radius: 999px; font-weight: 600; }
+
+/* wide screens (a phone on its side, a tablet, a laptop): note on the left, pile on the right */
+@media (min-aspect-ratio: 5/4) {
+  #game { grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); grid-template-areas: 'prompt prompt' 'top pile'; }
+  .top { display: grid; place-items: center; padding: 12px; }
+  .top .note-box, .top .panel { width: 100%; max-height: 100%; height: auto; }
+  .pile { border-top: 0; border-left: 2px solid #0002; }
+}
+@media (min-width: 700px) {
+  #p-prompt { font-size: 18px; }
+  #p-round { font-size: 14px; }
+}

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cut It Out!</title>
+<link rel="stylesheet" href="../../shared/pack.css">
+<link rel="stylesheet" href="css/note.css">
+<link rel="stylesheet" href="css/tv.css">
+</head>
+<body>
+
+<section id="lobby" class="screen">
+  <div class="pack-corner">
+    <button id="to-home">All games</button>
+    <button id="to-settings">Settings</button>
+  </div>
+  <div class="lobby-left">
+    <h1 class="logo" id="logo" aria-label="Cut It Out!"></h1>
+    <p class="tag">Answer the prompt with a note made only from the words you've got. The funniest note wins.</p>
+    <ol class="how">
+      <li><b>Get a prompt.</b> It shows up here, then on every phone.</li>
+      <li><b>Make a note.</b> Drag words from your pile onto the paper, on any line you like. You have three minutes, and whatever is on your paper when time runs out is your note.</li>
+      <li><b>Vote.</b> Every note is read out with no names on it. Vote for the best one (not your own). First to 3 points wins.</li>
+    </ol>
+  </div>
+  <div class="lobby-right">
+    <div class="join">
+      <canvas id="qr" width="220" height="220"></canvas>
+      <div>
+        <h2>Scan to join</h2>
+        <p>Phones on the same Wi-Fi scan the code, or open:</p>
+        <p id="join-url" class="url">…</p>
+        <p id="join-warn" class="warn hidden">Phones can't join from this window. Start the pack with <b>start-game</b> so the phone server runs.</p>
+      </div>
+    </div>
+    <h3>Players <span id="count">0 / 8</span></h3>
+    <ol id="slots"></ol>
+    <p id="aud-line" class="aud hidden"></p>
+    <button id="start" class="big" disabled data-first>Start</button>
+    <p class="hint" id="start-hint">Waiting for players. You need 3 to 8.</p>
+  </div>
+</section>
+
+<section id="play" class="screen hidden">
+  <header class="top">
+    <div class="round" id="round"></div>
+    <div class="prompt-strip" id="prompt"></div>
+    <div class="clock hidden" id="clock"><span id="clock-num">3:00</span></div>
+  </header>
+  <div class="stage" id="stage"></div>
+  <footer class="chips" id="chips"></footer>
+</section>
+
+<div id="toast" class="toast"></div>
+
+<script src="../../shared/qrcode.js"></script>
+<script src="../../shared/pack.js"></script>
+<script src="js/rules.js"></script>
+<script src="js/words.js"></script>
+<script src="js/prompts.js"></script>
+<script src="js/note.js"></script>
+<script src="js/tv.js"></script>
+</body>
+</html>
