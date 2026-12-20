@@ -348,3 +348,38 @@ test('the first person to join is the host and can start from their phone', () =
   r.T.message(1, { t: 'start' });
   assert.ok(r.T.state);
 });
+
+test('review I-1: a phone back on a new connection before the old one drops still gets Confirm', () => {
+  const r = started();
+  r.T.join({ pad: 20, phone: 'ph1', name: 'P1' }); // pad 1 is still listed
+  r.T.tap('vertex', r.T.pending.spots[0]);
+  assert.deepEqual(r.last(20, 'state').pending, { piece: 'settlement', ready: true });
+});
+
+test('review I-2: a refused throw tells the phone', () => {
+  const r = started();
+  r.T.message(2, { t: 'throw', power: 0.5, angle: 0 }); // seat 1 in setup: not a roll
+  assert.equal(r.last(2).t, 'oops');
+});
+
+test('review I-4: the person using their phone takes the seat back from the CPU', () => {
+  const r = started();
+  while (r.T.state.phase === 'setup') setupStep(r);
+  r.T.badge(1, 'cpu');
+  assert.equal(r.T.seats.list.find((e) => e.seat === 1).auto, true);
+  r.T.message(padOf(r, 1), { t: 'hb' });
+  assert.equal(r.T.seats.list.find((e) => e.seat === 1).auto, true); // heartbeats don't count
+  r.T.message(padOf(r, 1), { t: 'act', a: { t: 'endTurn' } });
+  assert.equal(r.T.seats.list.find((e) => e.seat === 1).auto, false);
+});
+
+test('review I-5: again() drops away people, hands CPU-run seats back, forgets offers', () => {
+  const r = started(1);
+  while (r.T.state.phase === 'setup') setupStep(r);
+  const humans = r.T.seats.list.filter((e) => !e.cpu);
+  r.T.leave(Number(humans[0].phone.slice(2)));
+  r.T.badge(humans[1].seat, 'cpu');
+  r.T.again();
+  assert.equal(r.T.seats.list.length, 2);
+  assert.ok(r.T.seats.list.every((e) => !e.auto && (e.cpu || e.online)));
+});

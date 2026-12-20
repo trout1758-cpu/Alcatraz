@@ -157,6 +157,13 @@ function signTexture(kind) {
   return t;
 }
 
+// glowing spots and their (invisible) touch targets: made once, shared by every island
+const GLOW = {
+  ring: new THREE.TorusGeometry(0.13, 0.035, 8, 20), ringHit: new THREE.SphereGeometry(0.26, 8, 6),
+  bar: new THREE.BoxGeometry(0.07, 0.03, 0.55), barHit: new THREE.BoxGeometry(0.3, 0.3, 0.6),
+  hex: new THREE.TorusGeometry(0.62, 0.04, 6, 6), hexHit: new THREE.CylinderGeometry(0.85, 0.85, 0.5, 6),
+};
+
 export function buildIsland(world, board) {
   const root = new THREE.Group();
   world.scene.add(root);
@@ -233,24 +240,24 @@ export function buildIsland(world, board) {
       const sel = id === at;
       let marker, hit;
       if (kind === 'vertex') {
-        marker = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.035, 8, 20), sel ? selMat : glowMat);
+        marker = new THREE.Mesh(GLOW.ring, sel ? selMat : glowMat);
         marker.rotation.x = Math.PI / 2;
         marker.position.copy(vertexPos(id, TILE_H + 0.02));
-        hit = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 6), pickMat);
+        hit = new THREE.Mesh(GLOW.ringHit, pickMat);
         hit.position.copy(marker.position);
       } else if (kind === 'edge') {
-        marker = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.03, 0.55), sel ? selMat : glowMat);
+        marker = new THREE.Mesh(GLOW.bar, sel ? selMat : glowMat);
         marker.position.copy(edgePos(id, TILE_H + 0.02));
         marker.rotation.y = edgeAngle(id);
-        hit = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.6), pickMat);
+        hit = new THREE.Mesh(GLOW.barHit, pickMat);
         hit.position.copy(marker.position);
         hit.rotation.y = marker.rotation.y;
       } else {
-        marker = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.04, 6, 6), sel ? selMat : glowMat);
+        marker = new THREE.Mesh(GLOW.hex, sel ? selMat : glowMat);
         marker.rotation.x = Math.PI / 2;
         marker.rotation.z = Math.PI / 6;
         marker.position.copy(hexPos(id, TILE_H + 0.02));
-        hit = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.5, 6), pickMat);
+        hit = new THREE.Mesh(GLOW.hexHit, pickMat);
         hit.position.copy(hexPos(id, TILE_H));
       }
       marker.userData = { sel };

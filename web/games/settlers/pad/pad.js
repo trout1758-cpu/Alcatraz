@@ -74,10 +74,10 @@
       if (S.ws) S.ws.close();
       return;
     }
-    if (m.t === 'oops') { toast(m.why); return; }
+    if (m.t === 'oops') { toast(m.why); if (thrown) resetDice(); return; }
     if (m.t === 'ask') { showAsk(m.choices || []); return; }
     if (m.t === 'watch') { show('watch'); return; }
-    if (m.t === 'lobby') { S.m = m; drawLobby(); return; }
+    if (m.t === 'lobby') { S.m = m; S.hidden.clear(); S.sheet = null; drawLobby(); return; }
     if (m.t === 'state') { take(m); }
   }
 
@@ -692,6 +692,11 @@
     dice[1].style.transform = `translate(${dx + 30}px, -112vh) rotate(${-480 - Math.random() * 200}deg)`;
     buzz(30);
     send({ t: 'throw', power, angle });
+    catchDropped();
+  }
+  // a throw lost on the way (a dropped connection): give the dice back
+  function catchDropped() {
+    setTimeout(() => { if (thrown && S.m && S.m.view && S.m.view.options.roll) { resetDice(); draw(); } }, 3500);
   }
   $('tray-roll').addEventListener('click', () => {
     if (thrown) return;
@@ -700,6 +705,7 @@
     dice[0].style.transform = 'translate(-30px, -110vh) rotate(560deg)';
     dice[1].style.transform = 'translate(30px, -112vh) rotate(-520deg)';
     send({ t: 'throw', power: 0.6, angle: 0 });
+    catchDropped();
   });
 
   // ---- start ----------------------------------------------------------------------

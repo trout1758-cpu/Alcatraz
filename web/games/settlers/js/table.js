@@ -40,11 +40,11 @@
 
     const now = () => deps.now();
     const entry = (seat) => SEATS.bySeat(T.seats, seat);
-    const padOfSeat = (seat) => {
+    // a phone can be on two connections for a moment (a new one before the old one drops)
+    const padsOfSeat = (seat) => {
       const e = entry(seat);
-      if (!e || !e.phone) return null;
-      for (const [pad, p] of pads) if (p.phone === e.phone) return pad;
-      return null;
+      if (!e || !e.phone) return [];
+      return [...pads].filter(([, p]) => p.phone === e.phone).map(([pad]) => pad);
     };
     const seatOfPad = (pad) => {
       const p = pads.get(pad);
@@ -135,6 +135,7 @@
 
     // ---- lobby ------------------------------------------------------------------------
     T.join = ({ pad, phone, name }) => {
+      name = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 16);
       pads.set(pad, { phone, name });
       const r = SEATS.join(T.seats, { phone, name });
       if (r.kind === 'ask') { deps.send(pad, { t: 'ask', choices: r.choices }); return; }
@@ -194,7 +195,10 @@
 
     // the end screen's Play again / Back to lobby: same people, a fresh island next time
     T.again = () => {
-      T.seats.list = T.seats.list.filter((e) => !e.gone);
+      // the next game: whoever is here (and the CPUs), each playing for themselves
+      T.seats.list = T.seats.list.filter((e) => !e.gone && (e.cpu || e.online));
+      for (const e of T.seats.list) e.auto = false;
+      for (const k of Object.keys(offerSeen)) delete offerSeen[k];
       T.seats.started = false;
       T.state = null;
       T.pending = null;
@@ -211,8 +215,7 @@
       if (!p || robot(p.seat) || TAP_KIND[p.kind] !== kind || !p.spots.includes(id)) return false;
       p.at = id;
       deps.emit({ t: 'pending' });
-      const pad = padOfSeat(p.seat);
-      if (pad !== null) sendTo(pad);
+      for (const pad of padsOfSeat(p.seat)) sendTo(pad);
       return true;
     };
 
@@ -239,6 +242,8 @@
       }
       const seat = seatOfPad(pad);
       if (seat === null) return;
+      // someone using their own phone takes their seat back from the CPU
+      if (m.t !== 'hb' && entry(seat).auto) { entry(seat).auto = false; deps.emit({ t: 'seats' }); broadcast(); }
       if (m.t === 'name') {
         const e = entry(seat);
         e.name = String(m.name || '').replace(/\s+/g, ' ').trim().slice(0, 16) || e.name;
@@ -268,7 +273,8 @@
         case 'throw': {
           const power = Math.max(0, Math.min(1, Number(m.power) || 0.5));
           const angle = Math.max(-1, Math.min(1, Number(m.angle) || 0));
-          roll(seat, power, angle);
+          const r = roll(seat, power, angle);
+          if (!r.ok) { deps.send(pad, { t: 'oops', why: r.why }); return; }
           cpuAt = Math.max(cpuAt, now() + CPU_AFTER_ROLL);
           return;
         }
@@ -296,12 +302,13 @@
         return ok;
       }
       if (choice === 'remove') {
-        const pad = padOfSeat(seat);
+        const gone = padsOfSeat(seat);
         const r = run(-1, { t: 'removeSeat', seat });
         if (!r.ok) return false;
         SEATS.remove(T.seats, seat);
-        if (pad !== null) deps.send(pad, { t: 'reject', why: 'removed' });
+        for (const pad of gone) deps.send(pad, { t: 'reject', why: 'removed' });
         deps.emit({ t: 'seats' });
+        broadcast();
         return true;
       }
       return false;

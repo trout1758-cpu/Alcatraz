@@ -35,6 +35,8 @@ function shape(kind, color, ghost) {
   return g;
 }
 
+const GHOST_ROBBER = new THREE.MeshStandardMaterial({ color: '#2b2b30', transparent: true, opacity: 0.45, depthWrite: false });
+
 export function createPieces(world, island) {
   const root = new THREE.Group();
   world.scene.add(root);
@@ -86,7 +88,7 @@ export function createPieces(world, island) {
     if (!kind || at === null || at === undefined) return;
     if (kind === 'robber') {
       const g = new THREE.Group();
-      const m = new THREE.MeshStandardMaterial({ color: '#2b2b30', transparent: true, opacity: 0.45, depthWrite: false });
+      const m = GHOST_ROBBER;
       const b = new THREE.Mesh(GEO.pawnBody, m), h = new THREE.Mesh(GEO.pawnHead, m);
       h.position.y = 0.5;
       g.add(b, h);

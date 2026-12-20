@@ -52,6 +52,8 @@ const overlay = createOverlay($('hud'), {
 // ---- the referee ------------------------------------------------------------------------
 const pads = new Set();
 const padInfo = new Map(); // pad -> { pad, phone, name }, to hand to a resumed game
+// while the Resume question is up, phones wait: nothing joins the lobby and nothing is saved
+let asking = false;
 let ws = null;
 const enc = new TextEncoder(), dec = new TextDecoder();
 
@@ -275,6 +277,7 @@ PACK.gameBack({
 
 // ---- saving, so a reload (or a crash) picks the game back up ----------------------------------
 function save() {
+  if (asking) return;
   try {
     if (T.state && T.state.phase !== 'over') localStorage.setItem(SAVE, T.snapshot());
     else localStorage.removeItem(SAVE);
@@ -291,10 +294,15 @@ function offerResume() {
   const names = saved.seats.list.filter((e) => !e.gone).map((e) => e.name).join(', ');
   $('resume-who').textContent = names;
   $('resume').classList.remove('hidden');
-  $('resume-yes').onclick = () => {
+  asking = true;
+  const answered = () => {
+    asking = false;
     $('resume').classList.add('hidden');
+  };
+  $('resume-yes').onclick = () => {
+    answered();
     const t = TABLE.restore(json, deps);
-    if (!t) return;
+    if (!t) { for (const info of padInfo.values()) T.join(info); return; }
     T = t;
     // the phones already here belong to the resumed game
     for (const info of padInfo.values()) T.join(info);
@@ -304,8 +312,9 @@ function offerResume() {
     schedule();
   };
   $('resume-no').onclick = () => {
-    $('resume').classList.add('hidden');
+    answered();
     try { localStorage.removeItem(SAVE); } catch (e) { /* fine */ }
+    for (const info of padInfo.values()) T.join(info);
   };
 }
 
@@ -335,11 +344,11 @@ function onMessage(data) {
       if (wrong) { send(m.pad, wrong); return; }
       pads.add(m.pad);
       padInfo.set(m.pad, { pad: m.pad, phone: m.id, name: m.name });
-      T.join(padInfo.get(m.pad));
+      if (!asking) T.join(padInfo.get(m.pad));
     } else if (m.t === 'leave') {
       pads.delete(m.pad);
       padInfo.delete(m.pad);
-      T.leave(m.pad);
+      if (!asking) T.leave(m.pad);
     }
     return;
   }
