@@ -670,7 +670,7 @@
   function badges(s) {
     return s.seats.map((p, k) => ({
       seat: k,
-      vp: score(s, k),
+      vp: score(s, k, { hidden: s.phase === 'over' }),
       cards: count(p.hand),
       devs: p.devs.length + p.newDevs.length,
       knights: p.knights,
