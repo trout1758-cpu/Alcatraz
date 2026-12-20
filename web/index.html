@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Harris Party Pack</title>
+<link rel="stylesheet" href="shared/pack.css">
+<link rel="stylesheet" href="home/home.css">
+</head>
+<body>
+
+<header class="top">
+  <h1 class="brand">Harris<br>Party Pack</h1>
+  <button id="settings" class="top-btn">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    Settings
+  </button>
+</header>
+
+<main class="feature" aria-live="polite">
+  <div class="feature-art"><img id="f-cover" alt=""></div>
+  <div class="feature-text">
+    <h2 id="f-title"></h2>
+    <p id="f-kind" class="kind"></p>
+    <p id="f-facts" class="facts"></p>
+    <p id="f-about" class="about"></p>
+    <button id="play" class="play" data-first>Play</button>
+  </div>
+</main>
+
+<section class="shelf" aria-label="Games">
+  <div id="boxes" class="boxes"></div>
+  <div class="plank" aria-hidden="true"></div>
+</section>
+
+<aside class="couch">
+  <canvas id="qr" width="168" height="168" aria-label="QR code to join from a phone"></canvas>
+  <div>
+    <p class="couch-head">Grab a phone</p>
+    <p class="couch-text">Scan to join now. Your phone follows the TV into whichever game you pick.</p>
+    <p id="join-url" class="couch-url"></p>
+    <p id="couch-list" class="couch-list"></p>
+  </div>
+</aside>
+
+<script src="shared/qrcode.js"></script>
+<script src="shared/pack.js"></script>
+<script src="games/games.js"></script>
+<script src="home/home.js"></script>
+</body>
+</html>

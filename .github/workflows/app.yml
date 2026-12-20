@@ -1,0 +1,129 @@
+# Builds the Harris Party Pack desktop app for Windows and Mac and publishes
+# both on the Releases page. Runs whenever the games (web/) or the app shell
+# (app/) change on main, so a fresh download always includes the newest games.
+# It can also be run by hand from the Actions tab ("Desktop app" > "Run workflow").
+# The release for the current app version (tag app-v<version>) is updated in
+# place: its tag moves to the commit that was built and its files are replaced.
+name: Desktop app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'app/**'
+      - '.github/workflows/app.yml'
+  pull_request:
+    paths:
+      - 'app/**'
+      - '.github/workflows/app.yml'
+
+permissions:
+  contents: write
+
+# several pushes in a row: only the newest one needs building
+concurrency:
+  group: desktop-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: --win --x64
+            files: |
+              app/dist/HarrisPartyPack-Setup-*.exe
+              app/dist/HarrisPartyPack-Portable-*.exe
+          - os: macos-latest
+            target: --mac
+            files: app/dist/HarrisPartyPack-*-Mac.dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Stamp the bundled games' version
+        shell: bash
+        run: |
+          sha=$(git log -1 --format=%H -- web)
+          date=$(TZ=UTC git log -1 --date=iso-strict-local --format=%cd -- web)
+          printf '{"sha":"%s","date":"%s"}\n' "$sha" "$date" > web/build.json
+          cat web/build.json
+
+      - name: Install
+        working-directory: app
+        run: npm ci
+
+      - name: Test
+        working-directory: app
+        run: npm test
+
+      - name: Build
+        working-directory: app
+        run: npx electron-builder ${{ matrix.target }} --publish never
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ runner.os }}
+          path: ${{ matrix.files }}
+
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Versions
+        id: v
+        run: |
+          echo "version=$(node -p "require('./app/package.json').version")" >> "$GITHUB_OUTPUT"
+          sha=$(git log -1 --format=%H -- web)
+          echo "short=${sha:0:7}" >> "$GITHUB_OUTPUT"
+          echo "date=$(TZ=UTC git log -1 --date=format-local:'%b %d, %Y %H:%M UTC' --format=%cd -- web)" >> "$GITHUB_OUTPUT"
+
+      - name: Point the release tag at this build
+        run: |
+          git tag -f "app-v${{ steps.v.outputs.version }}" "$GITHUB_SHA"
+          git push -f origin "refs/tags/app-v${{ steps.v.outputs.version }}"
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: app-v${{ steps.v.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: Harris Party Pack ${{ steps.v.outputs.version }}
+          make_latest: true
+          overwrite_files: true
+          body: |
+            **Windows:** download `HarrisPartyPack-Setup-${{ steps.v.outputs.version }}.exe` and run it (or use the Portable exe, which runs without installing).
+            Windows may say it "protected your PC" because the app isn't signed: click **More info** > **Run anyway**.
+
+            **Mac:** download `HarrisPartyPack-${{ steps.v.outputs.version }}-Mac.dmg`, open it and drag Harris Party Pack to Applications.
+            The first time, macOS says it can't check the app for malware: open **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
+
+            **Android tablet or TV:** see the [android-latest](../android-latest) release.
+
+            This download includes the games from ${{ steps.v.outputs.date }} (`${{ steps.v.outputs.short }}`). It's rebuilt automatically every time a game changes.
+            When your computer asks whether to allow network access, click **Allow** so phones can connect.
+
+            Already installed? Update the games from inside the app: **Settings > Check for updates**.
+          files: dist/*

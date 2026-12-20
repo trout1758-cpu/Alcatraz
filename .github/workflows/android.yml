@@ -1,14 +1,16 @@
-# Builds the Alcatraz app for Android tablets and Android TV (the tablet is the
-# big screen; phones join over Wi-Fi). Runs when the app or the game changes, so
-# the APK always has the newest game in it. Pushes to main publish it on the
-# "android-latest" release, so one fixed link always downloads the newest build.
+# Builds the Harris Party Pack app for Android tablets and Android TV (the
+# tablet is the big screen; phones join over Wi-Fi). Runs when the app or any
+# game changes, so the APK always has the newest games in it. Pushes to main
+# publish it on the "android-latest" release, so one fixed link always
+# downloads the newest build, and Settings > Check for updates finds it.
 name: Android app
 
 on:
   push:
     paths:
       - 'android/**'
-      - 'game/**'
+      - 'web/**'
+      - 'test/**'
       - '.github/workflows/android.yml'
   workflow_dispatch:
 
@@ -24,6 +26,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-java@v4
         with:
@@ -34,11 +38,20 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Test the rules
-        run: node --test test/*.test.js
+      - name: Test the games' rules
+        run: node --test test/*/*.test.js
 
-      - name: Test the server and phone relay
+      - name: Test the server, phone relay and updater
         run: android/test/run.sh
+
+      - name: Stamp the bundled games' version
+        run: |
+          sha=$(git log -1 --format=%H -- web)
+          date=$(TZ=UTC git log -1 --date=iso-strict-local --format=%cd -- web)
+          printf '{"sha":"%s","date":"%s"}\n' "$sha" "$date" > web/build.json
+          cat web/build.json
+          echo "WEB_SHORT=${sha:0:7}" >> "$GITHUB_ENV"
+          echo "WEB_DATE=$(TZ=UTC git log -1 --date=format-local:'%b %d, %Y %H:%M UTC' --format=%cd -- web)" >> "$GITHUB_ENV"
 
       - uses: gradle/actions/setup-gradle@v4
 
@@ -47,12 +60,12 @@ jobs:
         run: ./gradlew --no-daemon assembleRelease
 
       - name: Rename APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk Alcatraz.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk HarrisPartyPack.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Alcatraz-apk
-          path: Alcatraz.apk
+          name: HarrisPartyPack-apk
+          path: HarrisPartyPack.apk
 
       - name: Publish "android-latest" release
         if: github.ref == 'refs/heads/main'
@@ -60,8 +73,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete android-latest --yes --cleanup-tag || true
-          gh release create android-latest Alcatraz.apk \
+          gh release create android-latest HarrisPartyPack.apk \
             --target "$GITHUB_SHA" \
             --prerelease \
-            --title "Alcatraz for Android, build ${GITHUB_RUN_NUMBER}" \
-            --notes "Install Alcatraz.apk on an Android tablet or Android TV (Android 8.0 or newer) to use it as the big screen. Phones join over Wi-Fi by scanning the QR code in the lobby. To update, download and install the newest Alcatraz.apk over the old one."
+            --title "Harris Party Pack for Android, build ${GITHUB_RUN_NUMBER}" \
+            --notes "Install HarrisPartyPack.apk on an Android tablet or Android TV (Android 8.0 or newer) to use it as the big screen. Phones join over Wi-Fi by scanning the QR code. Includes the games from ${WEB_DATE} (${WEB_SHORT}). Already installed? Update from inside the app: Settings > Check for updates."

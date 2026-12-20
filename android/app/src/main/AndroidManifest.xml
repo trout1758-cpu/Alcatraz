@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- serve the game and the phone page to phones on the same Wi-Fi -->
+    <!-- serve the pack and the phone pages to phones on the same Wi-Fi; download updates -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- keep Wi-Fi at full speed while playing -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Settings > Update now can install the app's own new version (you confirm it) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- runs on tablets, phones and Android TV boxes; no touch screen needed -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -20,7 +22,7 @@
         android:hardwareAccelerated="true"
         android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Alcatraz">
+        android:theme="@style/Theme.PartyPack">
 
         <activity
             android:name=".MainActivity"

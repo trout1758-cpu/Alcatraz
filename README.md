@@ -1,111 +1,132 @@
-# Alcatraz
+# Harris Party Pack
 
-A cooperative tunnel-laying card game for the big screen, with **phones as your hand**.
-An inmate is digging out of the Super Card in the middle of the table. Take turns laying 2×1 tunnel cards and seal every exit before the deck runs dry.
+Card and board games for the big screen, with **phones as controllers**.
+Open the app on the TV (or a computer, or an Android tablet), pick a game from the shelf on the home screen and press **Play**. Its lobby shows a QR code; everyone scans it with their phone and joins. Everything runs on your home Wi-Fi, and nothing goes over the internet while you play.
 
-The table lives on the TV (or any computer screen). Each player's phone shows their own three cards and their own view of the table, which they can drag around and zoom on their own to plan a move. Everything runs on your home Wi-Fi, and nothing goes over the internet.
+| Game | What it is | Players |
+| --- | --- | --- |
+| [Alcatraz](docs/games/alcatraz.md) | Co-op tunnel card game: seal every exit before the inmate escapes | 1 to 6 |
 
-It's built the same way as [Ricochet Rumble](https://github.com/trout1758-cpu/Ricochet-Rumble): a small local server serves the game to the computer and a phone page to phones on the same network, and relays messages between them.
+More games are on the way; each one lives in its own folder (see [Adding a game](#adding-a-game)).
 
-## Start the game
+## Get the app
 
-| System | How |
-| --- | --- |
-| Windows | Double-click **`start-game.bat`**. The first time, Windows asks about network access: click **Allow** so phones can connect. |
-| macOS / Linux | Run **`./start-game.sh`** (needs `python3`). |
+### Windows
 
-The script starts the server and opens the game in Chrome or Edge at `http://localhost:8080`. Keep its window open while you play. Put the computer on the TV (full screen with **F11**).
+1. Open the **[Releases page](https://github.com/trout1758-cpu/Harris-Party-Pack/releases/latest)** and download **`HarrisPartyPack-Setup-<version>.exe`** (or the **Portable** exe, which runs from anywhere without installing).
+2. Run it. Windows may say it "protected your PC" because the app isn't code-signed: click **More info → Run anyway**. It adds **Harris Party Pack** to the desktop and Start menu.
+3. The first time it starts, Windows asks whether to allow network access: click **Allow**, so phones can connect.
 
-### On an Android tablet or Android TV
+### Mac
+
+1. From the same **[Releases page](https://github.com/trout1758-cpu/Harris-Party-Pack/releases/latest)**, download **`HarrisPartyPack-<version>-Mac.dmg`** (one download for Intel and Apple Silicon Macs).
+2. Open it and drag **Harris Party Pack** to **Applications**.
+3. The app isn't signed with an Apple developer certificate, so the first time you open it macOS says it can't check it for malware. Click **Done**, then open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. After that it opens normally.
+4. When macOS asks whether the app may accept incoming network connections, click **Allow**, so phones can connect.
+
+### Android tablet or Android TV
 
 The tablet (or TV) becomes the big screen; phones join it over Wi-Fi the same way.
 
-1. On the tablet, open **https://github.com/trout1758-cpu/alcatraz/releases/download/android-latest/Alcatraz.apk** in Chrome. GitHub rebuilds it whenever the game changes, so this link always gets the newest version.
+1. On the tablet, open **https://github.com/trout1758-cpu/Harris-Party-Pack/releases/download/android-latest/HarrisPartyPack.apk** in Chrome. GitHub rebuilds it whenever a game changes, so this link always gets the newest version.
 2. Open the downloaded file. The first time, Android asks you to allow Chrome to install apps: turn that on. If Play Protect warns about an unknown app, tap **More details → Install anyway**.
-3. Open **Alcatraz**. Put the tablet and the phones on the **same Wi-Fi** (or turn on the tablet's hotspot and join it with the phones).
+3. Open **Harris Party Pack**. Put the tablet and the phones on the **same Wi-Fi** (or turn on the tablet's hotspot and join it with the phones).
 
-On an Android TV, which has no Chrome, install the free **Downloader** app, allow it under unknown sources, and type the link above into it.
-To update, download and install the newest `Alcatraz.apk` over the old one. Press **Back** twice to close the app.
+On an Android TV, which has no Chrome, install the free **Downloader** app (by AFTVnews), allow it under **Settings → Apps → Security & restrictions → Unknown sources**, and type the link above into it.
+The TV remote moves a yellow highlight between the buttons, **OK** presses, and **Back** goes back (on the home screen, press it twice to close the app).
 
-## Join from your phone
+The old **Alcatraz** Android app is a separate app; once the pack is installed you can uninstall it.
 
-1. Put the phone on the **same Wi-Fi** as the computer.
-2. Scan the QR code in the lobby (or type the address shown under it).
-3. Type your name and tap **Join**. Up to **6 players**.
+### In a browser (no install)
 
-The first player in the list can pick the Super Card side (**Normal**, 6 exits, or **Easy**, 5 exits) and start the game from their phone. The TV has the same buttons.
-If a phone sleeps or drops off the Wi-Fi, it rejoins the same seat with the same cards when it comes back. Reloading the page works too.
+| System | How |
+| --- | --- |
+| Windows | Double-click **`start-game.bat`**. The first time, click **Allow** when Windows asks about network access. |
+| macOS / Linux | Run **`./start-game.sh`** (needs `python3`). |
 
-## Playing a turn on your phone
+The script starts a small local server and opens the home screen in Chrome or Edge at `http://localhost:8080`. Keep its window open while you play. Put it on the TV full screen with **F11**.
 
-- **Drag** the table to look around and **pinch** to zoom. **Fit** shows the whole table again.
-- Your three cards float at the bottom of the screen. **Tap a card** to turn it 90°, in your hand or out on the table. Each spot in your hand remembers how it's turned, and a new card drawn into that spot comes in turned the same way.
-- **Drag a card** from your hand onto the table. It snaps to the grid with a **green** outline if it fits or **red** if it doesn't, and says why. Drag it again to move it.
-- **Place** lays it down for good. Until then you can change your mind: while you're holding a card, a **trash can** appears in the corner; drop the card on it (or back on your hand) to put it back. Dragging a different card onto the table also sends the first one back.
-- When it isn't your turn your hand is greyed out: you can look around and turn your cards to plan, but not take them out.
-- If none of your cards fit anywhere, the phone says so and gives you **Swap hand**.
+## Updating
 
-Other players only see your card count, never your cards.
+Open **Settings** (top right of the home screen, or in any game's lobby) and press **Check for updates**, then **Update now**.
 
-## Rules
+- **Windows and Mac:** the app downloads the newest version of every game from GitHub and restarts the page in a second. You don't need to reinstall the app when a game changes. It also checks quietly a few seconds after it starts and tells you when there's an update (turn that off in Settings).
+  The app itself only needs reinstalling when Settings says a new *app* version is out; it links you to the Releases page.
+- **Android:** when there's a new build of the app, **Update now** downloads it and Android asks you to confirm (**Install**); then open the app again. The very first time, Android asks you to let Harris Party Pack install apps: turn on **Allow from this source**, come back and press Update now again. (When only the games changed and the new app build isn't ready yet, Update now just updates the games, as on Windows and Mac.)
 
-- **Setup:** the Super Card sits in the middle. The 69 tunnel cards are shuffled and everyone gets 3.
-- **Your turn:** place one card from your hand, then draw one.
-- **Placing:** cards snap to a grid of square cells, standing up or lying down, turned in 90° steps (never flipped). A card can be **staggered**: only one of its two halves has to touch another card. A card must:
-  - **join an open tunnel** (touching only dirt doesn't count),
-  - **match every edge it touches**: tunnel to tunnel, dirt to dirt,
-  - **not overlap** another card,
-  - **not trap a tunnel:** it can't leave an open tunnel pointing into a spot that no card in the deck could ever fill.
-- **Unplayable hand:** if none of your cards fit anywhere, tuck all of them under the draw pile, draw that many fresh ones, and your turn ends.
-- **Win:** the moment every tunnel is sealed (capped by a flashlight dead end or looped back into another tunnel), the team wins.
-- **Loss:** once the draw pile is empty, players keep placing from their hands; a player with nothing that fits passes. If nobody can place anything more and a tunnel is still open, the inmate escapes. The game also calls the escape early if no card left anywhere (hands or pile) could fit on the table.
-- **Talking:** plan together out loud, but don't show your cards.
+If an update ever causes trouble, **Settings → Undo game updates** goes back to the games that came with the app.
 
-### The deck (69 cards)
+## Joining from a phone
 
-| Group | Designs | Copies | Cards |
-| --- | --- | --- | --- |
-| Straights, bends, zigzags, U-turn (2 openings) | 6 | ×2 | 12 |
-| T-junctions and forks (3 openings) | 9 | ×2 | 18 |
-| Crosses (4 openings) | 9 | ×2 | 18 |
-| Flashlight dead ends | 7 | ×3 | 21 |
+1. Put the phone on the **same Wi-Fi** as the TV.
+2. Scan the QR code on the home screen or in a game's lobby (or type the address shown under it). It's the same code everywhere.
+3. Type your name and tap **Join**.
 
-Every 2×1 card has six edge spots a tunnel can leave from: one on each short end and two on each long side. The flashlight sits in one half of a dead-end card, so its tunnels only leave the other half. That makes left and right versions different cards. Only the straight, left-turn and right-turn dead ends (9 cards) cap a tunnel outright; the others still have other openings.
+A phone that joins on the home screen waits there and **follows the TV**: when a game opens, the phone opens that game's controller by itself, and when the TV goes back to the home screen, the phone comes back too. Your name is remembered for every game.
 
-The 24 tunnel designs leave out the 4 tight shapes that would act exactly like flashlight cards, and the 5- and 6-way branches.
+## Settings
+
+| Setting | What it does |
+| --- | --- |
+| Check for updates / Update now | Gets the newest games (see [Updating](#updating)). |
+| Check for updates when the app starts | Looks quietly a few seconds after the app opens. On by default. |
+| Full screen on or off | Also **F11** on Windows (**Ctrl+Cmd+F** on a Mac). |
+| Undo game updates | Goes back to the games that came with the app. |
+| Quit Harris Party Pack | Closes the app. |
+
+## Adding a game
+
+Each game is self-contained in `web/games/<id>/`:
+
+```
+web/games/<id>/
+  index.html     the TV: the game's lobby (with the QR code) and the game itself
+  pad/           the phone page
+  cover.svg      the box art on the home screen's shelf
+```
+
+1. Make the folder. The TV page includes `../../shared/pack.css` and `../../shared/pack.js` (Settings, Back, the TV remote, going home), and the phone page includes `../../../shared/phone.js` (the phone's id and name, following the TV).
+2. On the TV, answer every phone that joins from somewhere else with `PACK.wrongGame(msg, '<id>')` (see `web/games/alcatraz/js/tv.js`); on the phone, connect with `PHONE.query('<id>')` and call `PHONE.follow(msg)` on every message.
+3. Add the game to `web/games/games.js`: its title, player count, length, a short description and how its box looks.
+
+Push to `main`, then press **Check for updates** in the app: the new game appears on the shelf.
 
 ## How it's built
 
 ```
-game/              everything the browser loads
-  index.html       the TV: lobby with QR code, the table, players, end screen
-  js/rules.js      the rules: card shapes, placement checks, turns, win and loss
-  js/art.js        card art (SVG, turned into images once at start-up)
-  js/board.js      draws the table on a canvas (TV and phones)
-  js/tv.js         runs the game and tells each phone only what it may see
-  pad/             the phone page
-launcher/
-  server.py        local server for macOS / Linux (the Windows twin is AlcatrazServer.cs)
-android/           the Android app: the game in a full-screen WebView, plus the same
-                   local server in Java (GameServer.java); built by GitHub Actions
-test/              rules tests: node --test test/*.test.js
-tools/playtest/    a simple bot that plays thousands of games to check difficulty
+web/                     everything the TV and the phones load (what the app updates)
+  index.html, home/      the home screen: the game shelf, Settings, the early-join QR code
+  pad/                   the phone page everyone scans; it follows the TV into games
+  shared/                pack.js / pack.css (Settings, Back, TV remote), phone.js, qrcode.js, fonts
+  games/games.js         the list of games on the shelf
+  games/alcatraz/        Alcatraz (see docs/games/alcatraz.md)
+app/                     the Windows and Mac app (Electron): window, local server, updates
+  lib/server.js          the local web server and phone relay
+  lib/updater.js         "Check for updates": downloads the newest web/ from GitHub
+android/                 the Android tablet / TV app: full-screen WebView, local server, updates
+  …/GameServer.java      the same server in Java
+  …/Updater.java         "Update now": downloads the newest web/ from GitHub
+  …/assets/pack-android/bridge.js   gives the pages the same window.packApp as the desktop app
+launcher/                the browser-mode servers: server.py (macOS / Linux), PartyPackServer.cs (Windows)
+test/                    each game's rules tests
+tools/                   each game's helper tools
+docs/games/              each game's rules and notes
 ```
 
-The TV is in charge: it keeps the deck and every hand, and checks every move with `rules.js` before accepting it. Phones use the same `rules.js` only to preview whether a card fits.
-Messages between the TV and phones are small JSON packets sent through the server's WebSocket relay at `/ws`.
+A small local server (one of four twins: the desktop app's, the Android app's, and the two launchers) serves `web/` and relays messages between the TV page and the phones over a WebSocket at `/ws`. The TV page is in charge; phones send what the player does and get back what they may see.
+
+GitHub builds the apps: **Desktop app** (`.github/workflows/app.yml`) builds the Windows installer and the Mac app and publishes them on the Releases page whenever `web/` or `app/` changes on `main`; **Android app** (`.github/workflows/android.yml`) publishes the APK on the `android-latest` release.
 
 ### Tests
 
 ```
-node --test test/*.test.js     # the rules
-android/test/run.sh            # the Android app's server and phone relay (needs Java 17)
+node --test test/*/*.test.js     # every game's rules
+cd app && npm install && npm test # the desktop app's server, relay and updater
+android/test/run.sh              # the Android app's server, relay and updater (needs Java 17)
 ```
 
-### Bot playtest
-
-`tools/playtest/sim.py` plays the game with a simple greedy bot (Python 3, no extra packages) to estimate win rates by player count and side. It's a weak player, so real teams should do better, but it shows how changes to the deck move the difficulty.
+To run the desktop app from the repository: `cd app`, `npm install`, `npm start`.
 
 ## Fonts
 
-Black Ops One and Rubik, both under the SIL Open Font License (see `game/fonts/`). They're bundled so the game works without internet.
+Bungee, Black Ops One and Rubik, all under the SIL Open Font License (see `web/shared/fonts/`). They're bundled so the pack works without internet.
