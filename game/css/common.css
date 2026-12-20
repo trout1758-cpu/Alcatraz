@@ -1,0 +1,21 @@
+@font-face { font-family: 'Black Ops One'; src: url('../fonts/black-ops-one.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Rubik'; src: url('../fonts/rubik-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Rubik'; src: url('../fonts/rubik-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Rubik'; src: url('../fonts/rubik-800.woff2') format('woff2'); font-weight: 800; font-display: swap; }
+
+:root {
+  --bg: #14161c; --band: #1d2029; --line: #2a2d36; --ink: #eceae4; --dim: #a9a69d;
+  --beam: #f5c84b; --dirt: #c06a24; --ok: #5ee07a; --bad: #ff5a4e;
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 Rubik, system-ui, sans-serif; overflow: hidden; }
+h1, h2, h3 { font-family: 'Black Ops One', Rubik, sans-serif; font-weight: 400; line-height: 1.05; margin: 0; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; }
+button:disabled { cursor: default; opacity: .45; }
+button:focus-visible { outline: 3px solid var(--beam); outline-offset: 2px; }
+.hidden { display: none !important; }
+.big { background: var(--beam); color: #1a1408; font-weight: 800; border-radius: 12px; padding: 14px 22px; font-size: 18px; }
+.seg { background: var(--band); border: 2px solid var(--line); border-radius: 10px; padding: 10px 14px; font-weight: 600; color: var(--dim); }
+.seg.on { border-color: var(--beam); color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

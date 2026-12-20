@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#14161c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<title>Alcatraz</title>
+<link rel="stylesheet" href="../css/common.css">
+<link rel="stylesheet" href="pad.css">
+</head>
+<body>
+
+<section id="join" class="screen">
+  <h1>Alcatraz</h1>
+  <p class="tag">Seal every tunnel before the inmate escapes.</p>
+  <form id="join-form">
+    <label for="name">Your name</label>
+    <input id="name" maxlength="16" autocomplete="nickname" placeholder="Name" required>
+    <button class="big" type="submit">Join</button>
+  </form>
+</section>
+
+<section id="wait" class="screen hidden">
+  <h1>Alcatraz</h1>
+  <p class="you-line"><span id="you-dot" class="dot"></span><span>You're in as <b id="you-name"></b></span></p>
+  <form id="rename-form" class="rename">
+    <input id="rename" maxlength="16" aria-label="Change your name">
+    <button class="seg" type="submit">Rename</button>
+  </form>
+  <h3>At the table</h3>
+  <ol id="who"></ol>
+  <div id="leader-box" class="hidden">
+    <div class="side-pick" role="group" aria-label="Super Card side">
+      <button id="side-normal" class="seg on">Normal · 6 exits</button>
+      <button id="side-easy" class="seg">Easy · 5 exits</button>
+    </div>
+    <button id="start" class="big">Start the lockdown</button>
+  </div>
+  <p id="wait-text" class="dim"></p>
+</section>
+
+<section id="game" class="screen hidden">
+  <header class="bar">
+    <div><b id="status">…</b><span id="sub" class="dim"></span></div>
+    <div class="nums"><span><b id="open">6</b> open</span><span><b id="pile">69</b> in pile</span></div>
+  </header>
+  <div class="table-wrap">
+    <canvas id="table"></canvas>
+    <button id="fit" class="float" aria-label="Show the whole table">Fit</button>
+  </div>
+  <footer class="tray">
+    <div id="hand" class="hand"></div>
+    <p id="why" class="why"></p>
+    <div class="actions">
+      <button id="turn" class="seg" disabled>Turn ↻</button>
+      <button id="place" class="big" disabled>Place</button>
+      <button id="swap" class="big hidden">Swap hand</button>
+    </div>
+  </footer>
+</section>
+
+<div id="end" class="overlay hidden">
+  <div class="card">
+    <h2 id="end-title"></h2>
+    <p id="end-text"></p>
+    <button id="again" class="big hidden">Play again</button>
+    <p id="end-wait" class="dim"></p>
+  </div>
+</div>
+
+<div id="note" class="overlay hidden"><div class="card"><h2 id="note-title"></h2><p id="note-text"></p><button id="note-retry" class="big">Try again</button></div></div>
+<div id="offline" class="offline hidden">Reconnecting…</div>
+
+<script src="../js/rules.js"></script>
+<script src="../js/art.js"></script>
+<script src="../js/board.js"></script>
+<script src="pad.js"></script>
+</body>
+</html>
