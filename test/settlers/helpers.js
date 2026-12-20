@@ -47,3 +47,27 @@ function conserved(state) {
 }
 
 module.exports = { BOARD, RULES, G, game, ok, setup, give, empty, total, conserved };
+
+// set the dice so the next roll comes up `sum`
+function rigDice(state, sum) {
+  for (let c = 1; c < 1e6; c++) {
+    const r = BOARD.rng(c);
+    if (r.int(6) + r.int(6) + 2 === sum) { state.rng = c; return; }
+  }
+  throw new Error('no seed');
+}
+
+// a corner of hex h whose other hexes don't share h's number
+function loneCorner(state, h, skip = []) {
+  const t = state.board.tokens[h];
+  return G.hexes[h].vertices.find((v) => !skip.includes(v) && G.vertices[v].hexes.every((x) => x === h || state.board.tokens[x] !== t));
+}
+
+// a hex with this number that isn't under the robber
+function hexWith(state, token) {
+  return G.hexes.find((h) => state.board.tokens[h.id] === token && h.id !== state.board.robber).id;
+}
+
+module.exports.rigDice = rigDice;
+module.exports.loneCorner = loneCorner;
+module.exports.hexWith = hexWith;

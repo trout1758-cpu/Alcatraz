@@ -173,6 +173,120 @@
     return [{ t: 'build', seat, piece: 'road', at: a.e }];
   };
 
+  // ---- dice, production, 7s and the robber ----------------------------------------
+  const count = (hand) => RES.reduce((n, r) => n + hand[r], 0);
+  const isTurn = (s, seat) => seat === s.turn;
+
+  // pay out a roll. A resource the bank can't cover for everyone owed goes to
+  // nobody, unless only one player is owed it: they get what's left.
+  function produce(s, sum) {
+    const owed = {}; // res -> seat -> n
+    G.hexes.forEach((h) => {
+      if (s.board.tokens[h.id] !== sum || h.id === s.board.robber) return;
+      const res = BOARD.RESOURCE_OF[s.board.terrain[h.id]];
+      for (const v of h.vertices) {
+        const b = buildingAt(s, v);
+        if (!b || s.seats[b.seat].removed) continue;
+        owed[res] = owed[res] || {};
+        owed[res][b.seat] = (owed[res][b.seat] || 0) + (b.kind === 'city' ? 2 : 1);
+      }
+    });
+    const gains = {};
+    for (const [res, by] of Object.entries(owed)) {
+      const seats = Object.keys(by).map(Number);
+      const want = seats.reduce((n, k) => n + by[k], 0);
+      if (want > s.bank[res] && seats.length > 1) continue;
+      for (const k of seats) {
+        const n = Math.min(by[k], s.bank[res]);
+        s.bank[res] -= n;
+        s.seats[k].hand[res] += n;
+        gains[k] = gains[k] || hand0();
+        gains[k][res] += n;
+      }
+    }
+    return gains;
+  }
+
+  H.roll = (s, seat) => {
+    if (s.phase !== 'roll') return 'Not time to roll';
+    if (!isTurn(s, seat)) return 'Not your turn';
+    const dice = [rint(s, 6) + 1, rint(s, 6) + 1];
+    const sum = dice[0] + dice[1];
+    s.dice = dice;
+    if (sum !== 7) {
+      const gains = produce(s, sum);
+      s.phase = 'main';
+      return [{ t: 'dice', seat, dice, gains }];
+    }
+    s.owed = {};
+    s.seats.forEach((p, k) => { if (!p.removed && count(p.hand) > 7) s.owed[k] = Math.floor(count(p.hand) / 2); });
+    s.afterRobber = 'main';
+    s.phase = Object.keys(s.owed).length ? 'discard' : 'robber';
+    return [{ t: 'dice', seat, dice, gains: {} }];
+  };
+
+  // a set of cards { res: n } that `hand` holds; returns its size, or -1
+  function cardsOk(cards, hand) {
+    if (!cards || typeof cards !== 'object') return -1;
+    let n = 0;
+    for (const [r, k] of Object.entries(cards)) {
+      if (!RES.includes(r) || !Number.isInteger(k) || k < 0 || (hand && k > hand[r])) return -1;
+      n += k;
+    }
+    return n;
+  }
+  function move(cards, from, to) {
+    for (const [r, k] of Object.entries(cards)) { from[r] -= k; to[r] += k; }
+  }
+
+  function doneDiscarding(s) {
+    if (s.phase === 'discard' && !Object.keys(s.owed).length) s.phase = 'robber';
+  }
+
+  H.discard = (s, seat, a) => {
+    if (s.phase !== 'discard' || !s.owed[seat]) return "You don't need to discard";
+    if (cardsOk(a.cards, s.seats[seat].hand) !== s.owed[seat]) return `Pick exactly ${s.owed[seat]} of your cards`;
+    move(a.cards, s.seats[seat].hand, s.bank);
+    delete s.owed[seat];
+    doneDiscarding(s);
+    return [{ t: 'discard', seat, n: cardsOk(a.cards) }];
+  };
+
+  function victimsAt(s, hex, thief) {
+    const out = [];
+    for (const v of G.hexes[hex].vertices) {
+      const b = buildingAt(s, v);
+      if (b && b.seat !== thief && !s.seats[b.seat].removed && count(s.seats[b.seat].hand) > 0 && !out.includes(b.seat)) out.push(b.seat);
+    }
+    return out.sort((x, y) => x - y);
+  }
+
+  H.moveRobber = (s, seat, a) => {
+    if (s.phase !== 'robber') return 'Not time to move the robber';
+    if (!isTurn(s, seat)) return 'Not your turn';
+    if (!Number.isInteger(a.hex) || a.hex < 0 || a.hex >= G.hexes.length) return 'No such hex';
+    if (a.hex === s.board.robber) return 'The robber has to move to a different hex';
+    s.board.robber = a.hex;
+    s.victims = victimsAt(s, a.hex, seat);
+    s.phase = s.victims.length ? 'steal' : s.afterRobber;
+    return [{ t: 'robber', hex: a.hex }];
+  };
+
+  H.steal = (s, seat, a) => {
+    if (s.phase !== 'steal') return 'Not time to steal';
+    if (!isTurn(s, seat)) return 'Not your turn';
+    if (!s.victims.includes(a.victim)) return "You can't steal from them";
+    // the victim's cards, face down in a shuffled row; the thief picks one
+    const row = rshuffle(s, RES.flatMap((r) => Array(s.seats[a.victim].hand[r]).fill(r)));
+    const pick = Number.isInteger(a.pick) ? ((a.pick % row.length) + row.length) % row.length : 0;
+    const res = row[pick];
+    s.seats[a.victim].hand[res]--;
+    s.seats[seat].hand[res]++;
+    s.victims = [];
+    s.phase = s.afterRobber;
+    return [{ t: 'steal', from: a.victim, to: seat }];
+  };
+
   // ---- applying an action ---------------------------------------------------------
   function apply(state, seat, action) {
     if (!action || typeof action !== 'object' || !Object.prototype.hasOwnProperty.call(H, action.t)) return { ok: false, why: 'Unknown action' };
