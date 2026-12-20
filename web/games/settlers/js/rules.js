@@ -553,11 +553,133 @@
     return [{ t: 'turn', seat: s.turn }];
   };
 
+  // ---- table actions (seat -1: the tablet) ------------------------------------------
+  const TABLE = ['removeSeat', 'autoDiscard', 'skipTurn'];
+
+  function randomCards(s, hand, n) {
+    const row = rshuffle(s, RES.flatMap((r) => Array(hand[r]).fill(r)));
+    const out = {};
+    for (const r of row.slice(0, n)) out[r] = (out[r] || 0) + 1;
+    return out;
+  }
+
+  H.autoDiscard = (s, seat, a) => {
+    if (s.phase !== 'discard' || !s.owed[a.seat]) return 'Nothing to discard';
+    return H.discard(s, a.seat, { cards: randomCards(s, s.seats[a.seat].hand, s.owed[a.seat]) });
+  };
+
+  H.removeSeat = (s, seat, a) => {
+    const k = a.seat;
+    if (!live(s, k)) return 'Not a player';
+    const p = s.seats[k];
+    const wasTurn = s.phase !== 'setup' && s.turn === k;
+    const wasSetup = s.phase === 'setup' && setupSeat(s) === k;
+    move(p.hand, p.hand, s.bank);
+    p.devs = []; p.newDevs = [];
+    p.removed = true;
+    delete s.owed[k];
+    s.offers = s.offers.filter((o) => o.from !== k && !(o.to.length === 1 && o.to[0] === k));
+    for (const o of s.offers) { o.to = o.to.filter((x) => x !== k); delete o.answers[k]; }
+    s.victims = s.victims.filter((x) => x !== k);
+    const events = [{ t: 'removed', seat: k }].concat(roadsChanged(s), armyChanged(s));
+    if (wasSetup) nextSetup(s);
+    else if (wasTurn) { nextTurn(s); events.push({ t: 'turn', seat: s.turn }); }
+    else {
+      doneDiscarding(s);
+      if (s.phase === 'steal' && !s.victims.length) s.phase = s.afterRobber;
+    }
+    return events;
+  };
+
+  // play out the rest of someone's turn with simple random choices
+  H.skipTurn = (s, seat, a) => {
+    const k = a.seat;
+    const mine = () => (s.phase === 'setup' ? setupSeat(s) === k : s.turn === k);
+    if (!live(s, k) || !mine()) return 'Not their turn';
+    const pick = (xs) => xs[rint(s, xs.length)];
+    const events = [];
+    let guard = 0;
+    while (s.phase !== 'over' && guard++ < 50) {
+      let out;
+      if (s.phase === 'setup') {
+        if (!mine()) break;
+        out = s.setup.step === 'settlement'
+          ? H.placeSettlement(s, k, { v: pick(spots(s, k, 'settlement')) })
+          : H.placeRoad(s, k, { e: pick(spots(s, k, 'road')) });
+      } else if (s.turn !== k) break;
+      else if (s.phase === 'roll') out = H.roll(s, k);
+      else if (s.phase === 'discard') out = H.autoDiscard(s, -1, { seat: Number(Object.keys(s.owed)[0]) });
+      else if (s.phase === 'robber') out = H.moveRobber(s, k, { hex: pick(G.hexes.map((h) => h.id).filter((h) => h !== s.board.robber)) });
+      else if (s.phase === 'steal') out = H.steal(s, k, { victim: pick(s.victims), pick: rint(s, 20) });
+      else if (s.phase === 'roadBuilding') out = H.endRoadBuilding(s, k);
+      else { nextTurn(s); out = [{ t: 'turn', seat: s.turn }]; }
+      if (typeof out === 'string') return out;
+      events.push(...out);
+      if (s.phase === 'roll' && s.turn !== k) break;
+    }
+    return events;
+  };
+
+  // ---- what each phone and the badges show -------------------------------------------
+  function view(s, seat) {
+    const p = s.seats[seat];
+    const mine = s.phase === 'setup' ? setupSeat(s) === seat : s.turn === seat;
+    const main = mine && s.phase === 'main';
+    const canBuild = (piece) => main && p.pieces[piece] > 0 && afford(p.hand, COST[piece]) && spots(s, seat, piece).length > 0;
+    const playable = !mine || s.devPlayed || !(s.phase === 'main' || s.phase === 'roll') ? []
+      : [...new Set(p.devs.filter((c) => c !== 'victoryPoint' && (s.phase === 'main' || c === 'knight')))];
+    return {
+      seat,
+      hand: Object.assign({}, p.hand),
+      devs: p.devs.slice(),
+      newDevs: p.newDevs.slice(),
+      pieces: Object.assign({}, p.pieces),
+      knights: p.knights,
+      removed: p.removed,
+      phase: s.phase,
+      turn: s.turn,
+      mine,
+      owe: s.owed[seat] || 0,
+      dice: s.dice,
+      freeRoads: mine ? s.freeRoads : 0,
+      victims: mine && s.phase === 'steal' ? s.victims.map((k) => ({ seat: k, cards: count(s.seats[k].hand) })) : [],
+      offers: clone(s.offers.filter((o) => o.from === seat || o.to.includes(seat))),
+      winner: s.winner,
+      options: {
+        roll: mine && s.phase === 'roll',
+        buildable: {
+          road: canBuild('road') || (mine && s.phase === 'roadBuilding'),
+          settlement: canBuild('settlement'),
+          city: canBuild('city'),
+        },
+        buyDev: main && s.deck.length > 0 && afford(p.hand, COST.dev),
+        playable,
+        bankRates: rates(s, seat),
+        trade: main,
+        endTurn: main,
+      },
+    };
+  }
+
+  function badges(s) {
+    return s.seats.map((p, k) => ({
+      seat: k,
+      vp: score(s, k),
+      cards: count(p.hand),
+      devs: p.devs.length + p.newDevs.length,
+      knights: p.knights,
+      longest: s.longest === k,
+      army: s.army === k,
+      removed: p.removed,
+    }));
+  }
+
   // ---- applying an action ---------------------------------------------------------
   function apply(state, seat, action) {
     if (!action || typeof action !== 'object' || !Object.prototype.hasOwnProperty.call(H, action.t)) return { ok: false, why: 'Unknown action' };
     if (state.phase === 'over') return { ok: false, why: 'The game is over' };
     if (seat !== -1 && !live(state, seat)) return { ok: false, why: 'Not a player' };
+    if ((seat === -1) !== TABLE.includes(action.t)) return { ok: false, why: seat === -1 ? 'Only players can do that' : 'Only the tablet can do that' };
     const s = clone(state);
     const out = H[action.t](s, seat, action);
     if (typeof out === 'string') return { ok: false, why: out };
@@ -567,7 +689,7 @@
     return { ok: true, events: out };
   }
 
-  const RULES = { RES, BANK, WIN, PIECES, COST, DECK, newGame, apply, spots, setupSeat, rates, roadLength, score };
+  const RULES = { RES, BANK, WIN, PIECES, COST, DECK, newGame, apply, spots, setupSeat, rates, roadLength, score, view, badges };
   if (typeof module === 'object' && module.exports) module.exports = RULES;
   else root.RULES = RULES;
 })(this);
