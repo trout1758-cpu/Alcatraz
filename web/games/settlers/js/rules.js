@@ -287,6 +287,54 @@
     return [{ t: 'steal', from: a.victim, to: seat }];
   };
 
+  // ---- building and bank trades -----------------------------------------------------
+  const afford = (hand, cost) => Object.entries(cost).every(([r, k]) => hand[r] >= k);
+
+  H.build = (s, seat, a) => {
+    const free = s.phase === 'roadBuilding' && a.piece === 'road';
+    if (s.phase !== 'main' && !free) return 'Roll the dice first';
+    if (!isTurn(s, seat)) return 'Not your turn';
+    if (!Object.prototype.hasOwnProperty.call(PIECES, a.piece)) return 'Unknown piece';
+    const p = s.seats[seat];
+    if (p.pieces[a.piece] <= 0) return `You have no ${a.piece}s left`;
+    if (!free && !afford(p.hand, COST[a.piece])) return "You don't have the cards";
+    if (!spots(s, seat, a.piece).includes(a.at)) return `A ${a.piece} can't go there`;
+    if (!free) move(COST[a.piece], p.hand, s.bank);
+    p.pieces[a.piece]--;
+    if (a.piece === 'road') s.roads[a.at] = seat;
+    else if (a.piece === 'settlement') s.buildings[a.at] = { seat, kind: 'settlement' };
+    else { s.buildings[a.at].kind = 'city'; p.pieces.settlement++; }
+    const events = [{ t: 'build', seat, piece: a.piece, at: a.at }];
+    if (free) freeRoadPlaced(s, seat);
+    return events.concat(roadsChanged(s));
+  };
+
+  function rates(s, seat) {
+    const out = { wood: 4, brick: 4, wool: 4, grain: 4, ore: 4 };
+    G.harborSpots.forEach((h, i) => {
+      if (!h.vertices.some((v) => s.buildings[v] && s.buildings[v].seat === seat)) return;
+      const kind = s.board.harbors[i];
+      if (kind === 'any') { for (const r of RES) out[r] = Math.min(out[r], 3); } else out[kind] = 2;
+    });
+    return out;
+  }
+
+  H.bankTrade = (s, seat, a) => {
+    if (s.phase !== 'main') return 'Roll the dice first';
+    if (!isTurn(s, seat)) return 'Not your turn';
+    if (!RES.includes(a.give) || !RES.includes(a.get) || a.give === a.get) return 'Pick two different resources';
+    const n = rates(s, seat)[a.give];
+    if (s.seats[seat].hand[a.give] < n) return `You need ${n} ${a.give}`;
+    if (s.bank[a.get] < 1) return `The bank is out of ${a.get}`;
+    s.seats[seat].hand[a.give] -= n; s.bank[a.give] += n;
+    s.seats[seat].hand[a.get]++; s.bank[a.get]--;
+    return [{ t: 'bankTrade', seat, give: a.give, n, get: a.get }];
+  };
+
+  // filled in with longest road and road building
+  function roadsChanged() { return []; }
+  function freeRoadPlaced() {}
+
   // ---- applying an action ---------------------------------------------------------
   function apply(state, seat, action) {
     if (!action || typeof action !== 'object' || !Object.prototype.hasOwnProperty.call(H, action.t)) return { ok: false, why: 'Unknown action' };
@@ -300,7 +348,7 @@
     return { ok: true, events: out };
   }
 
-  const RULES = { RES, BANK, WIN, PIECES, COST, DECK, newGame, apply, spots, setupSeat };
+  const RULES = { RES, BANK, WIN, PIECES, COST, DECK, newGame, apply, spots, setupSeat, rates };
   if (typeof module === 'object' && module.exports) module.exports = RULES;
   else root.RULES = RULES;
 })(this);

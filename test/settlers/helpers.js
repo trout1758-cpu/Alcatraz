@@ -71,3 +71,13 @@ function hexWith(state, token) {
 module.exports.rigDice = rigDice;
 module.exports.loneCorner = loneCorner;
 module.exports.hexWith = hexWith;
+
+// seat 0's turn, dice rolled, everyone's hand empty
+function main(opts) {
+  const s = setup(game(opts));
+  rigDice(s, 2);
+  ok(s, 0, { t: 'roll' });
+  for (let i = 0; i < s.seats.length; i++) empty(s, i);
+  return s;
+}
+module.exports.main = main;
