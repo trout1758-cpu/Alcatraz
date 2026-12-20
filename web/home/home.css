@@ -19,11 +19,6 @@ button:focus-visible { outline: 4px solid var(--pk-lamp); outline-offset: 4px; }
   margin: 0; font: 400 clamp(34px, 4.4vw, 76px)/.92 Bungee, Rubik, sans-serif; color: var(--pk-lamp);
   letter-spacing: .01em; text-shadow: 0 0 28px #ffcf6b55, 0 4px 0 #8a5530;
 }
-.top-btn {
-  display: flex; align-items: center; gap: 10px; background: #ffffff10; border-radius: 999px; padding: 12px 20px;
-  font-weight: 600; font-size: clamp(16px, 1.2vw, 21px); box-shadow: inset 0 0 0 2px #ffffff22;
-}
-.top-btn:hover { background: #ffffff1c; }
 
 /* ---- the game that's picked ---- */
 .feature { grid-area: feature; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 4vw; align-items: center; padding: 2vh 0; }

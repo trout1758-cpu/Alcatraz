@@ -663,15 +663,8 @@
     if (sting) MUSIC.sting(sting);
   }
 
-  function showMusic() {
-    const b = $('to-music');
-    b.textContent = MUSIC.on ? 'Music on' : 'Music off';
-    b.setAttribute('aria-pressed', MUSIC.on ? 'true' : 'false');
-  }
-  MUSIC.onchange = (on) => { showMusic(); toast(on ? 'Music on' : 'Music off'); };
-  $('to-music').onclick = () => MUSIC.toggle();
-  document.addEventListener('keydown', (e) => { if (e.key === 'm' || e.key === 'M') MUSIC.toggle(); });
-  showMusic();
+  // All games, Music and Settings, in the same place as on every screen (M toggles the music too)
+  PACK.bar($('lobby'), { music: true });
 
   let lastSec = 0;
   function tick() {
@@ -710,8 +703,6 @@
 
   window.addEventListener('resize', () => { lastStage = ''; if (S.phase !== 'lobby') drawPlay(); });
   $('start').onclick = start;
-  $('to-home').onclick = () => PACK.goHome();
-  $('to-settings').onclick = () => PACK.openSettings();
 
   // Back (the Android button, Esc): the lobby goes to the home screen; in a game,
   // a second press within a few seconds ends it and goes back to the lobby.

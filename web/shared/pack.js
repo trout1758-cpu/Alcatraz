@@ -9,6 +9,9 @@
 //   PACK.wrongGame(m, id) for a game's TV: the message that sends a phone which
 //                       joined from another page to this game's phone page
 //   PACK.toast(text)
+//   PACK.bar(parent, opts) the buttons every screen has in the same top-right spot:
+//                       All games (not on the home screen), Music (opts.music) and
+//                       Settings, always last, so it sits in the same place everywhere
 (function () {
   'use strict';
   const app = window.packApp || null;
@@ -48,6 +51,46 @@
   // Every phone scans the same address (/pad/, the pack's phone page). The TV
   // sends phones that belong somewhere else to the right page for what's on screen.
   PACK.wrongGame = (m, id) => (m.slot === id ? null : { t: 'reject', why: 'game', go: `/games/${id}/pad/` });
+
+  // ---- the top bar: the same buttons in the same place on every screen -----------------
+  const ICON = {
+    home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/>',
+    music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  };
+  function pill(id, icon, label) {
+    const b = document.createElement('button');
+    b.id = id;
+    b.className = 'pack-pill';
+    b.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[icon]}</svg><span></span>`;
+    b.lastChild.textContent = label;
+    return b;
+  }
+  PACK.bar = (parent = document.body, opts = {}) => {
+    const bar = document.createElement('div');
+    bar.className = 'pack-bar';
+    if (!PACK.isHome) {
+      const home = pill('pack-home', 'home', 'All games');
+      home.addEventListener('click', () => PACK.goHome());
+      bar.appendChild(home);
+    }
+    const M = window.MUSIC;
+    if (opts.music && M) {
+      const mus = pill('pack-music', 'music', '');
+      const show = () => { mus.lastChild.textContent = M.on ? 'Music on' : 'Music off'; mus.setAttribute('aria-pressed', M.on ? 'true' : 'false'); mus.classList.toggle('off', !M.on); };
+      const prev = M.onchange;
+      M.onchange = (on) => { show(); PACK.toast(on ? 'Music on' : 'Music off', 1500); if (prev) prev(on); };
+      mus.addEventListener('click', () => M.toggle());
+      document.addEventListener('keydown', (e) => { if ((e.key === 'm' || e.key === 'M') && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) M.toggle(); });
+      show();
+      bar.appendChild(mus);
+    }
+    const set = pill('pack-open-settings', 'settings', 'Settings');
+    set.addEventListener('click', () => PACK.openSettings());
+    bar.appendChild(set);
+    parent.appendChild(bar);
+    return bar;
+  };
 
   // ---- going home, Back ------------------------------------------------------------
   PACK.goHome = () => { location.href = '/'; };
