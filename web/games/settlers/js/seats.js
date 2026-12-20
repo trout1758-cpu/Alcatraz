@@ -28,12 +28,13 @@
   }
 
   function add(t, entry) {
-    const e = Object.assign({ seat: t.next++, color: freeColor(t), edge: freeEdge(t), pos: 0.5, online: true, cpu: false, auto: false }, entry);
+    const e = Object.assign({ seat: t.next++, color: freeColor(t), edge: freeEdge(t), pos: 0.5, online: true, cpu: false, auto: false, gone: false }, entry);
     t.list.push(e);
     return e;
   }
 
   function join(t, who) {
+    if (!who || typeof who.phone !== 'string' || !who.phone) return { kind: 'watch' };
     const known = byPhone(t, who.phone);
     if (known) {
       known.online = true;
@@ -46,7 +47,7 @@
       const e = add(t, { phone: who.phone, name: who.name || `Player ${t.list.length + 1}` });
       return { kind: 'new', seat: e.seat };
     }
-    const away = t.list.filter((e) => !e.cpu && !e.online);
+    const away = t.list.filter((e) => !e.cpu && !e.gone && !e.online);
     if (away.length) return { kind: 'ask', choices: away.map((e) => ({ seat: e.seat, name: e.name })) };
     return { kind: 'watch' };
   }
@@ -54,8 +55,7 @@
   // an unrecognized phone says which away player it is
   function claim(t, phone, seat) {
     const e = bySeat(t, seat);
-    if (!e || e.cpu || e.online) return false;
-    for (const other of t.list) if (other !== e && other.phone === phone) other.phone = null;
+    if (!e || e.cpu || e.gone || e.online || byPhone(t, phone)) return false;
     e.phone = phone;
     e.online = true;
     e.auto = false;
@@ -92,6 +92,15 @@
     return true;
   }
 
+  // the game dropped this seat: never offer it to anyone again
+  function remove(t, seat) {
+    const e = bySeat(t, seat);
+    if (!e) return false;
+    e.gone = true;
+    e.online = false;
+    return true;
+  }
+
   function move(t, seat, edge, pos) {
     const e = bySeat(t, seat);
     if (!e || t.started) return false;
@@ -111,7 +120,7 @@
   // who the CPU plays for: CPU seats and seats handed to the CPU
   const robot = (t, seat) => { const e = bySeat(t, seat); return !!e && (e.cpu || e.auto); };
 
-  const SEATS = { MAX, COLORS, create, join, claim, leave, addCpu, drop, toCpu, move, order, start, robot, bySeat, byPhone };
+  const SEATS = { MAX, COLORS, create, join, claim, leave, addCpu, drop, toCpu, remove, move, order, start, robot, bySeat, byPhone };
   if (typeof module === 'object' && module.exports) module.exports = SEATS;
   else root.SEATS = SEATS;
 })(this);

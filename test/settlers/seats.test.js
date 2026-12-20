@@ -87,3 +87,28 @@ test('CPU seats fill the lobby up to 4 and can be removed', () => {
   SEATS.drop(t, t.list.find((e) => e.cpu).seat);
   assert.equal(t.list.length, 3);
 });
+
+// ---- review fixes ---------------------------------------------------------------
+test('a removed seat is never offered or claimed', () => {
+  const t = lobby(3);
+  SEATS.start(t);
+  SEATS.leave(t, 'p2');
+  SEATS.remove(t, 2);
+  assert.deepEqual(SEATS.join(t, { phone: 'new', name: 'X' }), { kind: 'watch' });
+  assert.equal(SEATS.claim(t, 'new', 2), false);
+});
+
+test('a phone that already has a seat cannot claim another', () => {
+  const t = lobby(3);
+  SEATS.start(t);
+  SEATS.leave(t, 'p2');
+  assert.equal(SEATS.claim(t, 'p0', 2), false);
+  assert.equal(SEATS.bySeat(t, 0).phone, 'p0');
+  assert.equal(SEATS.claim(t, 'new', 2), true);
+});
+
+test('a join without a phone id is turned away', () => {
+  const t = SEATS.create();
+  assert.equal(SEATS.join(t, { name: 'X' }).kind, 'watch');
+  assert.equal(t.list.length, 0);
+});

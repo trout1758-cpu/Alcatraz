@@ -84,7 +84,7 @@
 
   // ---- where things may go --------------------------------------------------------
   const buildingAt = (s, v) => s.buildings[v] || null;
-  const live = (s, seat) => seat >= 0 && seat < s.seats.length && !s.seats[seat].removed;
+  const live = (s, seat) => Number.isInteger(seat) && seat >= 0 && seat < s.seats.length && !s.seats[seat].removed;
 
   function roomFor(s, v) {
     if (buildingAt(s, v)) return false;
@@ -591,7 +591,8 @@
     return events;
   };
 
-  // play out the rest of someone's turn with simple random choices
+  // play out the rest of someone's turn with simple random choices. It stops while
+  // other players still owe a discard after a 7; skip again once they have.
   H.skipTurn = (s, seat, a) => {
     const k = a.seat;
     const mine = () => (s.phase === 'setup' ? setupSeat(s) === k : s.turn === k);
@@ -608,7 +609,11 @@
           : H.placeRoad(s, k, { e: pick(spots(s, k, 'road')) });
       } else if (s.turn !== k) break;
       else if (s.phase === 'roll') out = H.roll(s, k);
-      else if (s.phase === 'discard') out = H.autoDiscard(s, -1, { seat: Number(Object.keys(s.owed)[0]) });
+      else if (s.phase === 'discard') {
+        // only discard for the skipped player; everyone else chooses their own
+        if (!s.owed[k]) break;
+        out = H.autoDiscard(s, -1, { seat: k });
+      }
       else if (s.phase === 'robber') out = H.moveRobber(s, k, { hex: pick(G.hexes.map((h) => h.id).filter((h) => h !== s.board.robber)) });
       else if (s.phase === 'steal') out = H.steal(s, k, { victim: pick(s.victims), pick: rint(s, 20) });
       else if (s.phase === 'roadBuilding') out = H.endRoadBuilding(s, k);

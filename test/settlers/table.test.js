@@ -88,6 +88,7 @@ test("skip turn always ends in the next player's roll", () => {
       const who = s.turn;
       give(s, (who + 1) % 4, { wood: Math.min(2, s.bank.wood) });
       ok(s, -1, { t: 'skipTurn', seat: who });
+      while (s.phase === 'discard') { ok(s, -1, { t: 'autoDiscard', seat: Number(Object.keys(s.owed)[0]) }); if (s.phase !== 'discard') ok(s, -1, { t: 'skipTurn', seat: who }); }
       if (s.phase !== 'over') { assert.equal(s.phase, 'roll'); assert.equal(s.turn, (who + 1) % 4); }
       conserved(s);
     }
@@ -136,4 +137,28 @@ test('resume at every phase: a JSON copy makes the same moves as the original', 
     conserved(s);
   }
   for (const p of ['setup', 'roll', 'main', 'robber']) assert.ok(phases.has(p), p);
+});
+
+// ---- review fixes ---------------------------------------------------------------
+test('a seat that is not a whole number is refused, not thrown', () => {
+  const s = main();
+  assert.equal(RULES.apply(s, 1.5, { t: 'roll' }).ok, false);
+  assert.equal(RULES.apply(s, '0', { t: 'roll' }).ok, false);
+  assert.equal(RULES.apply(s, -1, { t: 'removeSeat', seat: 0.5 }).ok, false);
+  give(s, 0, { wood: 1 });
+  assert.equal(RULES.apply(s, 0, { t: 'offer', give: { wood: 1 }, get: { ore: 1 }, to: ['1'] }).ok, false);
+});
+
+test('skipping a turn never discards for players who are there', () => {
+  const s = main();
+  s.phase = 'roll';
+  give(s, 2, { wood: 9 });
+  rigDice(s, 7);
+  ok(s, -1, { t: 'skipTurn', seat: 0 });
+  assert.equal(s.phase, 'discard');
+  assert.equal(total(s.seats[2].hand), 9);
+  ok(s, 2, { t: 'discard', cards: { wood: 4 } });
+  ok(s, -1, { t: 'skipTurn', seat: 0 });
+  assert.equal(s.phase, 'roll');
+  assert.equal(s.turn, 1);
 });
