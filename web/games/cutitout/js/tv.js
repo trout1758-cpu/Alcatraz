@@ -6,7 +6,7 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const COLORS = ['#d8342a', '#2d63c8', '#3f9a5a', '#e0a100', '#8a4fd6', '#e5609b', '#1aa3a3', '#7a5532'];
-  const MAX = 8, MIN = 3;
+  const MAX = 8, MIN = 2;
   const T = {
     intro: 6000,       // the prompt alone on the TV before the clock starts
     write: 180000,     // three minutes
@@ -474,7 +474,7 @@
     const enough = S.players.filter((p) => p.online).length >= MIN;
     $('start').disabled = !enough;
     const l = leader();
-    $('start-hint').textContent = enough ? `${l.name} can also start from their phone.` : S.players.length ? 'You need at least 3 players.' : 'Waiting for players. You need 3 to 8.';
+    $('start-hint').textContent = enough ? `${l.name} can also start from their phone.` : S.players.length ? 'You need at least 2 players.' : 'Waiting for players. You need 2 to 8.';
 
     const playing = S.phase !== 'lobby';
     $('lobby').classList.toggle('hidden', playing);

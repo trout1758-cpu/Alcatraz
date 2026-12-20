@@ -18,7 +18,7 @@ window.PACK_GAMES = [
     id: 'cutitout',
     title: 'Cut It Out!',
     kind: 'Word-tile party game',
-    players: [3, 8],
+    players: [2, 8],
     minutes: '15–30',
     tagline: 'Answer the prompt with a note made only from the words you’re dealt.',
     about: 'Everyone gets a pile of 50 random words on their phone. Drag them onto your note paper to answer the prompt, in three minutes flat. Every note is read out with no names on it, then everyone votes for the best one. First to 3 points wins, and anyone extra can join the audience and vote.',

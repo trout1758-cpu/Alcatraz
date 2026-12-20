@@ -7,7 +7,7 @@ Everyone gets the same prompt. You answer it with a note made only from the word
 
 ## Joining
 
-Pick **Cut It Out!** on the pack's home screen and press **Play**. Phones scan the QR code (the same one as on the home screen; a phone that already joined there comes along by itself), type a name and tap **Join**. **3 to 8 players.** (With only two, every vote would be a tie: each player can only vote for the other note.)
+Pick **Cut It Out!** on the pack's home screen and press **Play**. Phones scan the QR code (the same one as on the home screen; a phone that already joined there comes along by itself), type a name and tap **Join**. **2 to 8 players.** With only two (and no audience), each player can only vote for the other note, so every round is a tie that a coin flip settles. Three or more is the real game.
 
 The first player in the list can start the game from their phone; the TV has a **Start** button too.
 Anyone who joins once all 8 seats are taken, or after the game has started, joins the **audience**: they don't make notes, but they vote on every one. When the game goes back to the lobby, audience members take any free seats.

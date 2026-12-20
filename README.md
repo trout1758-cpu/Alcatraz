@@ -6,7 +6,7 @@ Open the app on the TV (or a computer, or an Android tablet), pick a game from t
 | Game | What it is | Players |
 | --- | --- | --- |
 | [Alcatraz](docs/games/alcatraz.md) | Co-op tunnel card game: seal every exit before the inmate escapes | 1 to 6 |
-| [Cut It Out!](docs/games/cutitout.md) | Word-tile party game: answer the prompt with a note made from the words you're dealt, then vote | 3 to 8 (plus an audience) |
+| [Cut It Out!](docs/games/cutitout.md) | Word-tile party game: answer the prompt with a note made from the words you're dealt, then vote | 2 to 8 (plus an audience) |
 
 More games are on the way; each one lives in its own folder (see [Adding a game](#adding-a-game)).
 
