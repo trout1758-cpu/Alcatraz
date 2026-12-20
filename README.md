@@ -6,6 +6,7 @@ Open the app on the TV (or a computer, or an Android tablet), pick a game from t
 | Game | What it is | Players |
 | --- | --- | --- |
 | [Alcatraz](docs/games/alcatraz.md) | Co-op tunnel card game: seal every exit before the inmate escapes | 1 to 6 |
+| [Cut It Out!](docs/games/cutitout.md) | Word-tile party game: answer the prompt with a note made from the words you're dealt, then vote | 2 to 8 (plus an audience) |
 
 More games are on the way; each one lives in its own folder (see [Adding a game](#adding-a-game)).
 
@@ -100,6 +101,7 @@ web/                     everything the TV and the phones load (what the app upd
   shared/                pack.js / pack.css (Settings, Back, TV remote), phone.js, qrcode.js, fonts
   games/games.js         the list of games on the shelf
   games/alcatraz/        Alcatraz (see docs/games/alcatraz.md)
+  games/cutitout/        Cut It Out! (see docs/games/cutitout.md)
 app/                     the Windows and Mac app (Electron): window, local server, updates
   lib/server.js          the local web server and phone relay
   lib/updater.js         "Check for updates": downloads the newest web/ from GitHub
@@ -129,4 +131,4 @@ To run the desktop app from the repository: `cd app`, `npm install`, `npm start`
 
 ## Fonts
 
-Bungee, Black Ops One and Rubik, all under the SIL Open Font License (see `web/shared/fonts/`). They're bundled so the pack works without internet.
+Bungee, Black Ops One, Rubik and Abril Fatface (SIL Open Font License), and Special Elite and Permanent Marker (Apache License 2.0); see `web/shared/fonts/`. They're bundled so the pack works without internet.
