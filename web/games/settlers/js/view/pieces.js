@@ -100,7 +100,7 @@ export function createPieces(world, island) {
     root.add(ghost.obj);
   }
 
-  world.onFrame((t) => {
+  const off = world.onFrame((t) => {
     const now = performance.now() / 1000;
     for (const p of placed.values()) {
       const a = Math.min(1, (now - p.born) / 0.35);
@@ -116,5 +116,7 @@ export function createPieces(world, island) {
     }
   });
 
-  return { sync, ghost: showGhost, robber };
+  function dispose() { off(); world.scene.remove(root); }
+
+  return { sync, ghost: showGhost, robber, dispose };
 }

@@ -187,6 +187,19 @@
       return true;
     };
 
+    // the end screen's Play again / Back to lobby: same people, a fresh island next time
+    T.again = () => {
+      T.seats.list = T.seats.list.filter((e) => !e.gone);
+      T.seats.started = false;
+      T.state = null;
+      T.pending = null;
+      T.seed = (Math.imul(T.seed, 1664525) + 1013904223) >>> 0;
+      for (const k of Object.keys(awaySince)) delete awaySince[k];
+      turnKey = '';
+      deps.emit({ t: 'seats' });
+      broadcast();
+    };
+
     // ---- the board ------------------------------------------------------------------
     T.tap = (kind, id) => {
       const p = T.pending;

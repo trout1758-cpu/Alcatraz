@@ -317,3 +317,21 @@ test('badges carry names, colors and edges for the view', () => {
   assert.equal(b.length, 3);
   for (const x of b) { assert.ok(x.name); assert.ok(x.color); assert.ok(x.edge >= 0); assert.equal(typeof x.vp, 'number'); }
 });
+
+test('again: back to the lobby with the same people, removed seats gone, a fresh island next time', () => {
+  const r = started(1);
+  const first = JSON.stringify(r.T.state.board.terrain) + JSON.stringify(r.T.state.board.tokens);
+  r.T.addCpu(); // ignored mid-game
+  assert.equal(r.T.badge(0, 'remove'), true);
+  r.T.again();
+  assert.equal(r.T.state, null);
+  assert.equal(r.T.pending, null);
+  assert.equal(r.T.seats.list.length, 2);
+  assert.ok(r.T.seats.list.every((e) => !e.gone));
+  assert.equal(r.events.at(-1).t, 'seats');
+  const pad = padOf(r, r.T.seats.list.find((e) => !e.cpu).seat);
+  assert.equal(r.last(pad).t, 'lobby');
+  r.T.addCpu();
+  assert.equal(r.T.start(), true);
+  assert.notEqual(JSON.stringify(r.T.state.board.terrain) + JSON.stringify(r.T.state.board.tokens), first);
+});

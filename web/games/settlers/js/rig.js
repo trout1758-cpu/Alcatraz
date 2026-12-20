@@ -17,7 +17,7 @@
   const DOUBLE_MOVE = 40;  // px between them
 
   const LEVELS = [
-    { dist: 13.5, tilt: 0 },
+    { dist: 15.5, tilt: 0 },
     { dist: 9.5, tilt: 40 },
     { dist: 3.6, tilt: 58 },
   ];

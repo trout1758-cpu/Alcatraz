@@ -285,7 +285,7 @@ export function buildIsland(world, board) {
   let faceAngle = 0, faceTarget = 0;
   function faceEdge(edge) { faceTarget = [0, -Math.PI / 2, Math.PI, Math.PI / 2][edge] || 0; }
 
-  world.onFrame((t, dt) => {
+  const off = world.onFrame((t, dt) => {
     for (const m of movers) {
       if (m.kind === 'sway') m.o.rotation.z = Math.sin(t * 1.3 + m.phase) * 0.05;
       else if (m.kind === 'ripple') m.o.rotation.x = Math.sin(t * 1.6 + m.phase * 0.5) * 0.06;
@@ -305,5 +305,11 @@ export function buildIsland(world, board) {
     for (const tok of tokens) tok.rotation.y = faceAngle + Math.PI / 2;
   });
 
-  return { root, vertexPos, edgePos, hexPos, edgeAngle, setGlow, pick, hexAt, faceEdge, get glowing() { return glowing; } };
+  // take this island off the table (a new game builds a fresh one)
+  function dispose() {
+    off();
+    world.scene.remove(root);
+  }
+
+  return { root, dispose, vertexPos, edgePos, hexPos, edgeAngle, setGlow, pick, hexAt, faceEdge, get glowing() { return glowing; } };
 }
