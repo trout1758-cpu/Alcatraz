@@ -394,6 +394,100 @@
     return [];
   };
 
+  // ---- trading between players --------------------------------------------------------
+  const someCards = (c) => cardsOk(c) > 0;
+  const overlap = (x, y) => RES.some((r) => (x[r] || 0) > 0 && (y[r] || 0) > 0);
+  const findOffer = (s, id) => s.offers.find((o) => o.id === id) || null;
+
+  function newOffer(s, from, give, get, to) {
+    if (!someCards(give) || !someCards(get)) return 'A trade needs cards on both sides';
+    if (overlap(give, get)) return "Don't trade a resource for itself";
+    if (cardsOk(give, s.seats[from].hand) < 0) return "You don't have those cards";
+    const o = { id: s.nextOffer++, from, give: clean(give), get: clean(get), to, answers: {} };
+    for (const k of to) o.answers[k] = null;
+    s.offers.push(o);
+    return [{ t: 'offer', offer: o.id, from, to }];
+  }
+  function clean(c) { const out = {}; for (const r of RES) if (c[r]) out[r] = c[r]; return out; }
+
+  H.offer = (s, seat, a) => {
+    if (s.phase !== 'main') return 'Roll the dice first';
+    if (!isTurn(s, seat)) return 'You can only start a trade on your turn';
+    const to = Array.isArray(a.to) ? [...new Set(a.to)] : [];
+    if (!to.length || to.some((k) => k === seat || !live(s, k))) return 'Pick who to trade with';
+    return newOffer(s, seat, a.give, a.get, to.sort((x, y) => x - y));
+  };
+
+  H.answer = (s, seat, a) => {
+    const o = findOffer(s, a.offer);
+    if (!o || o.from !== s.turn || !o.to.includes(seat)) return 'That offer is not for you';
+    if (a.answer === 'accept') {
+      if (cardsOk(o.get, s.seats[seat].hand) < 0) return "You don't have the cards they want";
+      o.answers[seat] = 'accept';
+    } else if (a.answer === 'decline') o.answers[seat] = 'decline';
+    else return 'Accept or decline';
+    return [{ t: 'answer', offer: o.id, seat, answer: o.answers[seat] }];
+  };
+
+  H.counter = (s, seat, a) => {
+    if (s.phase !== 'main') return 'No trading now';
+    const o = findOffer(s, a.offer);
+    if (!o || o.from !== s.turn || !o.to.includes(seat)) return 'That offer is not for you';
+    const out = newOffer(s, seat, a.give, a.get, [s.turn]);
+    if (typeof out === 'string') return out;
+    o.answers[seat] = 'decline';
+    return out;
+  };
+
+  H.confirmTrade = (s, seat, a) => {
+    if (s.phase !== 'main' || !isTurn(s, seat)) return 'Not your turn';
+    const o = findOffer(s, a.offer);
+    if (!o) return 'That offer is gone';
+    let giver, taker; // giver hands over o.give
+    if (o.from === seat) {
+      if (o.answers[a.with] !== 'accept') return "They haven't accepted";
+      giver = seat; taker = a.with;
+    } else {
+      if (!o.to.includes(seat) || a.with !== o.from) return 'That offer is not for you';
+      giver = o.from; taker = seat;
+    }
+    if (cardsOk(o.give, s.seats[giver].hand) < 0 || cardsOk(o.get, s.seats[taker].hand) < 0) return 'Someone no longer has the cards';
+    move(o.give, s.seats[giver].hand, s.seats[taker].hand);
+    move(o.get, s.seats[taker].hand, s.seats[giver].hand);
+    s.offers = s.offers.filter((x) => x.id !== o.id);
+    return [{ t: 'trade', a: giver, b: taker, give: o.give, get: o.get }];
+  };
+
+  H.cancelOffer = (s, seat, a) => {
+    const o = findOffer(s, a.offer);
+    if (!o || o.from !== seat) return 'Not your offer';
+    s.offers = s.offers.filter((x) => x.id !== o.id);
+    return [{ t: 'cancelOffer', offer: o.id }];
+  };
+
+  // ---- ending a turn -------------------------------------------------------------------
+  function nextTurn(s) {
+    const p = s.seats[s.turn];
+    p.devs.push(...p.newDevs);
+    p.newDevs = [];
+    s.devPlayed = false;
+    s.offers = [];
+    s.freeRoads = 0;
+    s.victims = [];
+    s.owed = {};
+    s.dice = null;
+    s.turn = firstLive(s, (s.turn + 1) % s.seats.length);
+    s.phase = 'roll';
+    s.turnNo++;
+  }
+
+  H.endTurn = (s, seat) => {
+    if (s.phase !== 'main') return s.phase === 'roll' ? 'Roll the dice first' : 'Finish what you started first';
+    if (!isTurn(s, seat)) return 'Not your turn';
+    nextTurn(s);
+    return [{ t: 'turn', seat: s.turn }];
+  };
+
   // ---- applying an action ---------------------------------------------------------
   function apply(state, seat, action) {
     if (!action || typeof action !== 'object' || !Object.prototype.hasOwnProperty.call(H, action.t)) return { ok: false, why: 'Unknown action' };
