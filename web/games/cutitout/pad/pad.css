@@ -40,6 +40,11 @@ input:focus { outline: 3px solid #1d1a17; }
 #aud-note { margin: 12px 0 0; }
 #start { width: 100%; max-width: 480px; margin-top: 3vh; }
 #wait-text { margin-top: 3vh; text-align: center; max-width: 480px; }
+.howto { margin-top: 3vh; background: var(--paper); border-radius: 8px; padding: 12px 14px; max-width: 480px; }
+.howto summary { font-weight: 600; cursor: pointer; }
+.howto ul { margin: 10px 0 0; padding-left: 1.2em; }
+.howto li { margin: .4em 0; }
+.host-end { display: grid; gap: 10px; justify-items: center; }
 
 /* ---- the game ---- */
 #game {

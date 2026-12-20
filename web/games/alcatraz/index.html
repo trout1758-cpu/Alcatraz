@@ -37,7 +37,7 @@
       <button id="side-normal" class="seg on">Normal · 6 exits</button>
       <button id="side-easy" class="seg">Easy · 5 exits</button>
     </div>
-    <button id="start" class="big" disabled data-first>Start the lockdown</button>
+    <button id="start" class="big" disabled data-first>Start</button>
     <p class="hint" id="start-hint">Waiting for someone to join.</p>
   </div>
 </section>
@@ -46,7 +46,6 @@
   <canvas id="table"></canvas>
   <div class="hud left"><span class="lbl">Open tunnels</span><b id="open">6</b></div>
   <div class="hud right"><span class="lbl">Draw pile</span><b id="pile">69</b><span id="side-label" class="lbl"></span></div>
-  <div id="toast" class="toast"></div>
   <div id="players" class="players"></div>
 </section>
 
@@ -54,9 +53,32 @@
   <div class="end-card">
     <h2 id="end-title"></h2>
     <p id="end-text"></p>
-    <button id="again" class="big">Play again</button>
+    <div id="end-buttons"></div>
   </div>
 </div>
+
+<template id="rules">
+  <p>An inmate is digging out of the cell in the middle of the table. Work together to seal every tunnel before the cards run out.</p>
+  <h3>Your turn</h3>
+  <ul>
+    <li>Drag one of your three cards from your phone onto the table, tap it to turn it, then press <b>Place</b>. You draw a new card.</li>
+    <li>A card has to join an open tunnel, and every edge it touches must match: <b>tunnel to tunnel, dirt to dirt</b>.</li>
+    <li>It can't leave a tunnel pointing at a spot no card could ever fill.</li>
+    <li>If none of your cards fit anywhere, press <b>Swap hand</b> for three new ones. That's your turn.</li>
+  </ul>
+  <h3>Winning and losing</h3>
+  <ul>
+    <li>A tunnel is sealed when it ends in a <b>flashlight dead end</b> or loops back into another tunnel.</li>
+    <li>Seal every tunnel and you <b>win</b> together.</li>
+    <li>When the draw pile is empty, keep playing from your hands. If nobody can place anything and a tunnel is still open, the inmate <b>escapes</b>.</li>
+  </ul>
+  <h3>Good to know</h3>
+  <ul>
+    <li><b>Easy</b> (5 exits) or <b>Normal</b> (6 exits) is picked in the lobby.</li>
+    <li>Talk it over, but keep your cards to yourself.</li>
+    <li>1 to 6 players, about 20 to 30 minutes.</li>
+  </ul>
+</template>
 
 <script src="../../shared/qrcode.js"></script>
 <script src="../../shared/pack.js"></script>

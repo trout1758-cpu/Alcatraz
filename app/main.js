@@ -4,7 +4,7 @@
 // every game from GitHub when you press "Check for updates" in Settings.
 'use strict';
 
-const { app, BrowserWindow, Menu, ipcMain, session, shell, net } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, session, shell, net, powerSaveBlocker } = require('electron');
 const path = require('path');
 const { start } = require('./lib/server');
 const { Updater, REPO } = require('./lib/updater');
@@ -102,6 +102,8 @@ app.whenReady().then(async () => {
   setupIpc();
   ({ port } = await start({ root: () => webDir }));
   createWindow();
+  // the TV shouldn't dim or sleep in the middle of a game
+  powerSaveBlocker.start('prevent-display-sleep');
 });
 
 app.on('second-instance', () => {

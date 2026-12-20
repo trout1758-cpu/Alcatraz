@@ -71,7 +71,9 @@
     if (PHONE.follow(m)) { S.rejected = true; return; }
     if (m.t === 'reject') {
       S.rejected = true;
-      showMsg('Can’t join', 'The game didn’t let this phone in.');
+      if (m.why === 'removed') showMsg(...PHONE.REMOVED);
+      else showMsg('Can’t join', 'The game didn’t let this phone in.');
+      $('note-retry').textContent = m.why === 'removed' ? 'Join again' : 'Try again';
       if (S.ws) S.ws.close();
     }
   }
@@ -145,16 +147,14 @@
     $('you-line-text').innerHTML = me ? `You're in as <b>${esc(me.name)}</b>` : `You're in the audience as <b>${esc(st.name)}</b>`;
     $('rename-form').classList.toggle('hidden', !me);
     if (me && document.activeElement !== $('rename')) $('rename').value = me.name;
-    $('who').innerHTML = st.players.map((p) => `<li class="${p.online ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</li>`).join('');
+    const lead = st.players.find((p) => p.online);
+    $('who').innerHTML = st.players.map((p) => `<li class="${p.online ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${p === lead ? PHONE.CROWN : ''}</li>`).join('');
     $('aud-note').classList.toggle('hidden', !st.aud);
     $('aud-note').textContent = me ? `${st.aud} in the audience.` : 'All 8 seats are taken. You can still vote on every note.';
     const enough = st.players.filter((p) => p.online).length >= st.min;
     $('start').classList.toggle('hidden', !st.leader);
     $('start').disabled = !enough;
-    const lead = st.players.find((p) => p.online);
-    $('wait-text').textContent = st.leader
-      ? (enough ? 'Start when everyone’s in. The TV can start it too.' : `You need at least ${st.min} players.`)
-      : `Waiting for ${lead ? lead.name : 'the first player'} to start.`;
+    $('wait-text').textContent = PHONE.waitText({ host: st.leader, hostName: lead && lead.name, online: st.players.filter((p) => p.online).length, min: st.min });
   }
 
   // ---- the note ------------------------------------------------------------------
@@ -375,9 +375,12 @@
         panel.classList.add('solo');
         panel.innerHTML = `<div><h2>${st.winner === st.you ? 'You win!' : `${esc(w.name)} wins!`}</h2>` +
           `<div class="scores">${st.players.map((p) => `<span class="score"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${pts(p.score, st.win)}</span>`).join('')}</div>` +
-          (st.leader ? '<p><button class="big" id="again">Play again</button></p>' : '<p class="dim">Play again from the TV.</p>') + '</div>';
+          (st.leader ? '<p class="host-end"><button class="big" id="again">Play again</button><button class="seg" id="to-lobby">Back to lobby</button></p>'
+            : `<p class="dim">Waiting for ${esc((st.players.find((p) => p.online) || { name: 'the host' }).name)} to play again or go back to the lobby.</p>`) + '</div>';
         const again = panel.querySelector('#again');
         if (again) again.onclick = () => send({ t: 'again' });
+        const lobby = panel.querySelector('#to-lobby');
+        if (lobby) lobby.onclick = () => send({ t: 'lobby' });
         break;
       }
       default: solo('Look at the TV', '');

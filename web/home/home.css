@@ -6,9 +6,9 @@ body {
   background:
     radial-gradient(60% 70% at 72% 18%, #ffcf6b26 0, transparent 70%),
     radial-gradient(120% 90% at 50% 0%, var(--pk-wall-2) 0, var(--pk-wall) 75%);
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-areas: "top top" "feature feature" "shelf couch";
-  padding: 3.5vh 4vw 0; column-gap: 3vw;
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "top" "feature" "shelf";
+  padding: 3.5vh 4vw 0;
 }
 button { font: inherit; color: inherit; cursor: pointer; border: 0; }
 button:focus-visible { outline: 4px solid var(--pk-lamp); outline-offset: 4px; }
@@ -57,22 +57,8 @@ button:focus-visible { outline: 4px solid var(--pk-lamp); outline-offset: 4px; }
   box-shadow: 0 -2px 0 #c98a58 inset, 0 16px 30px #000a;
 }
 
-/* ---- joining early ---- */
-.couch {
-  grid-area: couch; align-self: end; display: flex; gap: 18px; align-items: center; margin-bottom: 3vh;
-  background: #00000038; border-radius: 18px; padding: 16px 20px; max-width: 30vw;
-}
-#qr { width: clamp(96px, 8vw, 150px); height: auto; background: #fff; border-radius: 10px; flex: none; }
-.couch p { margin: 0; }
-.couch-head { font: 400 clamp(18px, 1.4vw, 24px)/1.1 Bungee, Rubik, sans-serif; color: var(--pk-lamp); }
-.couch-text { color: var(--pk-dim); font-size: clamp(14px, 1vw, 17px); margin-top: 6px !important; }
-.couch-url { font-weight: 600; font-size: clamp(14px, 1vw, 17px); word-break: break-all; margin-top: 4px !important; }
-.couch-list { color: var(--pk-ink); font-size: clamp(14px, 1vw, 17px); margin-top: 6px !important; }
-.couch.off #qr { display: none; }
-
 @media (max-aspect-ratio: 4/3) {
-  body { grid-template-columns: 1fr; grid-template-areas: "top" "feature" "shelf" "couch"; overflow: auto; }
+  body { grid-template-columns: 1fr; grid-template-areas: "top" "feature" "shelf"; overflow: auto; }
   .feature { grid-template-columns: 1fr; }
-  .couch { max-width: none; margin: 2vh 0; }
 }
 @media (prefers-reduced-motion: reduce) { .box { transition: none; } }

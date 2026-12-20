@@ -71,8 +71,10 @@
     else if (PHONE.follow(m)) { S.rejected = true; }
     else if (m.t === 'reject') {
       S.rejected = true;
-      showNote(m.why === 'full' ? 'Table’s full' : 'Game in progress',
+      if (m.why === 'removed') showNote(...PHONE.REMOVED);
+      else showNote(m.why === 'full' ? 'Table’s full' : 'Game in progress',
         m.why === 'full' ? 'All six seats are taken.' : 'A game is on right now. You can join when it’s back in the lobby.');
+      $('note-retry').textContent = m.why === 'removed' ? 'Join again' : 'Try again';
       if (S.ws) S.ws.close();
     }
   }
@@ -108,13 +110,13 @@
       $('you-dot').style.background = me.color;
       $('you-name').textContent = me.name;
       if (document.activeElement !== $('rename')) $('rename').value = me.name;
+      const lead = st.players.find((p) => p.online);
       $('who').innerHTML = st.players.map((p) =>
-        `<li class="${p.online ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</li>`).join('');
+        `<li class="${p.online ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${p === lead ? PHONE.CROWN : ''}</li>`).join('');
       $('leader-box').classList.toggle('hidden', !st.leader);
       $('side-normal').classList.toggle('on', st.side === 'normal');
       $('side-easy').classList.toggle('on', st.side === 'easy');
-      const lead = st.players.find((p) => p.online);
-      $('wait-text').textContent = st.leader ? 'Start when everyone’s in. The TV can start it too.' : `Waiting for ${lead ? lead.name : 'the first player'} to start.`;
+      $('wait-text').textContent = PHONE.waitText({ host: st.leader, hostName: lead && lead.name, online: st.players.filter((p) => p.online).length, min: 1 });
       return;
     }
     show('game');
@@ -127,9 +129,9 @@
       $('end-text').textContent = st.phase === 'won'
         ? `Every tunnel is sealed. ${st.placed} cards placed.`
         : `The inmate got out through ${st.open} open tunnel${st.open === 1 ? '' : 's'}.`;
-      $('again').classList.toggle('hidden', !st.leader);
+      $('host-end').classList.toggle('hidden', !st.leader);
       const lead = st.players.find((p) => p.online);
-      $('end-wait').textContent = st.leader ? '' : `${lead ? lead.name : 'The first player'} can start a new game.`;
+      $('end-wait').textContent = st.leader ? '' : `Waiting for ${lead ? lead.name : 'the host'} to play again or go back to the lobby.`;
     }
   }
 
@@ -468,6 +470,7 @@
   $('fit').onclick = () => { fitView(); redraw(); };
   $('again').onclick = () => send({ t: 'again' });
   $('start').onclick = () => send({ t: 'start' });
+  $('to-lobby').onclick = () => send({ t: 'lobby' });
   $('side-normal').onclick = () => send({ t: 'side', side: 'normal' });
   $('side-easy').onclick = () => send({ t: 'side', side: 'easy' });
   $('note-retry').onclick = () => { S.rejected = false; $('note').classList.add('hidden'); connect(); };
