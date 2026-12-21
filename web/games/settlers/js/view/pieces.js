@@ -41,7 +41,7 @@ export function createPieces(world, island) {
   const root = new THREE.Group();
   world.scene.add(root);
   const placed = new Map(); // key -> { obj, born }
-  const ghost = { obj: null, key: '' };
+  const ghosts = [{ obj: null, key: '' }, { obj: null, key: '' }]; // setup shows a settlement and a road
 
   const robber = new THREE.Group();
   const dark = new THREE.MeshStandardMaterial({ color: '#2b2b30', roughness: 0.5 });
@@ -79,7 +79,8 @@ export function createPieces(world, island) {
     return fresh;
   }
 
-  function showGhost(kind, at, color) {
+  function showGhost(kind, at, color, slot = 0) {
+    const ghost = ghosts[slot];
     const key = kind ? `${kind}:${at}:${color}` : '';
     if (key === ghost.key) return;
     if (ghost.obj) root.remove(ghost.obj);
@@ -109,7 +110,7 @@ export function createPieces(world, island) {
       if (a < 1) p.obj.scale.setScalar(a < 0.7 ? (a / 0.7) * 1.15 : 1.15 - ((a - 0.7) / 0.3) * 0.15);
       else if (p.obj.scale.x !== 1) p.obj.scale.setScalar(1);
     }
-    if (ghost.obj) ghost.obj.position.y = TILE_H - 0.05 + 0.04 + Math.sin(t * 4) * 0.03;
+    for (const ghost of ghosts) if (ghost.obj) ghost.obj.position.y = TILE_H - 0.05 + 0.04 + Math.sin(t * 4) * 0.03;
     if (hop.from) {
       const a = Math.min(1, (now - hop.start) / hop.dur);
       robber.position.lerpVectors(hop.from, hop.to, a);

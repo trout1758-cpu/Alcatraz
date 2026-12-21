@@ -176,13 +176,18 @@ function draw() {
   // what glows, and the ghost piece waiting for Confirm
   const p = T.pending;
   const human = p && !SEATS.robot(T.seats, p.seat);
-  const key = human ? JSON.stringify([p.kind, p.spots, p.at]) : '';
+  const key = human ? JSON.stringify([p.kind, p.spots, p.at, p.road, p.roadSpots]) : '';
   if (key !== glowKey) {
     glowKey = key;
     const KIND = { settlement: 'vertex', city: 'vertex', road: 'edge', robber: 'hex' };
-    if (human) island.setGlow(KIND[p.kind], p.spots, p.at);
-    else island.setGlow(null);
-    pieces.ghost(human && p.at !== null ? p.kind : null, human ? p.at : null, human ? entry(p.seat).color : null);
+    const color = human ? entry(p.seat).color : null;
+    if (!human) island.setGlow(null);
+    // setup: corners glow until one is picked, then the roads next to it
+    else if (p.kind === 'setup') island.setGlow(p.at === null ? 'vertex' : 'edge', p.at === null ? p.spots : p.roadSpots, p.at === null ? null : p.road);
+    else island.setGlow(KIND[p.kind], p.spots, p.at);
+    const piece = human && p.kind === 'setup' ? 'settlement' : human ? p.kind : null;
+    pieces.ghost(human && p.at !== null ? piece : null, human ? p.at : null, color, 0);
+    pieces.ghost(human && p.kind === 'setup' && p.road !== null ? 'road' : null, human ? p.road : null, color, 1);
   }
 
   overlay.seats(T.badges(), { mode: 'game', active: a });

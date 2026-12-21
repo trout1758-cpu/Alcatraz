@@ -236,8 +236,13 @@
   function placeBox(v, pend) {
     const box = document.createElement('div');
     box.className = 'box place';
-    const what = pend.piece === 'robber' ? 'the robber' : `a ${PIECE[pend.piece]}`;
-    box.innerHTML = `<h3>Place ${what}</h3><p>${pend.ready ? 'Happy with that spot? Confirm it, or tap another glowing spot.' : 'Tap a glowing spot on the tablet.'}</p>` +
+    const what = pend.piece === 'setup' ? 'a settlement and a road' : pend.piece === 'robber' ? 'the robber' : `a ${PIECE[pend.piece]}`;
+    let say = pend.ready ? 'Happy with that spot? Confirm it, or tap another glowing spot.' : 'Tap a glowing spot on the tablet.';
+    if (pend.piece === 'setup') {
+      say = pend.ready ? 'Happy with them? Confirm both, or tap another glowing road. Clear to pick a different corner.'
+        : pend.step === 'road' ? 'Now tap one of the glowing roads next to it.' : 'Tap a glowing corner on the tablet for your settlement.';
+    }
+    box.innerHTML = `<h3>Place ${what}</h3><p>${say}</p>` +
       '<div class="row"><button class="big" id="p-confirm">Confirm</button><button class="big quiet" id="p-cancel">Cancel</button></div>';
     const ok = box.querySelector('#p-confirm');
     ok.disabled = !pend.ready;
@@ -246,7 +251,7 @@
     const fixed = v.phase === 'setup' || pend.piece === 'robber' || v.phase === 'roadBuilding';
     // setup pieces, the robber and free roads must be placed: Cancel only clears the spot
     cancel.textContent = fixed ? 'Clear spot' : 'Cancel';
-    cancel.disabled = fixed && !pend.ready;
+    cancel.disabled = fixed && !pend.ready && pend.step !== 'road';
     cancel.addEventListener('click', () => send({ t: 'cancel' }));
     if (v.phase === 'roadBuilding') {
       const stop = document.createElement('button');

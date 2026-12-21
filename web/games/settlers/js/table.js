@@ -71,7 +71,8 @@
       let next = null;
       if (s && s.phase !== 'over') {
         const seat = actor();
-        if (s.phase === 'setup') next = { seat, kind: s.setup.step, auto: true };
+        // setup: the settlement and its road are chosen together, then confirmed once
+        if (s.phase === 'setup') next = { seat, kind: s.setup.step === 'settlement' ? 'setup' : 'road', auto: true };
         else if (s.phase === 'robber') next = { seat, kind: 'robber', auto: true };
         else if (s.phase === 'roadBuilding') next = { seat, kind: 'road', auto: true, free: true };
         else if (s.phase === 'main' && old && !old.auto && old.seat === seat) next = { seat, kind: old.kind, auto: false };
@@ -79,15 +80,22 @@
       if (next) {
         next.spots = next.kind === 'robber'
           ? G.hexes.map((h) => h.id).filter((h) => h !== s.board.robber)
-          : RULES.spots(s, next.seat, next.kind);
+          : RULES.spots(s, next.seat, next.kind === 'setup' ? 'settlement' : next.kind);
         next.free = !!next.free;
         next.at = old && old.seat === next.seat && old.kind === next.kind && next.spots.includes(old.at) ? old.at : null;
+        if (next.kind === 'setup') {
+          next.roadSpots = next.at === null ? [] : setupRoads(next.at);
+          next.road = old && old.kind === 'setup' && next.at !== null && next.roadSpots.includes(old.road) ? old.road : null;
+        }
         if (!next.spots.length) next = null;
       }
       const changed = JSON.stringify(old) !== JSON.stringify(next);
       T.pending = next;
       if (changed) deps.emit({ t: 'pending' });
     }
+
+    // the roads that could go with a setup settlement on corner v
+    const setupRoads = (v) => G.vertices[v].edges.filter((e) => T.state.roads[e] === undefined);
 
     // ---- telling everyone ------------------------------------------------------------
     // the host: the first person (not a CPU) still in the lobby
@@ -99,7 +107,13 @@
       deps.send(pad, { t: 'lobby', you: you(seat), seats: names(), canStart: canStart(), host: seat === hostSeat() });
     }
     function sendState(pad, seat) {
-      const p = T.pending && T.pending.seat === seat ? { piece: T.pending.kind, ready: T.pending.at !== null } : null;
+      const q = T.pending;
+      let p = null;
+      if (q && q.seat === seat) {
+        p = q.kind === 'setup'
+          ? { piece: 'setup', ready: q.at !== null && q.road !== null, step: q.at === null ? 'settlement' : 'road' }
+          : { piece: q.kind, ready: q.at !== null };
+      }
       deps.send(pad, { t: 'state', view: RULES.view(T.state, seat), you: you(seat), names: names(), pending: p });
     }
     function sendTo(pad) {
@@ -212,8 +226,13 @@
     // ---- the board ------------------------------------------------------------------
     T.tap = (kind, id) => {
       const p = T.pending;
-      if (!p || robot(p.seat) || TAP_KIND[p.kind] !== kind || !p.spots.includes(id)) return false;
-      p.at = id;
+      if (!p || robot(p.seat)) return false;
+      if (p.kind === 'setup') {
+        if (kind === 'vertex' && p.spots.includes(id)) { p.at = id; p.roadSpots = setupRoads(id); p.road = null; }
+        else if (kind === 'edge' && p.at !== null && p.roadSpots.includes(id)) p.road = id;
+        else return false;
+      } else if (TAP_KIND[p.kind] !== kind || !p.spots.includes(id)) return false;
+      else p.at = id;
       deps.emit({ t: 'pending' });
       for (const pad of padsOfSeat(p.seat)) sendTo(pad);
       return true;
@@ -222,8 +241,18 @@
     function confirm(seat) {
       const p = T.pending;
       if (!p || p.seat !== seat || p.at === null) return;
+      if (p.kind === 'setup') {
+        if (p.road === null) return;
+        // both or neither: check the pair on a copy first
+        const trial = JSON.parse(JSON.stringify(T.state));
+        if (!RULES.apply(trial, seat, { t: 'placeSettlement', v: p.at }).ok || !RULES.apply(trial, seat, { t: 'placeRoad', e: p.road }).ok) return;
+        const road = p.road;
+        run(seat, { t: 'placeSettlement', v: p.at });
+        run(seat, { t: 'placeRoad', e: road });
+        return;
+      }
       let a;
-      if (T.state.phase === 'setup') a = p.kind === 'settlement' ? { t: 'placeSettlement', v: p.at } : { t: 'placeRoad', e: p.at };
+      if (T.state.phase === 'setup') a = { t: 'placeRoad', e: p.at };
       else if (p.kind === 'robber') a = { t: 'moveRobber', hex: p.at };
       else a = { t: 'build', piece: p.kind, at: p.at };
       const r = run(seat, a);
@@ -264,7 +293,7 @@
         }
         case 'cancel':
           if (T.pending && T.pending.seat === seat) {
-            if (T.pending.auto) T.pending.at = null; else T.pending = null;
+            if (T.pending.auto) { T.pending.at = null; if (T.pending.kind === 'setup') { T.pending.road = null; T.pending.roadSpots = []; } } else T.pending = null;
             deps.emit({ t: 'pending' });
             changed();
           }
