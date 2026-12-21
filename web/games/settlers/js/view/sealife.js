@@ -2,8 +2,6 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { SEA_Y, toWorld } from './world.js';
 
-const G = () => window.BOARD.GRAPH;
-
 export function createSealife(world) {
   const root = new THREE.Group();
   world.scene.add(root);
@@ -24,19 +22,30 @@ export function createSealife(world) {
   const ring = new THREE.CircleGeometry(1.45, 6);
   ring.rotateX(-Math.PI / 2);
   ring.rotateY(Math.PI / 6);
-  const g = G();
-  const coastHexes = new Set();
-  for (const e of g.coast) for (const h of g.hexes) {
-    const ed = g.edges[e];
-    if (Math.hypot(h.x - ed.x, h.y - ed.y) < 0.95) coastHexes.add(h.id);
+  // the foam goes round whichever island is out (3-4 or 5-6 players)
+  let foam = null, foamSize = null;
+  function setIsland(size) {
+    size = size === 'big' ? 'big' : 'base';
+    if (size === foamSize) return;
+    foamSize = size;
+    if (foam) root.remove(foam);
+    foam = new THREE.Group();
+    root.add(foam);
+    const g = window.BOARD.graph(size);
+    const coastHexes = new Set();
+    for (const e of g.coast) for (const h of g.hexes) {
+      const ed = g.edges[e];
+      if (Math.hypot(h.x - ed.x, h.y - ed.y) < 0.95) coastHexes.add(h.id);
+    }
+    for (const id of coastHexes) {
+      const h = g.hexes[id];
+      const m = new THREE.Mesh(ring, foamMat);
+      m.position.copy(toWorld(h.x, h.y, SEA_Y + 0.07));
+      m.renderOrder = 2;
+      foam.add(m);
+    }
   }
-  for (const id of coastHexes) {
-    const h = g.hexes[id];
-    const m = new THREE.Mesh(ring, foamMat);
-    m.position.copy(toWorld(h.x, h.y, SEA_Y + 0.07));
-    m.renderOrder = 2;
-    root.add(m);
-  }
+  setIsland('base');
 
   // gulls: a few white birds circling, wings flapping
   const wingGeo = new THREE.BufferGeometry();
@@ -70,5 +79,5 @@ export function createSealife(world) {
       q.r.rotation.z = -flap;
     }
   });
-  return { root };
+  return { root, setIsland };
 }

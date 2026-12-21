@@ -26,6 +26,12 @@
   <div class="opts">
     <div class="opt"><span>Board</span><button data-opt="layout" data-val="random">Random</button><button data-opt="layout" data-val="beginner">Beginner</button></div>
     <div class="opt"><span>Numbers</span><button data-opt="tokens" data-val="random">Random</button><button data-opt="tokens" data-val="spiral">Spiral</button></div>
+    <div class="opt"><span>Expansions</span>
+      <div class="exp">
+        <button id="exp-btn" aria-haspopup="true" aria-expanded="false">None <i>▾</i></button>
+        <div id="exp-menu" class="exp-menu hidden" role="menu"></div>
+      </div>
+    </div>
     <div class="opt"><span>Turn timer</span><button data-opt="timer" data-val="0">Off</button><button data-opt="timer" data-val="60">60 s</button><button data-opt="timer" data-val="90">90 s</button><button data-opt="timer" data-val="120">120 s</button></div>
   </div>
   <div class="go-row">
@@ -75,6 +81,8 @@
   <p>On a 7 nobody is paid. Anyone holding more than 7 cards gives back half. The roller moves the robber to a new tile (it stops paying) and takes a card from someone next to it.</p>
   <h3>Development cards</h3>
   <p>Knight (move the robber), Road building (2 free roads), Year of plenty (2 cards of your choice), Monopoly (everyone hands you all of one resource), Victory point. One per turn, and not on the turn you bought it.</p>
+  <h3>5–6 players (expansion)</h3>
+  <p>Tick it under Expansions in the lobby; it turns on by itself when a fifth player sits down. The island is bigger (30 tiles, 11 harbors) and the bank and the development cards grow to match. After each turn, every other player in turn order gets a <b>special build</b>: they may build or buy a development card (no trading, no playing cards), then tap Done. Nobody can win in a special build; you win when your own turn comes round.</p>
   <h3>The board</h3>
   <p>Pinch out to look closer, pinch in to step back, double-tap a tile for a close-up. Each new turn the view turns toward that player. Tap a player's name tag to skip their turn, hand them to the CPU, or remove them.</p>
 </template>

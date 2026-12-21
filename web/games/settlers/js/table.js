@@ -14,15 +14,16 @@
   const CPU = req('CPU', './cpu.js');
   const SEATS = req('SEATS', './seats.js');
   const BOARD = req('BOARD', './board.js');
-  const G = BOARD.GRAPH;
 
   const CPU_STEP = 2200;      // ms between CPU moves: slow enough to follow on the tablet
   const CPU_AFTER_ROLL = 3600; // let the dice land and the cards fly first
   const CPU_ANSWER = 2000;    // a CPU "thinks" before answering an offer
+  const CPU_PASS = 700;       // a CPU with nothing to special-build passes quickly
   const DICE_HIDE = 2100;     // phones see the roll only once the dice have landed
   const AWAY_DISCARD = 30000;
   // what a phone may pass straight to the rules
-  const ACTS = ['discard', 'steal', 'buyDev', 'play', 'bankTrade', 'offer', 'answer', 'counter', 'confirmTrade', 'cancelOffer', 'endTurn', 'endRoadBuilding'];
+  const ACTS = ['discard', 'steal', 'buyDev', 'play', 'bankTrade', 'offer', 'answer', 'counter', 'confirmTrade', 'cancelOffer', 'endTurn', 'endRoadBuilding', 'passBuild'];
+  const BASE_MAX = 4; // players without the 5-6 player expansion
   const TAP_KIND = { settlement: 'vertex', city: 'vertex', road: 'edge', robber: 'hex' };
 
   function create(deps, saved) {
@@ -33,6 +34,9 @@
       pending: null,
       seed: saved ? saved.seed : (deps.seed >>> 0) || 1,
     };
+    // expansions are boxes ticked in the lobby (RULES.EXPANSIONS); a game saved before
+    // there were any has none
+    T.opts.expansions = Object.assign({}, ...RULES.EXPANSIONS.map((x) => ({ [x.id]: false })), T.opts.expansions || {});
     const pads = new Map(); // pad -> { phone, name }
     let cpuAt = 0;
     const offerSeen = {};   // offer id -> when it was first seen
@@ -55,14 +59,20 @@
     const robot = (seat) => SEATS.robot(T.seats, seat);
     const names = () => T.seats.list.slice().sort((a, b) => a.seat - b.seat).map((e) => ({ name: e.name, color: e.color, cpu: e.cpu || e.auto }));
     const you = (seat) => { const e = entry(seat); return { seat, name: e.name, color: e.color }; };
-    const canStart = () => !T.state && T.seats.list.length >= 3 && T.seats.list.length <= SEATS.MAX;
+    // how many may play: 4, or 6 with the 5-6 player expansion
+    const most = () => (T.opts.expansions.fiveSix ? SEATS.MAX : BASE_MAX);
+    T.most = most;
+    const canStart = () => !T.state && T.seats.list.length >= 3 && T.seats.list.length <= most();
+    // a fifth player at the table brings in the 5-6 player expansion by itself
+    function fitSeats() {
+      if (T.seats.list.length > BASE_MAX && !T.opts.expansions.fiveSix) T.opts.expansions.fiveSix = true;
+    }
 
     // ---- who is acting, and what glows -------------------------------------------
     function actor() {
       const s = T.state;
       if (!s || s.phase === 'over') return null;
-      if (s.phase === 'setup') return RULES.setupSeat(s);
-      return s.turn;
+      return RULES.actor(s);
     }
 
     // setup pieces, the robber and free roads open by themselves; builds open on 'want'
@@ -77,11 +87,11 @@
         if (s.phase === 'setup') next = { seat, kind: s.setup.step === 'settlement' ? 'setup' : 'road', auto: true };
         else if (s.phase === 'robber') next = { seat, kind: 'robber', auto: true };
         else if (s.phase === 'roadBuilding') next = { seat, kind: 'road', auto: true, free: true };
-        else if (s.phase === 'main' && old && !old.auto && old.seat === seat) next = { seat, kind: old.kind, auto: false };
+        else if ((s.phase === 'main' || s.phase === 'special') && old && !old.auto && old.seat === seat) next = { seat, kind: old.kind, auto: false };
       }
       if (next) {
         next.spots = next.kind === 'robber'
-          ? G.hexes.map((h) => h.id).filter((h) => h !== s.board.robber)
+          ? BOARD.graph(s.board.size).hexes.map((h) => h.id).filter((h) => h !== s.board.robber)
           : RULES.spots(s, next.seat, next.kind === 'setup' ? 'settlement' : next.kind);
         next.free = !!next.free;
         next.at = old && old.seat === next.seat && old.kind === next.kind && next.spots.includes(old.at) ? old.at : null;
@@ -97,7 +107,7 @@
     }
 
     // the roads that could go with a setup settlement on corner v
-    const setupRoads = (v) => G.vertices[v].edges.filter((e) => T.state.roads[e] === undefined);
+    const setupRoads = (v) => BOARD.graph(T.state.board.size).vertices[v].edges.filter((e) => T.state.roads[e] === undefined);
 
     // ---- telling everyone ------------------------------------------------------------
     // the host: the first person (not a CPU) still in the lobby
@@ -106,7 +116,7 @@
       return people.length ? people[0].seat : null;
     };
     function sendLobby(pad, seat) {
-      deps.send(pad, { t: 'lobby', you: you(seat), seats: names(), canStart: canStart(), host: seat === hostSeat() });
+      deps.send(pad, { t: 'lobby', you: you(seat), seats: names(), canStart: canStart(), host: seat === hostSeat(), most: most() });
     }
     function sendState(pad, seat) {
       const q = T.pending;
@@ -178,6 +188,7 @@
       if (r.kind === 'ask') { deps.send(pad, { t: 'ask', choices: r.choices }); return; }
       if (r.kind === 'watch') { deps.send(pad, { t: 'watch' }); return; }
       delete awaySince[r.seat];
+      fitSeats();
       deps.emit({ t: 'seats' });
       if (T.state) sendTo(pad); else broadcast();
     };
@@ -196,6 +207,7 @@
 
     T.addCpu = () => {
       if (!SEATS.addCpu(T.seats)) return false;
+      fitSeats();
       deps.emit({ t: 'seats' });
       broadcast();
       return true;
@@ -215,15 +227,26 @@
     };
     T.setOption = (key, value) => {
       if (T.state || !Object.prototype.hasOwnProperty.call(T.opts, key)) return false;
+      if (key === 'expansions') return false;
       T.opts[key] = value;
       deps.emit({ t: 'seats' });
+      return true;
+    };
+    // tick or untick an expansion in the lobby. 5-6 players can't come off while more
+    // than 4 are seated.
+    T.setExpansion = (id, on) => {
+      if (T.state || !Object.prototype.hasOwnProperty.call(T.opts.expansions, id)) return false;
+      if (id === 'fiveSix' && !on && T.seats.list.length > BASE_MAX) return false;
+      T.opts.expansions[id] = !!on;
+      deps.emit({ t: 'seats' });
+      broadcast();
       return true;
     };
 
     T.start = () => {
       if (!canStart()) return false;
       SEATS.start(T.seats);
-      T.state = RULES.newGame({ seats: T.seats.list.length, layout: T.opts.layout, tokens: T.opts.tokens, seed: T.seed });
+      T.state = RULES.newGame({ seats: T.seats.list.length, layout: T.opts.layout, tokens: T.opts.tokens, seed: T.seed, expansions: Object.assign({}, T.opts.expansions) });
       deps.emit({ t: 'start' });
       cpuAt = now() + CPU_STEP;
       changed();
@@ -307,7 +330,7 @@
       if (!T.state || T.state.phase === 'over') return;
       switch (m.t) {
         case 'want': {
-          if (actor() !== seat || T.state.phase !== 'main') return;
+          if (actor() !== seat || (T.state.phase !== 'main' && T.state.phase !== 'special')) return;
           const v = RULES.view(T.state, seat);
           if (!v.options.buildable[m.piece]) { deps.send(pad, { t: 'oops', why: "You can't build that now" }); return; }
           T.pending = { seat, kind: m.piece, auto: false, at: null, spots: [] };
@@ -375,7 +398,7 @@
       const t = now();
 
       // whose turn it is changed: restart the turn timer
-      const key = s.phase === 'setup' ? `s${s.setup.index}` : `t${s.turnNo}`;
+      const key = s.phase === 'setup' ? `s${s.setup.index}` : s.phase === 'special' ? `t${s.turnNo}b${s.special.seat}` : `t${s.turnNo}`;
       if (key !== turnKey) { turnKey = key; turnAt = t; }
 
       // CPU answers to offers
@@ -412,7 +435,7 @@
         const act = CPU.next(s, k);
         if (!act) continue;
         if (act.t === 'roll') { roll(k, 0.4 + ((t / 250) % 5) / 10, 0); cpuAt = t + CPU_AFTER_ROLL; }
-        else { run(k, act); cpuAt = t + CPU_STEP; }
+        else { run(k, act); cpuAt = t + (act.t === 'passBuild' ? CPU_PASS : CPU_STEP); }
         return;
       }
     };

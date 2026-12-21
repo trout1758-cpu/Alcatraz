@@ -20,7 +20,7 @@ const sfx = createSfx();
 // ---- the 3D world ---------------------------------------------------------------------
 const world = createWorld($('world'));
 const fx = createFx(world);
-createSealife(world);
+const sealife = createSealife(world);
 const cards = createCards(world);
 let island = null, pieces = null;
 let instantSync = false; // a fresh island shows its pieces at once (a resumed game)
@@ -38,12 +38,26 @@ function showIsland(board) {
   if (island) island.dispose();
   if (pieces) pieces.dispose();
   island = buildIsland(world, board, fx);
+  // the 5-6 player island is bigger: the camera stands back, the surf goes round it
+  const g = BOARD.graph(board.size), base = BOARD.graph('base');
+  const scale = Math.max(g.reach.x / base.reach.x, g.reach.y / base.reach.y);
+  world.setScale(scale);
+  camera.setScale(scale);
+  sealife.setIsland(board.size);
   pieces = createPieces(world, island, fx);
   instantSync = true;
   glowKey = '';
 }
-// before a game: a sample island (the beginner layout) sits behind the lobby
-showIsland(RULES.newGame({ seats: 4, layout: 'beginner', tokens: 'spiral', seed: 1 }).board);
+// before a game: a sample island (the beginner layout) sits behind the lobby, the big
+// one while 5-6 players is ticked
+let sampleSize = null;
+function showSample(big) {
+  const size = big ? 'big' : 'base';
+  if (size === sampleSize) return;
+  sampleSize = size;
+  showIsland(RULES.newGame({ seats: 4, layout: 'beginner', tokens: 'spiral', seed: 1, expansions: { fiveSix: big } }).board);
+}
+showSample(false);
 
 // ---- the overlay ------------------------------------------------------------------------
 const overlay = createOverlay($('hud'), {
@@ -105,7 +119,7 @@ let T = TABLE.create(deps);
 function actor() {
   const s = T.state;
   if (!s || s.phase === 'over') return null;
-  return s.phase === 'setup' ? RULES.setupSeat(s) : s.turn;
+  return RULES.actor(s);
 }
 const entry = (seat) => SEATS.bySeat(T.seats, seat);
 const colors = () => T.seats.list.slice().sort((a, b) => a.seat - b.seat).map((e) => e.color);
@@ -120,6 +134,7 @@ function emit(ev) {
     case 'start':
       cine.reset();
       showIsland(T.state.board);
+      sampleSize = null;
       lastActor = null;
       $('lobby').classList.add('hidden');
       $('win').classList.add('hidden');
@@ -199,13 +214,14 @@ function payOut(e) {
   if (!s || !e.dice || !island) return;
   const sum = e.dice[0] + e.dice[1];
   if (sum === 7) return;
-  const hexes = BOARD.GRAPH.hexes.filter((h) => s.board.tokens[h.id] === sum && h.id !== s.board.robber).map((h) => h.id);
+  const g = BOARD.graph(s.board.size);
+  const hexes = g.hexes.filter((h) => s.board.tokens[h.id] === sum && h.id !== s.board.robber).map((h) => h.id);
   island.pulse(hexes);
   const gains = e.gains || {};
   let delay = 0.2;
   for (const h of hexes) {
     const res = BOARD.RESOURCE_OF[s.board.terrain[h]];
-    for (const v of BOARD.GRAPH.hexes[h].vertices) {
+    for (const v of g.hexes[h].vertices) {
       const b = s.buildings[v];
       if (!b || !gains[b.seat] || !gains[b.seat][res]) continue;
       const to = overlay.badgePoint(b.seat);
@@ -236,12 +252,20 @@ function draw() {
   // the turn moved on: back to the table view, turned toward that player
   // (during a cutscene the camera goes there once the scene hands it back)
   const a = actor();
-  if (a !== null && a !== lastActor) {
-    lastActor = a;
+  // (a special build and the turn after it can be the same person's: they count apart)
+  const actKey = a === null ? null : `${a}${s.phase === 'special' ? 'b' : ''}`;
+  if (a !== null && actKey !== lastActor) {
+    lastActor = actKey;
     const e = entry(a);
-    camera.newTurn(e.edge);
-    overlay.banner(s.phase === 'setup' ? `${e.name}'s setup turn` : `${e.name}'s turn`, e.edge, e.color);
-    sfx.play('turn');
+    if (s.phase === 'special') {
+      // 5-6 players: between turns each other player may build. The view stays put, and
+      // only people get a banner (a CPU that builds shows it on the board).
+      if (!SEATS.robot(T.seats, a)) { overlay.banner(`${e.name} may build`, e.edge, e.color); sfx.play('tap'); }
+    } else {
+      camera.newTurn(e.edge);
+      overlay.banner(s.phase === 'setup' ? `${e.name}'s setup turn` : `${e.name}'s turn`, e.edge, e.color);
+      sfx.play('turn');
+    }
   }
 
   // what glows, and the ghost piece waiting for Confirm
@@ -289,14 +313,55 @@ function drawOffer(s) {
 // ---- the lobby ----------------------------------------------------------------------------
 function drawLobby() {
   $('lobby').classList.remove('hidden');
+  showSample(!!T.opts.expansions.fiveSix);
   overlay.seats(T.seats.list.map((e) => Object.assign({}, e)), { mode: 'lobby' });
   const n = T.seats.list.length;
-  $('count').textContent = `${n} / ${SEATS.MAX}`;
-  $('start').disabled = n < 3 || n > SEATS.MAX;
+  const most = T.most();
+  $('count').textContent = `${n} / ${most}`;
+  $('start').disabled = n < 3 || n > most;
+  // a fifth seat is open too: taking it turns on the 5-6 player expansion
   $('add-cpu').disabled = n >= SEATS.MAX;
-  $('start-hint').textContent = n < 3 ? `You need 3 or 4 players. Add a CPU to fill a seat.` : 'Drag the name tags to where everyone is sitting, then start.';
+  $('start-hint').textContent = n < 3 ? `You need 3 to ${most} players. Add a CPU to fill a seat.` : 'Drag the name tags to where everyone is sitting, then start.';
   for (const b of document.querySelectorAll('[data-opt]')) b.classList.toggle('on', String(T.opts[b.dataset.opt]) === b.dataset.val);
+  drawExpansions();
 }
+
+// ---- the expansions dropdown -------------------------------------------------------------
+// One box per expansion in RULES.EXPANSIONS; a new expansion only has to be added there.
+function drawExpansions() {
+  const on = RULES.EXPANSIONS.filter((x) => T.opts.expansions[x.id]);
+  const btn = $('exp-btn');
+  btn.firstChild.textContent = on.length ? on.map((x) => x.name).join(', ') + ' ' : 'None ';
+  btn.classList.toggle('on', on.length > 0);
+  const menu = $('exp-menu');
+  menu.innerHTML = '';
+  for (const x of RULES.EXPANSIONS) {
+    // 5-6 players stays on while more than 4 are seated
+    const locked = x.id === 'fiveSix' && T.seats.list.length > 4;
+    const row = document.createElement('label');
+    row.className = 'exp-item' + (locked ? ' locked' : '');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = !!T.opts.expansions[x.id];
+    box.disabled = locked;
+    box.addEventListener('change', () => { if (!T.setExpansion(x.id, box.checked)) box.checked = !!T.opts.expansions[x.id]; });
+    const text = document.createElement('div');
+    const name = document.createElement('b');
+    name.textContent = x.name;
+    const blurb = document.createElement('span');
+    blurb.textContent = locked ? `${x.blurb} On while more than 4 are playing.` : x.blurb;
+    text.append(name, blurb);
+    row.append(box, text);
+    menu.appendChild(row);
+  }
+}
+function openExpansions(open) {
+  $('exp-menu').classList.toggle('hidden', !open);
+  $('exp-btn').setAttribute('aria-expanded', String(open));
+}
+$('exp-btn').addEventListener('click', (e) => { e.stopPropagation(); openExpansions($('exp-menu').classList.contains('hidden')); });
+$('exp-menu').addEventListener('click', (e) => e.stopPropagation());
+document.addEventListener('click', () => openExpansions(false));
 
 $('add-cpu').addEventListener('click', () => T.addCpu());
 $('start').addEventListener('click', () => { sfx.unlock(); T.start(); });
@@ -391,6 +456,7 @@ function offerResume() {
     // the phones already here belong to the resumed game
     for (const info of padInfo.values()) T.join(info);
     showIsland(T.state.board);
+    sampleSize = null;
     $('lobby').classList.add('hidden');
     MUSIC.play('island');
     lastActor = null;

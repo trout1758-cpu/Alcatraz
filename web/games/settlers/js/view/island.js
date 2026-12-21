@@ -3,7 +3,6 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { toWorld } from './world.js';
 
-const G = () => window.BOARD.GRAPH;
 export const TILE_H = 0.22;   // how tall a tile stands
 const R = 0.985;              // the cream frame's radius (frames meet their neighbours)
 const SLAB = 0.86;            // the terrain slab inside the frame
@@ -343,7 +342,7 @@ export function buildIsland(world, board, fx = null) {
   const smoke = [];     // kiln chimneys
   const own = [];       // textures, materials and shapes made for this island alone
   const keep = (x) => { own.push(x); return x; };
-  const g = G();
+  const g = window.BOARD.graph(board.size); // the 3-4 or the 5-6 player island
 
   // the island's sandy foot, just under the tiles where they meet the sea
   const footGeo = keep(new THREE.CylinderGeometry(R + 0.06, R + 0.16, 0.3, 6));
