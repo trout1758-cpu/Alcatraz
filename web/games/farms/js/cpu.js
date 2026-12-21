@@ -9,8 +9,9 @@
     const avg = (c) => BF.CROPS[c].pay.reduce((a, b) => a + b, 0) / 6;
     let v = 0;
     for (const [k, n] of Object.entries(d.gets)) {
-      if (k === 'hay') v += avg('hay') * 3 * n;
+      if (k === 'hay') v += avg('hay') * 4 * n;
       else if (k === 'cattle') v += avg('cattle') * n * 1.2;
+      else if (k === 'orchard') v += avg(k) * 2 * n;
       else if (BF.CROPS[k]) v += avg(k) * n;
       else v += 1500; // a machine saves hiring one
     }
@@ -24,11 +25,19 @@
     const cushion = 3000 + 1000 * (g.players.length > 4 ? 1 : 0);
     // pay the loan down when there's plenty of cash
     if (p.loan > 0 && p.cash > 15000) return { t: 'repay', n: Math.min(p.loan, p.cash - 8000) };
+    // cattle need grazing: rent the smallest free ridge that feeds the herd, give back one it doesn't need
+    const hungry = p.own.cattle - BF.feeds(p);
+    if (hungry > 0) {
+      const r = BF.RIDGES.map((x, i) => i).filter((i) => g.whoRents(i) < 0 && p.cash - BF.RIDGES[i].rent >= cushion)
+        .sort((a, b) => (BF.RIDGES[a].head >= hungry ? 0 : 1) - (BF.RIDGES[b].head >= hungry ? 0 : 1) || BF.RIDGES[a].rent - BF.RIDGES[b].rent)[0];
+      if (r !== undefined) return { t: 'rent', ridge: r };
+    }
+    for (const r of p.ridges) if (BF.feeds(p) - BF.RIDGES[r].head >= p.own.cattle) return { t: 'unrent', ridge: r };
     // the best deal it can afford while keeping a cushion
     const options = p.hand
       .map((c) => ({ c, d: BF.DEALS[c] }))
       .filter(({ d }) => !BF.cantBuy(p, d) && p.cash - BF.downPayment(d.price) >= cushion)
-      .filter(({ d }) => !(d.gets.cattle && !d.gets.hay && (p.own.cattle + d.gets.cattle) > p.own.hay * BF.HAY_FEEDS))
+      .filter(({ d }) => !(d.gets.cattle && (p.own.cattle + d.gets.cattle) > BF.feeds(p) + (d.gets.hay || 0) * BF.HAY_FEEDS + (g.players.some((q) => q.ridges.length) && !p.ridges.length ? 0 : 30)))
       .sort((a, b) => yearly(b.d) - yearly(a.d));
     if (options.length) return { t: 'buy', card: options[0].c };
     // too many cards: let go of the worst one

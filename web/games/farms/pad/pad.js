@@ -175,8 +175,9 @@
     if (!me.own.tractor && me.own.hay) notes.push(`<li>No tractor: each hay cutting costs $300 a field to hire one.</li>`);
     if (!me.own.harvester && (me.own.wheat || me.own.corn)) notes.push(`<li>No harvester: a crew brings in your wheat and corn for $600 a field.</li>`);
     if (me.own.cattle) {
-      const feeds = me.own.hay * BF.HAY_FEEDS;
-      notes.push(`<li class="${me.own.cattle > feeds ? 'down' : ''}">Your hay feeds ${feeds} head through the winter; you have ${me.own.cattle}.</li>`);
+      const feeds = me.feeds;
+      const from = me.ridges.length ? `your hay and ${me.ridges.map((r) => BF.RIDGES[r].name).join(' and ')}` : 'your hay';
+      notes.push(`<li class="${me.own.cattle > feeds ? 'down' : ''}">${from[0].toUpperCase() + from.slice(1)} feed${me.ridges.length ? '' : 's'} ${feeds} head; you have ${me.own.cattle}.${me.own.cattle > feeds ? ' Rent a ridge on the Bank tab.' : ''}</li>`);
     }
     $('tab-farm').innerHTML = `<div class="owns">${rows.join('')}</div>${notes.length ? `<ul class="notes">${notes.join('')}</ul>` : ''}` +
       `<p class="dim small">Net worth = cash + land, cattle and machines − loan.</p>`;
@@ -205,6 +206,16 @@
     $('bank-note').textContent = mine ? `You have ${money(me.cash)} cash.` : 'You can borrow or pay back on your turn.';
     for (const b of document.querySelectorAll('[data-borrow]')) b.disabled = !mine || me.loan + 1000 > st.limit;
     for (const b of document.querySelectorAll('[data-repay]')) b.disabled = !mine || !me.loan || me.cash <= 0;
+    $('ridges').innerHTML = BF.RIDGES.map((r, i) => {
+      const who = st.ridges[i];
+      const yours = who === st.you;
+      const btn = yours ? `<button class="seg" data-unrent="${i}" ${mine ? '' : 'disabled'}>Give back</button>`
+        : who >= 0 ? `<span class="dim small">${esc(st.farms[who].name)}’s</span>`
+        : `<button class="seg" data-rent="${i}" ${mine && me.cash >= r.rent ? '' : 'disabled'}>Rent</button>`;
+      return `<div class="bank-row ridge ${yours ? 'yours' : ''}"><span><b>${esc(r.name)}</b><small>${r.head} head · ${money(r.rent)} a year</small></span>${btn}</div>`;
+    }).join('');
+    for (const b of document.querySelectorAll('[data-rent]')) b.onclick = () => send({ t: 'rent', ridge: +b.dataset.rent });
+    for (const b of document.querySelectorAll('[data-unrent]')) b.onclick = () => send({ t: 'unrent', ridge: +b.dataset.unrent });
   }
 
   function allList(st) {
@@ -275,7 +286,8 @@
   const tray = $('tray');
   const dieEl = $('die');
   const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
-  const face = (n) => { dieEl.innerHTML = Array.from({ length: 9 }, (_, i) => `<i class="${PIPS[n].includes(i) ? 'on' : ''}"></i>`).join(''); };
+  const pips = (n) => Array.from({ length: 9 }, (_, i) => `<i class="${PIPS[n].includes(i) ? 'on' : ''}"></i>`).join('');
+  const face = (n) => { dieEl.children[0].innerHTML = pips(n); };
   const buzz = (ms) => { if (navigator.vibrate) navigator.vibrate(ms); };
   face(5);
   let grab = null, thrown = false;

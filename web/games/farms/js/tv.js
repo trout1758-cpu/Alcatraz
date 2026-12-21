@@ -14,6 +14,7 @@
     roll: 1300, step: 260, land: 420, newyear: 2600, harvest: 2900, card: 1900, cash: 700, sold: 1400, loan: 500,
     herd: 600, mod: 300, deal: 1500, skipnext: 500, skipped: 1900, turn: 500, buy: 2400, repay: 400, none: 700, square: 2300,
   };
+  const STEP = 230;           // a truck cruising one square, in 3D (pulling away or up takes twice that)
   const CPU_THINK = 1100;     // a CPU's pause before each move
   const AWAY_GRACE = 12000;   // a farmer whose phone is gone for this long gets their turn played for them
   const enc = new TextEncoder(), dec = new TextDecoder();
@@ -205,7 +206,7 @@
     drive();
   }
 
-  const snap = (p) => ({ cash: p.cash, loan: p.loan, own: Object.assign({}, p.own), pos: p.pos, year: p.year, hand: p.hand.slice(), mods: Object.assign({}, p.mods), skip: p.skip });
+  const snap = (p) => ({ cash: p.cash, loan: p.loan, own: Object.assign({}, p.own), pos: p.pos, year: p.year, hand: p.hand.slice(), mods: Object.assign({}, p.mods), skip: p.skip, ridges: p.ridges.slice() });
 
   function playAgain() { backToLobby(); start(); }
 
@@ -260,6 +261,8 @@
       case 'pass': ev = g.pass(seat, m.card); break;
       case 'borrow': ev = g.borrow(seat, +m.n || 0); break;
       case 'repay': ev = g.repay(seat, +m.n || 0); break;
+      case 'rent': ev = g.rent(seat, +m.ridge); break;
+      case 'unrent': ev = g.unrent(seat, +m.ridge); break;
     }
     if (ev) play(ev);
     return !!ev;
@@ -300,9 +303,16 @@
     const v = S.view[e.seat];
     switch (e.k) {
       case 'roll':
-        stage({ k: 'roll', seat: e.seat, die: e.die });
+        stage({ k: 'roll', seat: e.seat, dice: e.dice });
         MUSIC.sting('dice');
         return D.roll;
+      case 'drive':
+        return 0;
+      case 'jump':
+        v.pos = e.pos;
+        placeTokens();
+        MUSIC.sting('land');
+        return D.land * 2;
       case 'step':
         v.pos = e.pos;
         placeTokens();
@@ -310,7 +320,7 @@
         return e.land ? D.land : D.step;
       case 'land': {
         const sq = SQ[e.pos];
-        if (sq.kind === 'event' || sq.kind === 'deal') { stage({ k: 'square', seat: e.seat, pos: e.pos }); return D.square; }
+        if (sq.text && sq.kind !== 'newyear') { stage({ k: 'square', seat: e.seat, pos: e.pos }); return D.square; }
         return 100;
       }
       case 'newyear':
@@ -354,6 +364,18 @@
         renderFarms();
         return D.sold;
       }
+      case 'rent':
+        v.cash -= e.cost;
+        v.ridges.push(e.ridge);
+        stage({ k: 'rent', seat: e.seat, ridge: e.ridge, cost: e.cost });
+        MUSIC.sting('coin');
+        renderFarms();
+        return D.buy;
+      case 'unrent':
+        v.ridges = v.ridges.filter((r) => r !== e.ridge);
+        floatOn(e.seat, `Gave back ${BF.RIDGES[e.ridge].name}`, 'loan');
+        renderFarms();
+        return D.repay * 2;
       case 'herd':
         v.own.cattle += e.n;
         floatOn(e.seat, `${e.n > 0 ? '+' : '−'}${Math.abs(e.n)} cattle`, e.n > 0 ? 'good' : 'bad');
@@ -451,9 +473,12 @@
   function farmFor(i) {
     const v = S.view[i];
     const p = S.players[i];
-    return { name: p.name, color: p.color, cpu: p.cpu, online: p.cpu || p.online, cash: v.cash, loan: v.loan, own: v.own, pos: v.pos, year: v.year, worth: worth(v), deals: v.hand.length, mods: v.mods, skip: v.skip };
+    return { name: p.name, color: p.color, cpu: p.cpu, online: p.cpu || p.online, cash: v.cash, loan: v.loan, own: v.own, pos: v.pos, year: v.year, worth: worth(v), deals: v.hand.length, mods: v.mods, skip: v.skip, ridges: v.ridges, feeds: feedsOf(v) };
   }
   const worth = (v) => v.cash + BF.assets(v) - v.loan;
+  const feedsOf = (v) => v.own.hay * BF.HAY_FEEDS + v.ridges.reduce((n, r) => n + BF.RIDGES[r].head, 0);
+  // who has each ridge, as far as the TV has shown it
+  const ridgeRenters = () => BF.RIDGES.map((_, r) => S.view.findIndex((v) => v.ridges.includes(r)));
 
   function stateFor(p) {
     const seat = seatOf(p);
@@ -473,6 +498,7 @@
     st.step = g.phase;           // office | after | over
     st.farms = S.players.map((q, i) => farmFor(i));
     st.limit = BF.LIMIT;
+    st.ridges = ridgeRenters();
     if (seat >= 0) {
       const me = g.players[seat];
       // your deals, as far as the TV has shown them
@@ -534,27 +560,27 @@
     placeTokens();
   }
 
-  // the board: 24 squares around the edge, January at the top left, going clockwise
+  // the board: 52 weeks around the edge, 14 squares a side, New Year at the top left, going clockwise
   let rects = [];
   let lastBoard = '';
   function layout() {
     const W = innerWidth, H = innerHeight;
     const m = Math.round(Math.min(W, H) * 0.012);
-    const sw = (W - 2 * m) / 8;
-    const rh = Math.min(sw * 0.8, H * 0.19);
-    const sh = (H - 2 * m - 2 * rh) / 4;
+    const sw = (W - 2 * m) / 14;
+    const rh = Math.min(sw * 0.9, H * 0.13);
+    const sh = (H - 2 * m - 2 * rh) / 12;
     rects = SQ.map((_, i) => {
-      if (i <= 7) return { x: m + i * sw, y: m, w: sw, h: rh };
-      if (i <= 11) return { x: W - m - sw, y: m + rh + (i - 8) * sh, w: sw, h: sh };
-      if (i <= 19) return { x: W - m - sw - (i - 12) * sw, y: H - m - rh, w: sw, h: rh };
-      return { x: m, y: H - m - rh - (i - 19) * sh, w: sw, h: sh };
+      if (i <= 13) return { x: m + i * sw, y: m, w: sw, h: rh };
+      if (i <= 25) return { x: W - m - sw, y: m + rh + (i - 14) * sh, w: sw, h: sh, side: true };
+      if (i <= 39) return { x: W - m - sw - (i - 26) * sw, y: H - m - rh, w: sw, h: rh };
+      return { x: m, y: H - m - rh - (i - 39) * sh, w: sw, h: sh, side: true };
     });
     const mid = $('middle');
     Object.assign(mid.style, { left: `${m + sw}px`, top: `${m + rh}px`, width: `${W - 2 * m - 2 * sw}px`, height: `${H - 2 * m - 2 * rh}px` });
     document.documentElement.style.setProperty('--sq', `${Math.min(sw, rh)}px`);
+    document.documentElement.style.setProperty('--sqh', `${sh}px`);
   }
 
-  const SHORT = { 'Late January': 'Cold snap', 'Early March': 'Spring seed', 'Early April': 'Calving', 'Early June': 'June rains', 'Late August': 'County fair' };
   function drawBoard() {
     const key = `${innerWidth}x${innerHeight}`;
     if (key === lastBoard) return;
@@ -562,11 +588,11 @@
     layout();
     $('board').innerHTML = SQ.map((sq, i) => {
       const r = rects[i];
-      const icon = sq.kind === 'harvest' ? ICONS[sq.crop] : `<span class="emo">${MARKS[sq.name] || MARKS[sq.kind] || ''}</span>`;
-      const label = sq.kind === 'harvest' ? sq.label : sq.kind === 'almanac' ? 'Almanac' : sq.kind === 'deal' ? 'Deal card' : sq.kind === 'newyear' ? '+$5k, pay interest' : SHORT[sq.name] || '';
-      const month = sq.kind === 'newyear' ? 'New Year' : sq.name.replace('Early ', 'Early ').replace('Late ', 'Late ');
-      return `<div class="sq ${SEASON(i)} k-${sq.kind}" data-i="${i}" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px">` +
-        `<div class="mo">${esc(month)}</div><div class="pic">${icon}</div><div class="lb">${esc(label)}</div></div>`;
+      const icon = `<span class="emo">${sq.icon || MARKS[sq.kind] || ''}</span>`;
+      const month = sq.kind === 'newyear' || sq.kind === 'corner' ? sq.name : `${sq.month.slice(0, 3)} ${sq.name.slice(-1)}`;
+      const band = sq.season !== undefined ? `<div class="band c-${sq.crop}">${esc(sq.label)}</div>` : '';
+      return `<div class="sq ${SEASON(i)} k-${sq.kind}${r.side ? ' side' : ''}${band ? ' in-season' : ''}" data-i="${i}" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px">` +
+        `${band}<div class="words"><div class="mo">${esc(month)}</div><div class="lb">${esc(sq.short)}</div></div><div class="pic">${icon}</div></div>`;
     }).join('');
   }
 
@@ -672,11 +698,11 @@
         break;
       }
       case 'roll':
-        html = `<div class="card roll">${who}<div class="die-wrap rolling" data-n="${s.die}">${dieFace(1 + Math.floor(Math.random() * 6))}</div></div>`;
+        html = `<div class="card roll">${who}${s.dice.map((n) => `<div class="die-wrap rolling" data-n="${n}">${dieFace(1 + Math.floor(Math.random() * 6))}</div>`).join('')}</div>`;
         break;
       case 'square': {
         const sq = SQ[s.pos];
-        html = `<div class="card square ${SEASON(s.pos)}">${who}<div class="sq-head"><span class="emo">${MARKS[sq.name] || MARKS[sq.kind]}</span>${esc(sq.name)}</div><p class="txt">${esc(sq.text)}</p></div>`;
+        html = `<div class="card square ${SEASON(s.pos)}">${who}<div class="sq-head"><span class="emo">${sq.icon || MARKS[sq.kind] || ''}</span>${esc(sq.name)}</div><p class="txt">${esc(sq.text)}</p></div>`;
         break;
       }
       case 'newyear':
@@ -706,13 +732,18 @@
           `<div class="lines"><div><span>Price</span><b>${money(d.price)}</b></div><div><span>Down payment</span><b class="bad">−${money(s.down)}</b></div><div><span>Added to the loan</span><b>${money(s.borrowed)}</b></div></div></div>`;
         break;
       }
+      case 'rent': {
+        const r = BF.RIDGES[s.ridge];
+        html = `<div class="card buy">${who}<p class="sub">rented</p><div class="buy-pics">${ICONS.cattle}</div><p class="big-line">${esc(r.name)}</p>` +
+          `<div class="lines"><div><span>Grazing for</span><b>${r.head} head</b></div><div><span>Rent, now and every New Year</span><b class="bad">−${money(s.cost)}</b></div></div></div>`;
+        break;
+      }
       case 'skipped':
         html = `<div class="card turn">${who}<p class="big-line">misses this turn.</p><p class="sub">Resting that bad back.</p></div>`;
         break;
     }
     el.innerHTML = html;
-    const d = el.querySelector('.die-wrap.rolling');
-    if (d) {
+    for (const d of el.querySelectorAll('.die-wrap.rolling')) {
       // the die tumbles, then settles on the number the game already rolled
       let n = 0;
       const spin = setInterval(() => {
@@ -740,7 +771,7 @@
     for (const id of ['board', 'tokens']) $(id).classList.toggle('hidden', !!V3);
     if (!V3) return;
     $('middle').removeAttribute('style');
-    V3.setPlayers(S.players.map((p) => ({ color: p.color })));
+    V3.setPlayers(S.players.map((p) => ({ color: p.color, name: p.name })));
     own3 = [];
     sync3d();
     V3.followTruck(S.g.turn);
@@ -754,7 +785,12 @@
       if (own3[i] !== k) { V3.setFarm(i, v.own, false); own3[i] = k; }
       V3.setPos(i, v.pos);
     });
+    ridges3();
     $('year3').innerHTML = $('year').innerHTML;
+  }
+  // flags and grazing cattle on the ridges, in each renter's color
+  function ridges3(grow) {
+    V3.setRidges(ridgeRenters().map((seat) => (seat < 0 ? null : { color: S.players[seat].color, name: S.players[seat].name })), grow);
   }
   function farm3(seat, grow) {
     const v = S.view[seat];
@@ -786,16 +822,32 @@
         banner(null);
         const t = S.throw || { power: 0.6, angle: 0 };
         S.throw = null;
-        V3.roll({ die: e.die, power: t.power, angle: t.angle });
-        after(DICEPATH.DUR * 1000, () => { $('stage').innerHTML = `<div class="rolled">${dieFace(e.die)}<b>${e.die}</b></div>`; MUSIC.sting('land'); });
+        V3.roll({ dice: e.dice, power: t.power, angle: t.angle });
+        after(DICEPATH.DUR * 1000, () => { $('stage').innerHTML = `<div class="rolled">${e.dice.map(dieFace).join('')}<b>${e.n}</b></div>`; MUSIC.sting('land'); });
         return DICEPATH.DUR * 1000 + 900;
       }
-      case 'step':
+      case 'drive':
+        S.rolling = false;
+        return 0;
+      case 'jump':
+        // a square sends the truck ahead: it puts its foot down and drives straight there
+        V3.followTruck(e.seat);
+        V3.drive(e.seat, e.pos, 1700 / FAST, 'both');
+        return 1900;
+      case 'step': {
         if ($('stage').querySelector('.rolled') || $('stage').querySelector('.card')) $('stage').innerHTML = '';
         V3.hideDie();
         V3.followTruck(e.seat);
-        V3.hop(e.seat, e.pos, 330 / FAST);
-        return e.land ? 620 : 400;
+        // one smooth drive: pull away on the first square, cruise, and pull up where it stops
+        // (or where a harvest stops it for a moment)
+        const next = S.queue[0];
+        const goesOn = next && next.k === 'step';
+        const ease = !S.rolling ? (goesOn ? 'in' : 'both') : goesOn ? 'none' : 'out';
+        S.rolling = goesOn;
+        const ms = (ease === 'none' ? STEP : ease === 'both' ? STEP * 2.5 : STEP * 2);
+        V3.drive(e.seat, e.pos, ms / FAST, ease);
+        return ms + (goesOn ? 0 : 150);
+      }
       case 'newyear':
         V3.wide();
         after(500, () => V3.fireworks());
@@ -824,6 +876,14 @@
         V3.plot(e.seat);
         farm3(e.seat, false);
         return null;
+      case 'rent':
+        V3.ridge(e.ridge);
+        after(1000, () => { ridges3(true); MUSIC.sting('coin'); });
+        return 3200;
+      case 'unrent':
+        V3.ridge(e.ridge);
+        after(600, () => ridges3(false));
+        return 1600;
       case 'herd':
         V3.plot(e.seat);
         after(400, () => farm3(e.seat, e.n > 0));
@@ -884,6 +944,7 @@
 
   // for automated tests and debugging
   window.BF_TV = S;
+  window.BF_TV_V3 = () => V3;
   window.BF_TV_DO = { start, addCpu, backToLobby, playAgain, act, render, broadcast };
 
   drawJoin();

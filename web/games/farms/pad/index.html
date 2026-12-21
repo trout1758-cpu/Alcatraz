@@ -38,7 +38,7 @@
     <summary>How to play</summary>
     <ul>
       <li>One lap of the board is one year. Roll on your phone and watch your truck on the TV.</li>
-      <li>Every harvest you pass pays you for each field or head of cattle you own. Then a bill comes.</li>
+      <li>Drive into a harvest season and it pays you for each field or head of cattle you own. Then a bill comes.</li>
       <li>Deal cards let you buy land, cattle and machines with 20% down. The bank lends the rest at 10% a year.</li>
       <li>The first farm worth the goal wins.</li>
     </ul>
@@ -84,6 +84,10 @@
       <div class="bank-row"><span>Borrow</span><button class="seg" data-borrow="1000">$1,000</button><button class="seg" data-borrow="5000">$5,000</button></div>
       <div class="bank-row"><span>Pay back</span><button class="seg" data-repay="1000">$1,000</button><button class="seg" data-repay="5000">$5,000</button><button class="seg" data-repay="all">All I can</button></div>
     </div>
+    <div class="bank-card">
+      <p><b>Ridges for grazing.</b> Rent one for more cattle than your hay can feed. You pay now and again every New Year.</p>
+      <div id="ridges"></div>
+    </div>
   </div>
   <div id="tab-all" class="tab hidden"></div>
 </section>
@@ -101,7 +105,7 @@
 
 <div id="tray" class="tray hidden" aria-label="The die: drag it, shake it, and flick it up off the top">
   <div class="tray-hint">Shake the die, then flick it up to the TV</div>
-  <div class="die" id="die"></div>
+  <div class="dice" id="die"><div class="die"></div></div>
   <div class="tray-foot"><button id="tray-back" class="seg">Back</button><button id="tray-roll" class="seg">Or tap to roll</button></div>
 </div>
 
