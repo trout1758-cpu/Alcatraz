@@ -64,6 +64,7 @@
   <div class="act" id="act">
     <button id="roll" class="big hidden">Roll</button>
     <button id="end" class="big hidden">End turn</button>
+    <button id="look" class="seg look-btn hidden">👀 Look around</button>
     <p id="status" class="status"></p>
   </div>
 
@@ -97,6 +98,18 @@
   </div>
   <p id="over-wait" class="dim"></p>
 </section>
+
+<div id="tray" class="tray hidden" aria-label="The die: drag it, shake it, and flick it up off the top">
+  <div class="tray-hint">Shake the die, then flick it up to the TV</div>
+  <div class="die" id="die"></div>
+  <div class="tray-foot"><button id="tray-back" class="seg">Back</button><button id="tray-roll" class="seg">Or tap to roll</button></div>
+</div>
+
+<div id="pad" class="lookpad hidden" aria-label="Look around: drag to turn the board, pinch to zoom">
+  <p class="pad-hint">Drag to turn the board on the TV.<br>Pinch to zoom in and out.</p>
+  <div class="pad-ring" aria-hidden="true"></div>
+  <button id="pad-done" class="big">Done</button>
+</div>
 
 <div id="msg" class="overlay hidden"><div class="card"><h2 id="msg-title"></h2><p id="msg-text"></p><button id="msg-retry" class="big">Try again</button></div></div>
 <div id="offline" class="offline hidden">Reconnecting…</div>

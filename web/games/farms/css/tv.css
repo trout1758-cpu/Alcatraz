@@ -233,3 +233,26 @@ button { font-family: inherit; }
 .stand .nm { font-weight: 700; }
 .stand .nw { font-weight: 800; }
 .holds.small .ico { width: 22px; }
+
+/* ---- the 3D board: the scene fills the screen, and the cards and farms float over it ---- */
+.world { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.hud { position: absolute; inset: 0; pointer-events: none; }
+.hud-top { position: absolute; left: 2vw; top: 2.4vh; display: flex; flex-direction: column; align-items: flex-start; gap: 1vh; }
+.hud .mini-logo { color: #fff6dc; text-shadow: 0 3px 0 var(--barn-dark), 0 6px 16px #0007; }
+.banner {
+  position: absolute; left: 50%; top: 2.4vh; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+  background: #fffaf0ee; padding: 10px 22px; border-radius: 30px; font: 600 clamp(17px, 1.5vw, 26px)/1.1 Rubik, sans-serif;
+  box-shadow: 0 6px 18px #0004; animation: pop .3s cubic-bezier(.3, 1.5, .6, 1); white-space: nowrap;
+}
+.banner .dot { width: 20px; height: 20px; }
+.look-tag { position: absolute; left: 50%; bottom: 3vh; transform: translateX(-50%); background: #2b2118cc; color: #fff; padding: 8px 18px; border-radius: 20px; font-weight: 600; }
+body.three .middle { inset: 0; border: 0; border-radius: 0; overflow: visible; pointer-events: none; background: none; }
+body.three .middle .sky, body.three .middle .mid-top { display: none; }
+body.three .mid-body { display: block; padding: 0; }
+body.three .stage { position: absolute; left: 4vw; right: 31vw; bottom: 4vh; display: flex; justify-content: center; align-items: flex-end; }
+body.three .card { width: min(100%, 36vw); background-color: #fffaf0f2; }
+body.three .farms { position: absolute; right: 1.6vw; top: 3vh; bottom: 3vh; width: 27vw; justify-content: flex-start; }
+body.three .farm { background: #fffaf0e0; backdrop-filter: blur(4px); }
+.rolled { display: flex; align-items: center; gap: 14px; background: #fffaf0ee; padding: 12px 24px 12px 14px; border-radius: 20px; box-shadow: 0 8px 20px #0004; animation: pop .3s cubic-bezier(.3, 1.5, .6, 1); }
+.rolled .die { width: 64px; }
+.rolled b { font: 400 56px/1 'Abril Fatface', serif; color: var(--barn); }

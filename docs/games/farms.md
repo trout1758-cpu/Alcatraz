@@ -12,6 +12,17 @@ The first phone in the list is the host (the crown) and can start from their pho
 
 **Coming back:** a phone that drops rejoins its own farm. A phone that joins after the game has started is asked **"Are you one of these?"** and can pick up a farm whose phone is gone, or take over a CPU's farm. The game never waits for a missing phone: if it's that farmer's turn, the TV waits 12 seconds and then rolls and ends the turn for them (it never buys anything on their behalf).
 
+## The TV and your phone
+
+The TV shows the board in 3D: the 24 months around the edge, and every farmer's farm in the middle, fenced in their color. A farm grows as you buy: new fields drop in, apple trees, cattle in the pasture, a tractor and a harvester by the house. The camera follows the truck whose turn it is and flies over to a farm for each harvest, purchase and bit of weather; New Year gets fireworks.
+
+Your phone is the remote: your money, your farm, your Deal cards and the bank. Nothing on the phone shows the board.
+
+- **Roll** opens the dice tray. Shake the die, then **flick it up off the top of your phone**: it flies onto the TV and tumbles to a stop (how hard and which way you flick decides its flight; the number is decided fairly first). **Or tap to roll** does it for you.
+- **👀 Look around** (on your turn, between moves) turns your phone into a touchpad for the TV's camera: drag left and right to turn the board, up and down to tilt it (within limits), pinch (or a mouse wheel) to zoom. **Done**, rolling or ending your turn hands the camera back.
+
+A screen that can't draw 3D (or the TV page opened with `?flat`) gets a flat board instead, with the same game.
+
 ## A turn
 
 1. **Before you roll** you can buy a Deal, borrow or pay back (on your phone).
@@ -66,5 +77,8 @@ web/games/farms/
   js/art.js        the little crop, cattle and machine pictures
   js/songs.js      the music
   js/tv.js         the TV: runs the game and plays each turn out
-  pad/             the phone page
+  js/view3d.js     the 3D board: farms, trucks, the die, effects and the camera
+  js/dicepath.js   the die's flight (shared idea with Settlers)
+  js/vendor/       three.js
+  pad/             the phone page (dice tray, Look around touchpad)
 ```

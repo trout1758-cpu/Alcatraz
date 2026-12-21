@@ -7,6 +7,7 @@
   const enc = new TextEncoder(), dec = new TextDecoder();
   const { ICONS, money, kmoney, times } = BF_ART;
 
+  let padAt = 0;
   const S = { ws: null, joined: false, rejected: false, lastMsg: 0, st: null, tab: 'farm', watching: false, wasMyTurn: false, armed: null };
 
   // ---- connection ------------------------------------------------------------------
@@ -133,6 +134,10 @@
     const mine = st.turn === st.you;
     const free = mine && !st.busy;
     $('roll').classList.toggle('hidden', !(free && st.step === 'office'));
+    $('look').classList.toggle('hidden', !(free && st.can3d));
+    // the tray and the touchpad only stay up while they can still be used
+    if (!(free && st.step === 'office')) closeTray();
+    if (!free || (!st.looking && performance.now() - padAt > 2000)) closePad(false);
     $('end').classList.toggle('hidden', !(free && st.step === 'after'));
     const who = st.farms[st.turn];
     let s;
@@ -239,7 +244,8 @@
   $('start').onclick = () => send({ t: 'start' });
   $('again').onclick = () => send({ t: 'again' });
   $('to-lobby').onclick = () => send({ t: 'lobby' });
-  $('roll').onclick = () => { send({ t: 'roll' }); $('roll').classList.add('hidden'); };
+  $('roll').onclick = () => openTray();
+  $('look').onclick = () => openPad();
   $('end').onclick = () => { send({ t: 'end' }); $('end').classList.add('hidden'); };
   $('just-watch').onclick = () => { S.watching = true; render(); };
   $('claim-list').addEventListener('click', (e) => {
@@ -264,6 +270,111 @@
     send({ t: 'repay', n: b.dataset.repay === 'all' ? Math.min(me.cash, me.loan) : +b.dataset.repay });
   };
   $('msg-retry').onclick = () => { $('msg').classList.add('hidden'); S.rejected = false; connect(); };
+
+  // ---- the die: drag it about, shake it, and flick it up off the top --------------------
+  const tray = $('tray');
+  const dieEl = $('die');
+  const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  const face = (n) => { dieEl.innerHTML = Array.from({ length: 9 }, (_, i) => `<i class="${PIPS[n].includes(i) ? 'on' : ''}"></i>`).join(''); };
+  const buzz = (ms) => { if (navigator.vibrate) navigator.vibrate(ms); };
+  face(5);
+  let grab = null, thrown = false;
+  function resetDie() {
+    grab = null; thrown = false;
+    tray.classList.remove('flying');
+    dieEl.style.transform = 'rotate(-8deg)';
+  }
+  function openTray() { resetDie(); closePad(true); tray.classList.remove('hidden'); }
+  function closeTray() { if (!thrown) tray.classList.add('hidden'); }
+  tray.addEventListener('pointerdown', (e) => {
+    if (thrown || e.target.closest('button')) return;
+    tray.setPointerCapture(e.pointerId);
+    const r = tray.getBoundingClientRect();
+    grab = { id: e.pointerId, cx: r.left + r.width / 2, cy: r.top + r.height * 0.52, pts: [{ x: e.clientX, y: e.clientY, t: performance.now() }], shakes: 0, lastDir: 0 };
+    moveDie(e.clientX, e.clientY);
+  });
+  tray.addEventListener('pointermove', (e) => {
+    if (!grab || e.pointerId !== grab.id) return;
+    const t = performance.now();
+    const prev = grab.pts[grab.pts.length - 1];
+    grab.pts.push({ x: e.clientX, y: e.clientY, t });
+    while (grab.pts.length > 2 && t - grab.pts[0].t > 90) grab.pts.shift();
+    const dir = Math.sign(e.clientX - prev.x + e.clientY - prev.y);
+    if (dir && dir !== grab.lastDir && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) > 4) {
+      grab.lastDir = dir; grab.shakes++;
+      face(1 + Math.floor(Math.random() * 6));
+      buzz(8);
+    }
+    moveDie(e.clientX, e.clientY);
+  });
+  function moveDie(x, y) { dieEl.style.transform = `translate(${x - grab.cx}px, ${y - grab.cy}px) rotate(${(grab.shakes * 37) % 360 - 8}deg)`; }
+  tray.addEventListener('pointerup', (e) => {
+    if (!grab || e.pointerId !== grab.id) return;
+    const a = grab.pts[0], b = grab.pts[grab.pts.length - 1];
+    const dt = Math.max(1, b.t - a.t);
+    const vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt;
+    const speed = Math.hypot(vx, vy);
+    const g = grab;
+    grab = null;
+    // a quick flick upward throws it; anything else drops it back in the tray
+    if (vy < -0.6 && speed > 0.7) throwDie(Math.min(1, speed / 3), Math.max(-1, Math.min(1, vx / speed)), b.x - g.cx);
+    else resetDie();
+  });
+  tray.addEventListener('pointercancel', () => resetDie());
+  function throwDie(power, angle, dx) {
+    thrown = true;
+    tray.classList.add('flying');
+    dieEl.style.transform = `translate(${dx + angle * 240}px, -110vh) rotate(${520 + Math.random() * 200}deg)`;
+    buzz(30);
+    send({ t: 'roll', power, angle });
+    setTimeout(() => { tray.classList.add('hidden'); resetDie(); }, 700);
+  }
+  $('tray-roll').onclick = () => { if (!thrown) throwDie(0.6, 0, 0); };
+  $('tray-back').onclick = () => tray.classList.add('hidden');
+
+  // ---- Look around: drag to turn the TV's board, pinch to zoom ------------------------------
+  const pad = $('pad');
+  const touches = new Map();
+  let acc = { dx: 0, dy: 0, z: 1 }, pinch0 = 0, padTimer = 0;
+  function openPad() {
+    padAt = performance.now();
+    send({ t: 'look', on: true });
+    pad.classList.remove('hidden');
+    clearInterval(padTimer);
+    // a few small messages a second, not one per finger movement
+    padTimer = setInterval(() => {
+      if (!acc.dx && !acc.dy && acc.z === 1) return;
+      send({ t: 'lk', dx: Math.round(acc.dx), dy: Math.round(acc.dy), z: +acc.z.toFixed(3) });
+      acc = { dx: 0, dy: 0, z: 1 };
+    }, 50);
+  }
+  function closePad(tell) {
+    if (pad.classList.contains('hidden')) return;
+    pad.classList.add('hidden');
+    clearInterval(padTimer);
+    touches.clear();
+    if (tell) send({ t: 'look', on: false });
+  }
+  const spread = () => { const [a, b] = [...touches.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  pad.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
+    pad.setPointerCapture(e.pointerId);
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) pinch0 = spread();
+  });
+  pad.addEventListener('pointermove', (e) => {
+    const t = touches.get(e.pointerId);
+    if (!t) return;
+    if (touches.size === 1) { acc.dx += e.clientX - t.x; acc.dy += e.clientY - t.y; }
+    t.x = e.clientX; t.y = e.clientY;
+    if (touches.size === 2 && pinch0) { const d = spread(); acc.z *= d / pinch0; pinch0 = d; }
+  });
+  const lift = (e) => { touches.delete(e.pointerId); pinch0 = touches.size === 2 ? spread() : 0; };
+  pad.addEventListener('pointerup', lift);
+  pad.addEventListener('pointercancel', lift);
+  // a mouse wheel zooms too (on a laptop)
+  pad.addEventListener('wheel', (e) => { acc.z *= Math.exp(-e.deltaY * 0.002); }, { passive: true });
+  $('pad-done').onclick = () => closePad(true);
 
   // a name from before (any game in the pack) joins straight away
   const saved = PHONE.name();

@@ -196,8 +196,10 @@
     S.queue = [];
     S.busy = false;
     S.stage = { k: 'turn', seat: 0 };
+    S.looking = false;
     lastBoard = '';
     MUSIC.sting('start');
+    setup3d();
     render();
     broadcast();
     drive();
@@ -235,8 +237,25 @@
     }
     let ev = null;
     switch (m.t) {
-      case 'roll': ev = g.roll(seat); break;
-      case 'end': ev = g.end(seat); break;
+      case 'roll':
+        // a flick on the phone: how hard and which way, for the die's flight on the TV
+        S.throw = { power: Math.max(0, Math.min(1, +m.power || 0.6)), angle: Math.max(-1, Math.min(1, +m.angle || 0)) };
+        stopLooking();
+        ev = g.roll(seat);
+        break;
+      case 'end': stopLooking(); ev = g.end(seat); break;
+      case 'look':
+        // Look Around: the phone steers the camera (only between moves on your own turn)
+        if (!V3) return false;
+        S.looking = !!m.on;
+        V3.lookAround(S.looking);
+        if (!S.looking) V3.followTruck(seat);
+        $('look-tag').classList.toggle('hidden', !S.looking);
+        broadcast();
+        return true;
+      case 'lk':
+        if (V3 && S.looking) V3.lookMove(+m.dx || 0, +m.dy || 0, +m.z || 0);
+        return true;
       case 'buy': ev = g.buy(seat, m.card); break;
       case 'pass': ev = g.pass(seat, m.card); break;
       case 'borrow': ev = g.borrow(seat, +m.n || 0); break;
@@ -259,7 +278,7 @@
       S.busy = false;
       // the screen has caught up with the game
       S.view = S.g.players.map(snap);
-      renderFarms(); placeTokens();
+      renderFarms(); placeTokens(); sync3d();
       broadcast();
       if (S.g.phase === 'over') { finish(); return; }
       drive();
@@ -271,6 +290,13 @@
 
   // show one event; returns how long to leave it up
   function show(e) {
+    const ms = flat(e);
+    if (!V3) return ms;
+    const ms3 = three(e);
+    return ms3 === null || ms3 === undefined ? ms : ms3;
+  }
+
+  function flat(e) {
     const v = S.view[e.seat];
     switch (e.k) {
       case 'roll':
@@ -399,7 +425,7 @@
     if (!g || S.busy || g.turn !== seat || g.phase === 'over') return;
     const m = full ? BF_CPU.nextMove(g, seat) : null;
     if (m && act(seat, m)) return;
-    act(seat, g.phase === 'office' ? { t: 'roll' } : { t: 'end' });
+    act(seat, g.phase === 'office' ? { t: 'roll', power: 0.4 + Math.random() * 0.6, angle: Math.random() * 1.2 - 0.6 } : { t: 'end' });
   }
 
   function finish() {
@@ -442,6 +468,8 @@
     const g = S.g;
     st.busy = S.busy;
     st.turn = g.turn;
+    st.looking = !!S.looking;
+    st.can3d = !!V3;
     st.step = g.phase;           // office | after | over
     st.farms = S.players.map((q, i) => farmFor(i));
     st.limit = BF.LIMIT;
@@ -500,7 +528,7 @@
     $('play').classList.toggle('hidden', S.phase === 'lobby');
     $('over').classList.toggle('hidden', S.phase !== 'over');
     if (S.phase === 'lobby') return;
-    drawBoard();
+    if (!V3) drawBoard();
     renderFarms();
     renderYear();
     placeTokens();
@@ -700,6 +728,123 @@
     if (c) c.insertAdjacentHTML('beforeend', `<div class="stamp">${esc(text)}</div>`);
   }
 
+  // ---- the 3D board (js/view3d.js) ------------------------------------------------------
+  let V3 = null;        // the 3D view, or null on a screen that can't draw it (the flat board then)
+  let own3 = [];        // what each farm looked like last time it was drawn
+  function setup3d() {
+    if (!V3 && window.FARM3D_CREATE && !/flat/.test(location.search)) {
+      try { V3 = window.FARM3D_CREATE($('world')); } catch (err) { V3 = null; }
+    }
+    document.body.classList.toggle('three', !!V3);
+    for (const id of ['world', 'hud']) $(id).classList.toggle('hidden', !V3);
+    for (const id of ['board', 'tokens']) $(id).classList.toggle('hidden', !!V3);
+    if (!V3) return;
+    $('middle').removeAttribute('style');
+    V3.setPlayers(S.players.map((p) => ({ color: p.color })));
+    own3 = [];
+    sync3d();
+    V3.followTruck(S.g.turn);
+    banner(S.g.turn);
+  }
+
+  function sync3d() {
+    if (!V3 || !S.view) return;
+    S.view.forEach((v, i) => {
+      const k = JSON.stringify(v.own);
+      if (own3[i] !== k) { V3.setFarm(i, v.own, false); own3[i] = k; }
+      V3.setPos(i, v.pos);
+    });
+    $('year3').innerHTML = $('year').innerHTML;
+  }
+  function farm3(seat, grow) {
+    const v = S.view[seat];
+    own3[seat] = JSON.stringify(v.own);
+    V3.setFarm(seat, v.own, grow);
+  }
+
+  function banner(seat) {
+    const p = S.players[seat];
+    const b = $('banner');
+    if (seat === null || !p) { b.classList.add('hidden'); return; }
+    b.innerHTML = `<span class="dot" style="background:${p.color}"></span><b>${esc(p.name)}</b> ${p.cpu ? 'is thinking…' : '· flick the die on your phone'}`;
+    b.classList.remove('hidden');
+  }
+
+  function stopLooking() {
+    if (!S.looking) return;
+    S.looking = false;
+    if (V3) V3.lookAround(false);
+    $('look-tag').classList.add('hidden');
+  }
+
+  const after = (ms, fn) => setTimeout(fn, ms / FAST);
+  function three(e) {
+    $('year3').innerHTML = $('year').innerHTML;
+    switch (e.k) {
+      case 'roll': {
+        $('stage').innerHTML = '';
+        banner(null);
+        const t = S.throw || { power: 0.6, angle: 0 };
+        S.throw = null;
+        V3.roll({ die: e.die, power: t.power, angle: t.angle });
+        after(DICEPATH.DUR * 1000, () => { $('stage').innerHTML = `<div class="rolled">${dieFace(e.die)}<b>${e.die}</b></div>`; MUSIC.sting('land'); });
+        return DICEPATH.DUR * 1000 + 900;
+      }
+      case 'step':
+        if ($('stage').querySelector('.rolled') || $('stage').querySelector('.card')) $('stage').innerHTML = '';
+        V3.hideDie();
+        V3.followTruck(e.seat);
+        V3.hop(e.seat, e.pos, 330 / FAST);
+        return e.land ? 620 : 400;
+      case 'newyear':
+        V3.wide();
+        after(500, () => V3.fireworks());
+        return 3200;
+      case 'harvest':
+        V3.plot(e.seat);
+        after(700, () => V3.harvest(e.seat, e.crop));
+        return 3300;
+      case 'card': {
+        const c = (e.deck === 'bills' ? BF.BILLS : BF.ALMANAC)[e.card];
+        if (e.deck === 'almanac') {
+          const kind = /hail/i.test(c.text) ? 'hail' : /rain|flood/i.test(c.text) ? 'rain' : /grasshopper|rootworm|raccoon/i.test(c.text) ? 'bugs' : null;
+          if (kind) { if (c.all) V3.wide(); else V3.plot(e.seat); V3.weather(kind, c.all ? null : e.seat); }
+          return 2400;
+        }
+        return null;
+      }
+      case 'cash':
+        if (e.n >= 1000 && e.why !== 'harvest') V3.coins(e.seat);
+        return null;
+      case 'buy':
+        V3.plot(e.seat, true);
+        after(900, () => { farm3(e.seat, true); MUSIC.sting('coin'); });
+        return 3200;
+      case 'sold':
+        V3.plot(e.seat);
+        farm3(e.seat, false);
+        return null;
+      case 'herd':
+        V3.plot(e.seat);
+        after(400, () => farm3(e.seat, e.n > 0));
+        return 1400;
+      case 'turn':
+        $('stage').innerHTML = '';
+        V3.hideDie();
+        V3.followTruck(e.seat);
+        banner(e.seat);
+        return 1000;
+      case 'skipped':
+        banner(null);
+        return null;
+      case 'win':
+        V3.plot(e.seat, true);
+        after(300, () => V3.fireworks(undefined, 8));
+        return 2600;
+    }
+    return null;
+  }
+
   // ---- music --------------------------------------------------------------------------------
   let scored = '';
   function music() {
@@ -730,7 +875,7 @@
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect(off + c * cell, off + r * cell, cell, cell);
   }
 
-  window.addEventListener('resize', () => { if (S.phase !== 'lobby') { lastBoard = ''; drawBoard(); placeTokens(); } });
+  window.addEventListener('resize', () => { if (S.phase !== 'lobby' && !V3) { lastBoard = ''; drawBoard(); placeTokens(); } });
   $('start').onclick = start;
   $('add-cpu').onclick = addCpu;
   for (const b of document.querySelectorAll('[data-goal]')) b.onclick = () => setGoal(b.dataset.goal);

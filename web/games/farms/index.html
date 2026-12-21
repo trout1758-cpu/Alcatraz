@@ -46,6 +46,13 @@
 </section>
 
 <section id="play" class="screen hidden">
+  <!-- the 3D board (or, where a screen can't do 3D, the flat one below) -->
+  <canvas id="world" class="world hidden"></canvas>
+  <div id="hud" class="hud hidden">
+    <div class="hud-top"><div class="mini-logo">Game of Farms</div><div id="year3" class="year"></div></div>
+    <div id="banner" class="banner hidden"></div>
+    <div id="look-tag" class="look-tag hidden">👀 Looking around</div>
+  </div>
   <div id="board" class="board"></div>
   <div id="middle" class="middle">
     <div class="sky" aria-hidden="true"></div>
@@ -103,6 +110,8 @@
 <script src="js/rules.js"></script>
 <script src="js/cpu.js"></script>
 <script src="js/art.js"></script>
+<script src="js/dicepath.js"></script>
 <script src="js/tv.js"></script>
+<script type="module" src="js/view3d.js"></script>
 </body>
 </html>

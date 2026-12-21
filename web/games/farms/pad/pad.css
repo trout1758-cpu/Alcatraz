@@ -125,3 +125,32 @@ input { font: inherit; font-size: 18px; padding: 14px; border-radius: 10px; bord
 @media (min-width: 760px) {
   #game { max-width: 720px; margin: 0 auto; }
 }
+
+.look-btn { width: 100%; }
+
+/* ---- the die tray: shake, then flick up off the top of the phone ---- */
+.tray {
+  position: fixed; left: 0; right: 0; bottom: 0; top: 22%; z-index: 30; touch-action: none;
+  background: radial-gradient(90% 70% at 50% 60%, #7a5530, #4a2f18); border-radius: 26px 26px 0 0; box-shadow: 0 -10px 30px #0008, inset 0 0 0 5px #a8322a;
+}
+.tray::before { /* straw on the tray floor */
+  content: ''; position: absolute; inset: 14px; border-radius: 20px; opacity: .35;
+  background: repeating-linear-gradient(105deg, #e2b44a 0 2px, #0000 2px 9px), repeating-linear-gradient(70deg, #f6d98b 0 1px, #0000 1px 13px);
+}
+.tray-hint { position: absolute; top: 22px; left: 0; right: 0; text-align: center; font: 400 26px/1.2 'Abril Fatface', serif; color: #fff3c4; text-shadow: 0 2px 0 #0006; padding: 0 20px; }
+.tray-hint::before { content: '⇡'; display: block; font: 700 38px/1 Rubik, sans-serif; animation: bob 1.2s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(-8px); } }
+.die {
+  position: absolute; left: 50%; top: 52%; width: 92px; height: 92px; margin: -46px 0 0 -46px; border-radius: 18px; background: #fffdf6;
+  box-shadow: inset 0 -7px 0 #e6dcc4, 0 14px 22px #0008; display: grid; grid-template-columns: repeat(3, 1fr); padding: 12px; gap: 2px; pointer-events: none;
+}
+.die i { display: block; border-radius: 50%; margin: 4px; }
+.die i.on { background: var(--barn); }
+.tray.flying .die { transition: transform .55s cubic-bezier(.3, .6, .4, 1); }
+.tray-foot { position: absolute; left: 0; right: 0; bottom: calc(18px + env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 12px; }
+
+/* ---- Look around: the phone becomes a touchpad for the TV's camera ---- */
+.lookpad { position: fixed; inset: 0; z-index: 30; touch-action: none; background: radial-gradient(80% 60% at 50% 45%, #3d5a2a, #1d2a14); color: #fff; display: grid; place-items: center; }
+.pad-hint { position: absolute; top: max(28px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; font-size: 18px; line-height: 1.5; opacity: .9; }
+.pad-ring { width: 62vmin; height: 62vmin; border-radius: 50%; border: 3px dashed #ffffff55; }
+#pad-done { position: absolute; bottom: calc(24px + env(safe-area-inset-bottom)); left: 24px; right: 24px; }
