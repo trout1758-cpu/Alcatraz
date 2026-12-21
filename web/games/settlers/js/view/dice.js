@@ -51,11 +51,22 @@ export function createDice(world) {
     if (t >= DP.DUR) { path = null; if (done) { const d = done; done = null; d(); } }
   });
 
+  // which way on the table is the thrower's side of the screen, however the board is turned:
+  // the camera's own right and up, laid flat. Edges: 0 bottom, 1 left, 2 top, 3 right.
+  function sideOf(edge) {
+    const cam = world.camera;
+    cam.updateMatrixWorld();
+    const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0).setY(0).normalize();
+    const up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1).setY(0).normalize();
+    const v = [up.clone().negate(), right.clone().negate(), up, right][((edge | 0) % 4 + 4) % 4];
+    return [v.x, v.z];
+  }
+
   // throw: { edge, power, angle, dice:[a,b] } -> resolves when the dice stop
   function roll(o) {
     for (const m of mats) m.opacity = 1;
     for (const d of dice) d.visible = true;
-    path = DP.make({ edge: o.edge, power: o.power, angle: o.angle, faces: o.dice, seed: (o.dice[0] * 31 + o.dice[1] * 7 + Math.floor(performance.now())) >>> 0 });
+    path = DP.make({ edge: o.edge, from: sideOf(o.edge), power: o.power, angle: o.angle, faces: o.dice, seed: (o.dice[0] * 31 + o.dice[1] * 7 + Math.floor(performance.now())) >>> 0 });
     start = performance.now() / 1000;
     world.wake(DP.DUR + 0.3);
     return new Promise((res) => { done = res; });

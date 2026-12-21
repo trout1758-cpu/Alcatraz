@@ -1,7 +1,7 @@
 // Settlers — how thrown dice fly, bounce and come to rest showing the rolled faces.
 // The roll is decided first (by the rules); this only plans a convincing tumble
 // that ends on it. Plain math (no three.js) so it can be tested.
-//   make({ edge, power 0..1, angle -1..1, faces:[a,b], seed }) -> two dice, each
+//   make({ edge, from?:[x,z], power 0..1, angle -1..1, faces:[a,b], seed }) -> two dice, each
 //     { keys: [{ t seconds, pos:[x,y,z], quat:[x,y,z,w] }] }
 //   faceUp(quat) -> the number on top
 (function (root) {
@@ -63,7 +63,9 @@
 
   function make(o) {
     const r = rng(o.seed);
-    const [nx, nz] = NORMAL[((o.edge | 0) % 4 + 4) % 4];
+    // from: the thrower's side as a world direction [x, z] (the tablet works it out from
+    // the camera); without it, the edge's direction with the board unturned
+    const [nx, nz] = o.from ? (() => { const l = Math.hypot(o.from[0], o.from[1]) || 1; return [o.from[0] / l, o.from[1] / l]; })() : NORMAL[((o.edge | 0) % 4 + 4) % 4];
     const power = Math.max(0, Math.min(1, o.power));
     const swing = Math.max(-1, Math.min(1, o.angle || 0)) * 0.45;
     // aim from the thrower's edge toward (and past) the middle
