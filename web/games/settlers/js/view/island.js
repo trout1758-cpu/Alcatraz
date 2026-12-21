@@ -331,10 +331,12 @@ export function buildIsland(world, board, fx = null) {
   const tiles = [];     // hex id -> its group, for pulses
   const faces = [];     // hex id -> its token's face material
   const smoke = [];     // kiln chimneys
+  const own = [];       // textures, materials and shapes made for this island alone
+  const keep = (x) => { own.push(x); return x; };
   const g = G();
 
   // the island's sandy foot, just under the tiles where they meet the sea
-  const footGeo = new THREE.CylinderGeometry(R + 0.06, R + 0.16, 0.3, 6);
+  const footGeo = keep(new THREE.CylinderGeometry(R + 0.06, R + 0.16, 0.3, 6));
 
   for (const h of g.hexes) {
     const kind = board.terrain[h.id];
@@ -359,7 +361,7 @@ export function buildIsland(world, board, fx = null) {
     tiles[h.id] = tile;
     const n = board.tokens[h.id];
     if (n) {
-      const face = new THREE.MeshStandardMaterial({ map: tokenTexture(n), roughness: 0.7, emissive: '#ffd36b', emissiveIntensity: 0 });
+      const face = keep(new THREE.MeshStandardMaterial({ map: keep(tokenTexture(n)), roughness: 0.7, emissive: '#ffd36b', emissiveIntensity: 0 }));
       faces[h.id] = face;
       const tok = mesh(GEO.token, [mat('#d8c9a3'), face, mat('#d8c9a3')]);
       tok.position.y = TILE_H - 0.03;
@@ -380,7 +382,7 @@ export function buildIsland(world, board, fx = null) {
     dock.rotation.y = Math.atan2(out.x, out.y);
     dock.add(mesh(GEO.plank, mat('#8a6239')));
     for (const sx of [-0.2, 0.2]) { const p = mesh(GEO.post, mat('#5b4026')); p.position.set(sx, -0.05, 0.08); dock.add(p); }
-    const sign = mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 20), [mat('#5b4026'), new THREE.MeshStandardMaterial({ map: signTexture(kind), roughness: 0.8 }), mat('#5b4026')]);
+    const sign = mesh(keep(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 20)), [mat('#5b4026'), keep(new THREE.MeshStandardMaterial({ map: keep(signTexture(kind)), roughness: 0.8 })), mat('#5b4026')]);
     sign.position.set(0, 0.06, 0.02);
     dock.add(sign);
     tokens.push(sign);
@@ -515,6 +517,7 @@ export function buildIsland(world, board, fx = null) {
   function dispose() {
     off();
     world.scene.remove(root);
+    for (const x of own) x.dispose();
   }
 
   return { root, dispose, pulse, tiles, vertexPos, edgePos, hexPos, edgeAngle, setGlow, pick, hexAt, faceEdge, get glowing() { return glowing; } };
