@@ -66,9 +66,9 @@
     T.most = most;
     const canStart = () => !T.state && T.seats.list.length >= 3 && T.seats.list.length <= most();
     // a fifth player at the table brings in the 5-6 player expansion by itself
-    // (Seafarers is for 3-4 players for now, so it comes off)
+    // (other expansions stay as they are: they all work with 5-6 players)
     function fitSeats() {
-      if (T.seats.list.length > BASE_MAX && !T.opts.expansions.fiveSix) { T.opts.expansions.fiveSix = true; T.opts.expansions.seafarers = false; }
+      if (T.seats.list.length > BASE_MAX && !T.opts.expansions.fiveSix) T.opts.expansions.fiveSix = true;
     }
 
     // ---- who is acting, and what glows -------------------------------------------
@@ -246,11 +246,7 @@
     T.setExpansion = (id, on) => {
       if (T.state || !Object.prototype.hasOwnProperty.call(T.opts.expansions, id)) return false;
       if (id === 'fiveSix' && !on && T.seats.list.length > BASE_MAX) return false;
-      // Seafarers is for 3-4 players for now: it and 5-6 players don't go together
-      if (id === 'seafarers' && on && T.seats.list.length > BASE_MAX) return false;
       T.opts.expansions[id] = !!on;
-      if (on && id === 'seafarers') T.opts.expansions.fiveSix = false;
-      if (on && id === 'fiveSix') T.opts.expansions.seafarers = false;
       deps.emit({ t: 'seats' });
       broadcast();
       return true;

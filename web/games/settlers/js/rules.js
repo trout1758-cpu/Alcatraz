@@ -46,10 +46,11 @@
   //             over (a land tile pays its finder one card). Gold tiles pay any resource
   //             the player picks. On a 7 the roller moves the robber or the pirate, who
   //             blocks ships round his sea tile and robs their owners. A first settlement
-  //             on each new island is worth 2 more points; 12 points win. 3-4 players.
+  //             on each new island is worth 2 more points; 12 points win. With 5-6 players
+  //             it is the big island out at sea (BOARD.graph('bigsea')).
   const EXPANSIONS = [
     { id: 'fiveSix', name: '5–6 players', blurb: 'A bigger island for up to 6, and everyone may build between turns.' },
-    { id: 'seafarers', name: 'Seafarers', blurb: 'Sail ships to islands hidden in the fog, find gold, and dodge the pirate. 12 points win. For 3–4 players.' },
+    { id: 'seafarers', name: 'Seafarers', blurb: 'Sail ships to islands hidden in the fog, find gold, and dodge the pirate. 12 points win.' },
   ];
   const FIVE_SIX = { bank: 24, deck: { knight: 6, roadBuilding: 1, yearOfPlenty: 1, monopoly: 1 } };
   const SEA = { win: 12, ships: 15, bonus: 2 };
@@ -75,9 +76,11 @@
     const n = opts.seats;
     const ex = opts.expansions || {};
     const big = !!ex.fiveSix;
-    const sea = !big && !!ex.seafarers; // Seafarers is for 3-4 players for now
+    const sea = !!ex.seafarers;
     const r = BOARD.rng(opts.seed >>> 0);
-    const layout = BOARD.makeLayout({ layout: opts.layout, tokens: opts.tokens, size: big ? 'big' : sea ? 'sea' : 'base' }, r);
+    // expansions stack: Seafarers puts whichever island is played (3-4 or 5-6) out at sea
+    const size = sea ? (big ? 'bigsea' : 'sea') : big ? 'big' : 'base';
+    const layout = BOARD.makeLayout({ layout: opts.layout, tokens: opts.tokens, size }, r);
     const fog = layout.hidden || null;
     delete layout.hidden;
     const deck = [];

@@ -59,10 +59,34 @@ test('a Seafarers game: home island as usual, fog hidden, 12 points to win, 15 s
   assert.equal(plain.board.size, 'base');
   assert.equal(plain.seats[0].pieces.ship, undefined);
   assert.equal(plain.win, 10);
-  // 5-6 players wins over Seafarers (it's for 3-4 for now)
-  const both = RULES.newGame({ seats: 5, layout: 'beginner', tokens: 'spiral', seed: 1, expansions: { fiveSix: true, seafarers: true } });
-  assert.equal(both.board.size, 'big');
-  assert.equal(both.expansions.seafarers, false);
+  // with 5-6 players it is the big island out at sea, with the big bank
+  const both = RULES.newGame({ seats: 6, layout: 'beginner', tokens: 'spiral', seed: 1, expansions: { fiveSix: true, seafarers: true } });
+  assert.equal(both.board.size, 'bigsea');
+  assert.deepEqual(both.expansions, { fiveSix: true, seafarers: true });
+  assert.equal(both.bank.wood, 24);
+  assert.equal(both.win, 12);
+  assert.equal(both.board.terrain.filter((t) => t === 'fog').length, 14);
+  assert.equal(both.board.terrain.filter((t) => t === 'desert').length, 2);
+});
+
+test('the big sea board: the 5-6 player island first, two rings of sea, fog islets as round the small one', () => {
+  const GB = BOARD.graph('bigsea'), big = BOARD.graph('big');
+  assert.equal(GB.hexes.length, 70);
+  big.vertices.forEach((v, i) => assert.ok(Math.abs(v.x - GB.vertices[i].x) < 1e-9 && Math.abs(v.y - GB.vertices[i].y) < 1e-9));
+  big.edges.forEach((e, i) => assert.deepEqual(GB.edges[i].v, e.v));
+  assert.deepEqual(GB.harborSpots, big.harborSpots);
+  assert.equal(GB.home.filter(Boolean).length, 30);
+  assert.equal(GB.fogAt.filter(Boolean).length, 14);
+  for (const h of GB.hexes) if (GB.fogAt[h.id]) assert.ok(!h.neighbors.some((n) => GB.home[n]));
+  // islets of 3, 3, 3, 3, 1 and 1
+  const seen = new Set(), sizes = [];
+  for (const h of GB.hexes) {
+    if (!GB.fogAt[h.id] || seen.has(h.id)) continue;
+    const q = [h.id]; seen.add(h.id); let n = 0;
+    while (q.length) { const x = q.pop(); n++; for (const m of GB.hexes[x].neighbors) if (GB.fogAt[m] && !seen.has(m)) { seen.add(m); q.push(m); } }
+    sizes.push(n);
+  }
+  assert.deepEqual(sizes.sort(), [1, 1, 3, 3, 3, 3]);
 });
 
 test('setup is on the home island, and setup roads stay on land', () => {
@@ -258,10 +282,12 @@ test('road building can lay ships, and the robber never goes under the fog', () 
   assert.equal(s.seats[0].hand.wood, 0);
 });
 
-test('CPUs play whole Seafarers games: they sail, explore and win, and no card is lost', () => {
+test('CPUs play whole Seafarers games (3-6 players): they sail, explore and win, and no card is lost', () => {
   let explored = 0;
-  for (let seed = 1; seed <= 12; seed++) {
-    const s = sea({ seed, layout: seed % 2 ? 'random' : 'beginner', tokens: 'random' });
+  for (let seed = 1; seed <= 16; seed++) {
+    const seats = 3 + (seed % 4);
+    const s = sea({ seed, seats, layout: seed % 2 ? 'random' : 'beginner', tokens: 'random', expansions: { seafarers: true, fiveSix: seats > 4 } });
+    const bank = seats > 4 ? 24 : 19;
     for (let n = 0; s.phase !== 'over' && n < 6000; n++) {
       const movers = Object.keys(s.owed).concat(Object.keys(s.gold)).map(Number).concat([RULES.actor(s)]);
       const k = movers.find((x) => CPU.next(s, x));
@@ -269,7 +295,7 @@ test('CPUs play whole Seafarers games: they sail, explore and win, and no card i
       const r = RULES.apply(s, k, CPU.next(s, k));
       assert.ok(r.ok, `seed ${seed}: ${r.why}`);
       explored += r.events.filter((e) => e.t === 'discover').length;
-      for (const x of RULES.RES) assert.equal(s.bank[x] + s.seats.reduce((m, p) => m + p.hand[x], 0), 19);
+      for (const x of RULES.RES) assert.equal(s.bank[x] + s.seats.reduce((m, p) => m + p.hand[x], 0), bank);
     }
     assert.equal(s.phase, 'over', `seed ${seed}`);
     assert.ok(RULES.score(s, s.winner, { hidden: true }) >= 12);
@@ -277,20 +303,18 @@ test('CPUs play whole Seafarers games: they sail, explore and win, and no card i
   assert.ok(explored > 5, `the CPUs found ${explored} tiles`);
 });
 
-test('the lobby: Seafarers and 5-6 players take turns, and a fifth player brings 5-6 back', () => {
+test('the lobby: Seafarers and 5-6 players tick together, and a fifth player keeps Seafarers on', () => {
   const T = TABLE.create({ send() {}, emit() {}, now: () => 0, seed: 1 });
   assert.equal(T.setExpansion('seafarers', true), true);
-  assert.equal(T.opts.expansions.seafarers, true);
-  T.setExpansion('fiveSix', true);
-  assert.equal(T.opts.expansions.seafarers, false);
-  T.setExpansion('seafarers', true);
-  assert.equal(T.opts.expansions.fiveSix, false);
+  assert.equal(T.setExpansion('fiveSix', true), true);
+  assert.deepEqual(T.opts.expansions, { fiveSix: true, seafarers: true });
+  T.setExpansion('fiveSix', false);
   for (let i = 0; i < 4; i++) T.addCpu();
   assert.equal(T.most(), 4);
   T.addCpu();
-  assert.equal(T.opts.expansions.fiveSix, true);
-  assert.equal(T.opts.expansions.seafarers, false);
-  assert.equal(T.setExpansion('seafarers', true), false);
+  assert.deepEqual(T.opts.expansions, { fiveSix: true, seafarers: true });
+  assert.equal(T.start(), true);
+  assert.equal(T.state.board.size, 'bigsea');
 });
 
 test('the tablet: build a ship, move it with two taps, send the pirate to sea, pick gold', () => {

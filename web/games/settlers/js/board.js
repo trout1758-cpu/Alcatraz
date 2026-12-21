@@ -6,6 +6,8 @@
 //                  player island: 30 hexes in rows of 3-4-5-6-5-4-3, 11 harbors) or
 //                  'sea' (Seafarers: the base island in open sea, with fog-covered
 //                  islets round it; hexes 0-18 are the base island, same corners and edges)
+//                  or 'bigsea' (Seafarers with 5-6 players: the same round the big island,
+//                  hexes 0-29 being the big island)
 //   makeLayout()   terrain, number tokens and harbors for a new island
 (function (root) {
   'use strict';
@@ -81,8 +83,30 @@
     return out;
   }
 
+  // Seafarers round the big island: a ring of open sea, then a second ring that is sea
+  // except for fog in the same places as round the small one: three-hex islets off the four
+  // corners and one at each end of the middle row
+  const hexDist = (a, b) => (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[0] + a[1] - b[0] - b[1])) / 2;
+  function ringCells(home) {
+    const out = home.slice();
+    const near = (q, r) => Math.min(...home.map((h) => hexDist([q, r], h)));
+    const rows = home.map((h) => h[1]);
+    const top = Math.min(...rows) - 1, bottom = Math.max(...rows) + 1;
+    const fog = new Set();
+    for (let r = top; r <= bottom; r++) {
+      for (let q = -12; q <= 12; q++) {
+        const d = near(q, r);
+        if (d < 1 || d > 2) continue;
+        out.push([q, r]);
+        if (d === 2 && r !== -1 && r !== 1) fog.add(`${q},${r}`);
+      }
+    }
+    return { cells: out, fog };
+  }
+  const BIG_SEA = ringCells(bigSpiral());
+
   function buildGraph(size) {
-    const cells = size === 'big' ? bigSpiral() : size === 'sea' ? seaCells() : spiral();
+    const cells = size === 'big' ? bigSpiral() : size === 'sea' ? seaCells() : size === 'bigsea' ? BIG_SEA.cells : spiral();
     const hexes = cells.map(([q, r], id) => ({ id, q, r, x: SQ3 * (q + r / 2), y: 1.5 * r, vertices: [], neighbors: [] }));
     // the island's middle at (0, 0)
     const mx = hexes.reduce((n, h) => n + h.x, 0) / hexes.length;
@@ -145,9 +169,9 @@
     // harbors: on the base island every 3, 3, 4 coastal edges around the loop; on
     // the big one 11 of them spread as evenly as the coast allows
     const harborSpots = [];
-    if (size === 'sea') {
-      // the base island's harbors, on the same edges
-      for (const h of GRAPHS.base.harborSpots) harborSpots.push({ edge: h.edge, vertices: h.vertices.slice() });
+    if (size === 'sea' || size === 'bigsea') {
+      // the home island's harbors, on the same edges
+      for (const h of GRAPHS[size === 'sea' ? 'base' : 'big'].harborSpots) harborSpots.push({ edge: h.edge, vertices: h.vertices.slice() });
     } else if (size === 'big') {
       for (let n = 0; n < 11; n++) {
         const e = edges[coast[Math.round((n * coast.length) / 11)]];
@@ -163,10 +187,11 @@
 
     // how far the island reaches from its middle, for the camera
     const reach = { x: Math.max(...vertices.map((v) => Math.abs(v.x))), y: Math.max(...vertices.map((v) => Math.abs(v.y))) };
-    const known = size === 'big' || size === 'sea' ? size : 'base';
+    const known = ['big', 'sea', 'bigsea'].includes(size) ? size : 'base';
     // Seafarers: which hexes are the home island, and which start under fog
-    const home = hexes.map((h) => known !== 'sea' || h.id < 19);
-    const fogAt = hexes.map((h) => known === 'sea' && FOG_AT.has(`${h.r},${h.q + h.r / 2}`));
+    const homeN = known === 'sea' ? 19 : known === 'bigsea' ? 30 : Infinity;
+    const home = hexes.map((h) => h.id < homeN);
+    const fogAt = hexes.map((h) => (known === 'sea' && FOG_AT.has(`${h.r},${h.q + h.r / 2}`)) || (known === 'bigsea' && BIG_SEA.fog.has(`${h.q},${h.r}`)));
     return { size: known, hexes, vertices, edges, coast, harborSpots, reach, home, fogAt };
   }
 
@@ -174,6 +199,7 @@
   GRAPHS.base = buildGraph('base');
   GRAPHS.big = buildGraph('big');
   GRAPHS.sea = buildGraph('sea');
+  GRAPHS.bigsea = buildGraph('bigsea');
   const GRAPH = GRAPHS.base;
   const graph = (size) => GRAPHS[size] || GRAPHS.base;
 
@@ -229,9 +255,9 @@
     tokens: [3, 4, 5, 6, 8, 9, 10, 11, 4, 10, 5],
   };
 
-  // opts: { layout: 'random'|'beginner', tokens: 'random'|'spiral', size: 'base'|'big'|'sea' }
+  // opts: { layout: 'random'|'beginner', tokens: 'random'|'spiral', size: 'base'|'big'|'sea'|'bigsea' }
   function makeLayout(opts, r) {
-    if (opts.size === 'sea') return seaLayout(opts, r);
+    if (opts.size === 'sea' || opts.size === 'bigsea') return seaLayout(opts, r);
     const big = opts.size === 'big';
     const g = graph(opts.size);
     const beginner = opts.layout === 'beginner';
@@ -263,12 +289,13 @@
   // hides is shuffled into `hidden` (the rules keep it out of sight and turn a tile
   // over when a road or ship reaches it). The pirate starts off the board.
   function seaLayout(opts, r) {
-    const g = GRAPHS.sea;
-    const L = makeLayout(Object.assign({}, opts, { size: 'base' }), r);
-    const terrain = g.hexes.map((h) => (h.id < 19 ? L.terrain[h.id] : g.fogAt[h.id] ? 'fog' : 'sea'));
-    const tokens = g.hexes.map((h) => (h.id < 19 ? L.tokens[h.id] : 0));
+    const g = GRAPHS[opts.size];
+    const L = makeLayout(Object.assign({}, opts, { size: opts.size === 'bigsea' ? 'big' : 'base' }), r);
+    const n = L.terrain.length;
+    const terrain = g.hexes.map((h) => (h.id < n ? L.terrain[h.id] : g.fogAt[h.id] ? 'fog' : 'sea'));
+    const tokens = g.hexes.map((h) => (h.id < n ? L.tokens[h.id] : 0));
     const hidden = { terrain: shuffle(FOG.terrain, r), tokens: shuffle(FOG.tokens, r) };
-    return { size: 'sea', terrain, tokens, harbors: L.harbors, robber: L.robber, pirate: null, hidden };
+    return { size: opts.size, terrain, tokens, harbors: L.harbors, robber: L.robber, pirate: null, hidden };
   }
 
   const BOARD = { rng, GRAPH, graph, RESOURCE_OF, isLand, FOG, makeLayout, shuffle };

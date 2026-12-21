@@ -52,7 +52,7 @@ function showIsland(board) {
 // one while 5-6 players is ticked, the one out at sea with Seafarers
 let sampleSize = null;
 function showSample(ex) {
-  const size = ex.fiveSix ? 'big' : ex.seafarers ? 'sea' : 'base';
+  const size = ex.seafarers ? (ex.fiveSix ? 'bigsea' : 'sea') : ex.fiveSix ? 'big' : 'base';
   if (size === sampleSize) return;
   sampleSize = size;
   showIsland(RULES.newGame({ seats: 4, layout: 'beginner', tokens: 'spiral', seed: 1, expansions: { fiveSix: !!ex.fiveSix, seafarers: !!ex.seafarers } }).board);
@@ -357,8 +357,8 @@ function drawExpansions() {
   const menu = $('exp-menu');
   menu.innerHTML = '';
   for (const x of RULES.EXPANSIONS) {
-    // 5-6 players stays on while more than 4 are seated (and Seafarers can't come on)
-    const locked = (x.id === 'fiveSix' || x.id === 'seafarers') && T.seats.list.length > 4;
+    // 5-6 players stays on while more than 4 are seated
+    const locked = x.id === 'fiveSix' && T.seats.list.length > 4;
     const row = document.createElement('label');
     row.className = 'exp-item' + (locked ? ' locked' : '');
     const box = document.createElement('input');
@@ -370,7 +370,7 @@ function drawExpansions() {
     const name = document.createElement('b');
     name.textContent = x.name;
     const blurb = document.createElement('span');
-    blurb.textContent = !locked ? x.blurb : x.id === 'fiveSix' ? `${x.blurb} On while more than 4 are playing.` : `${x.blurb} Not with more than 4 at the table.`;
+    blurb.textContent = locked ? `${x.blurb} On while more than 4 are playing.` : x.blurb;
     text.append(name, blurb);
     row.append(box, text);
     menu.appendChild(row);
