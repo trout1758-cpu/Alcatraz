@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ricochet Rumble</title>
+  <meta name="description" content="A 2–4 player toy tank battle with ricocheting shells. Phones join over Wi-Fi by scanning a QR code.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='6' y='16' width='52' height='9' rx='4' fill='%232d2b2a'/%3E%3Crect x='6' y='39' width='52' height='9' rx='4' fill='%232d2b2a'/%3E%3Crect x='11' y='20' width='42' height='24' rx='5' fill='%23e8553f'/%3E%3Crect x='32' y='29' width='28' height='6' rx='2' fill='%23a8321f'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%23ff8a6e'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- In-match HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-side left">
+      <div class="hud-player" data-player="0">
+        <div class="hud-badge"><span class="hud-name">Player 1</span></div>
+        <div class="hud-wins"></div>
+        <div class="hud-ammo"><span class="hud-shells"></span><span class="hud-mines"></span></div>
+        <div class="hud-link" title="Controller connection"></div>
+      </div>
+      <div class="hud-player" data-player="2">
+        <div class="hud-badge"><span class="hud-name">Player 3</span></div>
+        <div class="hud-wins"></div>
+        <div class="hud-ammo"><span class="hud-shells"></span><span class="hud-mines"></span></div>
+        <div class="hud-link" title="Controller connection"></div>
+      </div>
+    </div>
+    <div class="hud-center">
+      <div class="hud-round">Round 1</div>
+      <div class="hud-arena">Arena</div>
+    </div>
+    <div class="hud-side right">
+      <div class="hud-player right" data-player="1">
+        <div class="hud-badge"><span class="hud-name">Player 2</span></div>
+        <div class="hud-wins"></div>
+        <div class="hud-ammo"><span class="hud-shells"></span><span class="hud-mines"></span></div>
+        <div class="hud-link" title="Controller connection"></div>
+      </div>
+      <div class="hud-player right" data-player="3">
+        <div class="hud-badge"><span class="hud-name">Player 4</span></div>
+        <div class="hud-wins"></div>
+        <div class="hud-ammo"><span class="hud-shells"></span><span class="hud-mines"></span></div>
+        <div class="hud-link" title="Controller connection"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="replay-tag" class="hidden"><b>▶ REPLAY</b> <span>press fire to skip</span></div>
+  <div id="letterbox-bars" aria-hidden="true"><i></i><i></i></div>
+
+  <div id="banner" class="hidden">
+    <div class="banner-main"></div>
+    <div class="banner-sub"></div>
+  </div>
+
+  <!-- Title -->
+  <section id="screen-title" class="screen">
+    <div class="title-card">
+      <svg class="logo-path" viewBox="0 0 600 120" aria-hidden="true">
+        <path d="M20 95 L190 20 L330 95 L470 25 L580 80" fill="none" stroke="currentColor" stroke-width="5" stroke-dasharray="4 14" stroke-linecap="round"/>
+        <circle cx="190" cy="20" r="7" fill="currentColor"/><circle cx="330" cy="95" r="7" fill="currentColor"/><circle cx="470" cy="25" r="7" fill="currentColor"/>
+      </svg>
+      <h1 class="logo"><span>Ricochet</span><span>Rumble</span></h1>
+      <p class="tagline">2–4 player tank battles · co-op campaign vs CPU tanks</p>
+      <button id="btn-play" class="btn big">Play</button>
+      <div><button class="btn small ghost settings-btn" id="btn-all-games">⌂ All games</button> <button class="btn small ghost settings-btn" id="btn-settings-title">⚙ Settings</button></div>
+      <p class="hint">Press a button on a gamepad or Wii Remote (or click Play). Up to four players: phones, Wii Remotes, Xbox / PlayStation / Switch controllers or a keyboard. Short on players? Add Computer tanks.</p>
+    </div>
+  </section>
+
+  <!-- Lobby -->
+  <section id="screen-lobby" class="screen hidden">
+    <div class="lobby">
+      <div class="cards">
+        <div class="player-card" data-player="0">
+          <div class="card-head">
+            <input class="pname" value="Player 1" maxlength="12" spellcheck="false" aria-label="Player 1 name">
+            <div class="seg team-seg teams-only hidden" aria-label="Team"><button data-t="0">A</button><button data-t="1">B</button></div>
+            <span class="pnum">P1</span>
+            <button class="card-x" title="Remove this player" aria-label="Remove Player 1">×</button>
+            
+          </div>
+          <div class="card-body">
+            <div class="tank-preview"><canvas width="144" height="96"></canvas></div>
+            <div class="looks">
+              <div class="colors" role="radiogroup" aria-label="Tank colour"></div>
+              <div class="hats" role="radiogroup" aria-label="Hat"></div>
+            </div>
+          </div>
+          <div class="ctrl">
+            <div class="ctrl-status"><span class="ctrl-icon"></span><div class="ctrl-text"><div class="ctrl-name">No controller</div><div class="ctrl-detail">Pick one below, or press a button on a free controller</div></div></div>
+            <select class="ctrl-select" aria-label="Controller" data-nav-commit>
+              <option value="none">No controller</option>
+              <option value="wifi">Phone (joined with the QR code)</option>
+              <option value="pad">Controller (Xbox, PlayStation, Switch, Wii Remote…)</option>
+              <option value="kbm">Keyboard + mouse</option>
+              <option value="arrows">Arrow keys</option>
+              <option value="cpu">Computer</option>
+            </select>
+            <button class="btn small ghost ctrl-allow-wii hidden">Allow a Wii Remote (first time only)</button>
+          </div>
+          <button class="btn ready-btn" disabled>Ready</button>
+        </div>
+        <div class="player-card hidden" data-player="1">
+          <div class="card-head">
+            <input class="pname" value="Player 2" maxlength="12" spellcheck="false" aria-label="Player 2 name">
+            <div class="seg team-seg teams-only hidden" aria-label="Team"><button data-t="0">A</button><button data-t="1">B</button></div>
+            <span class="pnum">P2</span>
+            <button class="card-x" title="Remove this player" aria-label="Remove Player 2">×</button>
+          </div>
+          <div class="card-body">
+            <div class="tank-preview"><canvas width="144" height="96"></canvas></div>
+            <div class="looks">
+              <div class="colors" role="radiogroup" aria-label="Tank colour"></div>
+              <div class="hats" role="radiogroup" aria-label="Hat"></div>
+            </div>
+          </div>
+          <div class="ctrl">
+            <div class="ctrl-status"><span class="ctrl-icon"></span><div class="ctrl-text"><div class="ctrl-name">No controller</div><div class="ctrl-detail">Pick one below, or press a button on a free controller</div></div></div>
+            <select class="ctrl-select" aria-label="Controller" data-nav-commit>
+              <option value="none">No controller</option>
+              <option value="wifi">Phone (joined with the QR code)</option>
+              <option value="pad">Controller (Xbox, PlayStation, Switch, Wii Remote…)</option>
+              <option value="kbm">Keyboard + mouse</option>
+              <option value="arrows">Arrow keys</option>
+              <option value="cpu">Computer</option>
+            </select>
+            <button class="btn small ghost ctrl-allow-wii hidden">Allow a Wii Remote (first time only)</button>
+          </div>
+          <button class="btn ready-btn" disabled>Ready</button>
+        </div>
+        <div class="player-card hidden" data-player="2">
+          <div class="card-head">
+            <input class="pname" value="Player 3" maxlength="12" spellcheck="false" aria-label="Player 3 name">
+            <div class="seg team-seg teams-only hidden" aria-label="Team"><button data-t="0">A</button><button data-t="1">B</button></div>
+            <span class="pnum">P3</span>
+            <button class="card-x" title="Remove this player" aria-label="Remove Player 3">×</button>
+          </div>
+          <div class="card-body">
+            <div class="tank-preview"><canvas width="144" height="96"></canvas></div>
+            <div class="looks">
+              <div class="colors" role="radiogroup" aria-label="Tank colour"></div>
+              <div class="hats" role="radiogroup" aria-label="Hat"></div>
+            </div>
+          </div>
+          <div class="ctrl">
+            <div class="ctrl-status"><span class="ctrl-icon"></span><div class="ctrl-text"><div class="ctrl-name">No controller</div><div class="ctrl-detail">Pick one below, or press a button on a free controller</div></div></div>
+            <select class="ctrl-select" aria-label="Controller" data-nav-commit>
+              <option value="none">No controller</option>
+              <option value="wifi">Phone (joined with the QR code)</option>
+              <option value="pad">Controller (Xbox, PlayStation, Switch, Wii Remote…)</option>
+              <option value="kbm">Keyboard + mouse</option>
+              <option value="arrows">Arrow keys</option>
+              <option value="cpu">Computer</option>
+            </select>
+            <button class="btn small ghost ctrl-allow-wii hidden">Allow a Wii Remote (first time only)</button>
+          </div>
+          <button class="btn ready-btn" disabled>Ready</button>
+        </div>
+        <div class="player-card hidden" data-player="3">
+          <div class="card-head">
+            <input class="pname" value="Player 4" maxlength="12" spellcheck="false" aria-label="Player 4 name">
+            <div class="seg team-seg teams-only hidden" aria-label="Team"><button data-t="0">A</button><button data-t="1">B</button></div>
+            <span class="pnum">P4</span>
+            <button class="card-x" title="Remove this player" aria-label="Remove Player 4">×</button>
+          </div>
+          <div class="card-body">
+            <div class="tank-preview"><canvas width="144" height="96"></canvas></div>
+            <div class="looks">
+              <div class="colors" role="radiogroup" aria-label="Tank colour"></div>
+              <div class="hats" role="radiogroup" aria-label="Hat"></div>
+            </div>
+          </div>
+          <div class="ctrl">
+            <div class="ctrl-status"><span class="ctrl-icon"></span><div class="ctrl-text"><div class="ctrl-name">No controller</div><div class="ctrl-detail">Pick one below, or press a button on a free controller</div></div></div>
+            <select class="ctrl-select" aria-label="Controller" data-nav-commit>
+              <option value="none">No controller</option>
+              <option value="wifi">Phone (joined with the QR code)</option>
+              <option value="pad">Controller (Xbox, PlayStation, Switch, Wii Remote…)</option>
+              <option value="kbm">Keyboard + mouse</option>
+              <option value="arrows">Arrow keys</option>
+              <option value="cpu">Computer</option>
+            </select>
+            <button class="btn small ghost ctrl-allow-wii hidden">Allow a Wii Remote (first time only)</button>
+          </div>
+          <button class="btn ready-btn" disabled>Ready</button>
+        </div>
+        <div class="add-tile">
+          <button class="btn add-player" id="btn-add-player">+ Add player</button>
+          <button class="btn small ghost" id="btn-add-cpu">+ Add Computer</button>
+          <p>or scan the QR code with a phone, or press a button on a free controller</p>
+        </div>
+      </div>
+
+      <div class="match-panel">
+        <div class="mp-settings">
+          <div class="seg mode-seg" id="set-mode"><button data-v="duel">⚔ Battle</button><button data-v="campaign">★ Campaign</button><button data-v="survival">∞ Survival</button></div>
+          <div class="setting duel-only">
+            <label>Battle</label>
+            <div class="seg" id="set-battle"><button data-v="ffa">Free-for-all</button><button data-v="teams">Teams</button></div>
+          </div>
+          <div class="setting duel-only">
+            <label>First to</label>
+            <div class="seg" id="set-wins"><button data-v="3">3</button><button data-v="5">5</button><button data-v="7">7</button></div>
+          </div>
+          <div class="setting">
+            <label>Ammo</label>
+            <div class="seg" id="set-ammo"></div>
+          </div>
+          <div class="setting-pair">
+            <div class="setting">
+              <label>Power-ups</label>
+              <div class="seg" id="set-powerups"><button data-v="on">On</button><button data-v="off">Off</button></div>
+            </div>
+            <div class="setting">
+              <label>Mines</label>
+              <div class="seg" id="set-mines"><button data-v="on">On</button><button data-v="off">Off</button></div>
+            </div>
+          </div>
+          <div class="setting-pair">
+            <div class="setting">
+              <label>Arena effects</label>
+              <div class="seg" id="set-effects"><button data-v="on">On</button><button data-v="off">Off</button></div>
+            </div>
+            <div class="setting">
+              <label>Replays</label>
+              <div class="seg" id="set-replay"><button data-v="on">On</button><button data-v="off">Off</button></div>
+            </div>
+          </div>
+          <div class="setting-pair">
+            <div class="setting">
+              <label>Music</label>
+              <div class="seg" id="set-music"><button data-v="on">On</button><button data-v="off">Off</button></div>
+            </div>
+            <div class="setting">
+              <span class="help-btns"><button class="btn small ghost" id="btn-settings-lobby" aria-label="Settings">⚙</button><button class="btn small ghost help-btn" id="btn-help">How to play</button></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="mp-arena">
+          <h2>Match setup</h2>
+          <div class="campaign-only campaign-info hidden">
+            <p>Team up (or go solo) against <b>20 stages</b> of CPU tanks. Clear every enemy tank to advance. You share <b>3 lives</b>, with an extra one every 5 stages.</p>
+            <p class="campaign-best" id="campaign-best"></p>
+          </div>
+          <div class="survival-only campaign-info hidden">
+            <p>Endless waves of CPU tanks warp into one arena, each one bigger and tougher. Knocked out? You're back in a moment while the team has <b>lives</b> left (3, plus one every 5 waves).</p>
+            <p class="campaign-best" id="survival-best"></p>
+          </div>
+          <div class="arena-row no-campaign">
+            <canvas id="arena-preview" width="440" height="268"></canvas>
+            <div class="arena-side">
+              <select id="set-arena" aria-label="Arena"></select>
+              <p class="arena-effect" id="arena-effect"></p>
+            </div>
+          </div>
+          <div class="start-row">
+            <div class="join-box" id="join-box">
+              <canvas id="join-qr" class="qr" width="200" height="200"></canvas>
+              <div class="join-text">
+                <b id="join-title">Scan to join</b>
+                <span id="join-sub"></span>
+                <span class="join-url" id="join-url"></span>
+                <button class="btn small ghost hidden" id="join-other">Try another address</button>
+              </div>
+            </div>
+            <div class="start-col">
+              <button id="btn-start" class="btn big" disabled>Start match</button>
+              <p class="start-hint" id="start-hint">Give at least two players a controller.</p>
+            </div>
+          </div>
+          <p class="lobby-note" id="ble-note"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Settings -->
+  <section id="screen-settings" class="screen dim hidden">
+    <div class="panel settings">
+      <h2>Settings</h2>
+      <div class="app-only hidden">
+        <h3>Updates</h3>
+        <p class="set-version" id="app-version"></p>
+        <p class="set-status" id="update-status"></p>
+        <div class="row">
+          <button class="btn" id="btn-check-update">Check for updates</button>
+          <button class="btn hidden" id="btn-install-update">Update now</button>
+        </div>
+        <p class="set-note hidden" id="app-update-note"></p>
+        <h3>Window</h3>
+        <div class="row">
+          <button class="btn small ghost" id="btn-fullscreen">Full screen on / off (F11)</button>
+          <button class="btn small ghost" id="btn-quit-app">Quit Harris Party Pack</button>
+        </div>
+      </div>
+      <div class="browser-only">
+        <h3>Updates</h3>
+        <p>You're playing in a web browser. Get the <b>Ricochet Rumble app for Windows</b> from the
+          <a href="https://github.com/trout1758-cpu/Ricochet-Rumble/releases/latest" target="_blank" rel="noopener">Releases page</a>
+          to update with one click from this menu. (This copy updates with <code>git pull</code>.)</p>
+      </div>
+      <button class="btn ghost" id="btn-settings-close">Close</button>
+    </div>
+  </section>
+
+  <!-- Pause -->
+  <section id="screen-pause" class="screen dim hidden">
+    <div class="panel">
+      <h2>Paused</h2>
+      <p class="pause-reason"></p>
+      <div class="reconnect">
+        <button class="btn small hidden" data-reconnect="0">Re-pair Player 1’s phone</button>
+        <button class="btn small hidden" data-reconnect="1">Re-pair Player 2’s phone</button>
+      </div>
+      <button class="btn" id="btn-resume">Resume</button>
+      <button class="btn ghost" id="btn-quit">Quit to lobby</button>
+      <p class="hint">Press pause on a controller or <kbd>Esc</kbd> to resume.</p>
+    </div>
+  </section>
+
+  <!-- Results -->
+  <section id="screen-results" class="screen dim hidden">
+    <div class="panel results">
+      <div class="trophy" aria-hidden="true"></div>
+      <h2 class="winner">Player 1 wins!</h2>
+      <p class="final-score"></p>
+      <table class="stats"></table>
+      <div class="row">
+        <button class="btn" id="btn-rematch">Rematch</button>
+        <button class="btn ghost" id="btn-lobby">Lobby</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Help -->
+  <section id="screen-help" class="screen dim hidden">
+    <div class="panel help">
+      <h2>How to play</h2>
+      <div class="help-cols">
+        <div>
+          <h3>Modes &amp; power-ups</h3>
+          <ul>
+            <li><b>Battle:</b> 2–4 players, <b>Free-for-all</b> or <b>Teams</b> (pick A or B on each card). First to win the set number of rounds. Any player can be the <b>Computer</b>.</li>
+            <li><b>Co-op campaign:</b> 1–4 players vs 20 stages of CPU tanks, 3 shared lives (+1 every 5 stages). Friendly fire is on!</li>
+            <li><b>Survival:</b> endless, growing waves in one arena. Knocked-out players respawn while the team has lives.</li>
+            <li><b>Power-ups:</b> shield (blocks a hit), turbo, triple shot, super bounce, rapid fire. Drive over them.</li>
+            <li><b>Hats:</b> unlock them with achievements and pick one on your player card.</li>
+            <li><b>Menus with a controller:</b> the D-pad moves your highlight and <b>A</b> (✕ on PlayStation) presses it. Pressing a drop-down (like the arena) opens a big list to pick from; B cancels. The trigger (RT / R2 / ZR, or B on a Wii Remote) is always <b>Ready</b>. The first player can reach the whole screen; everyone else sets up their own card. Start starts the match.</li>
+            <li><b>TV remote / keyboard:</b> on Android TV the remote's arrows and OK move a <b>Remote</b> highlight and press buttons (Back closes menus); on a computer the arrow keys and Enter do the same when nobody plays with the arrow keys.</li>
+            <li><b>More players:</b> press a button on a free gamepad or Wii Remote to join, or use <b>+ Add player</b> / <b>+ Add Computer</b>.</li>
+          </ul>
+          <h3>Rules</h3>
+          <ul>
+            <li>One hit destroys a tank. Last tank rolling wins the round.</li>
+            <li>Shells ricochet off blocks — and they can hit <b>you</b> too.</li>
+            <li>You only have a few shells in the air at a time.</li>
+            <li>Shells cancel each other out when they collide.</li>
+            <li>Mines blink, then blow up. They go off early if the enemy drives close or someone shoots them. Blasts clear crates.</li>
+            <li>Pits stop tanks, but shells fly straight over.</li>
+            <li>Most themes add a twist: ice, black holes, eruptions, tides, bouncy blocks, sandstorms or regrowing planters (switch them off in the lobby).</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Phone controller</h3>
+          <ul>
+            <li><b>Any phone (iPhone or Android):</b> scan the lobby's <b>Scan to join</b> QR code with the phone's camera. Phones join in the order they scan, on the next open spot (up to four). The phone must be on the same Wi-Fi as this computer.</li>
+            <li><b>Left thumb:</b> drag to drive.</li>
+            <li><b>Right thumb:</b> drag to aim, let go to fire. Tap to fire where the turret points. Slide back to the middle to cancel.</li>
+            <li><b>Mine</b> is the button in the top middle; <b>Pause</b> is top right.</li>
+            <li>In the lobby, a Wi-Fi phone shows your own player card: tap your colour, hat and team, type your name, then tap <b>Ready</b>.</li>
+          </ul>
+          <h3>Wii Remote + Nunchuk</h3>
+          <ul>
+            <li>Plug in the <b>Mayflash DolphinBar</b>, set it to <b>mode 4</b> (press its mode button until LED 4 lights), and sync each Wii Remote to it (press the bar's sync button, then the red button on the remote). Put the bar above or below the screen; it is the sensor bar too.</li>
+            <li>Pick <b>Wii Remote + Nunchuk (DolphinBar)</b> in a player card's controller menu. The first time, the browser asks you to allow “Nintendo RVL-CNT-01”. If several remotes are free, press A on the one you want.</li>
+            <li><b>Nunchuk stick:</b> drive. <b>Point at the screen:</b> aim (needs a sensor bar — without one, tilt the remote to aim).</li>
+            <li><b>B</b> or <b>Z</b> fire, <b>A</b> or <b>C</b> mine, <b>+</b> pause. In menus, point and press <b>A</b> to click.</li>
+          </ul>
+          <h3>Keyboard &amp; gamepad</h3>
+          <ul>
+            <li><b>Keys + mouse:</b> WASD drive, mouse aim, click fire, Space / right-click mine.</li>
+            <li><b>Arrow keys:</b> arrows drive, <kbd>,</kbd> <kbd>.</kbd> turn turret, <kbd>/</kbd> or <kbd>Enter</kbd> fire, <kbd>Right Shift</kbd> mine.</li>
+            <li><b>Controllers:</b> pick <b>Controller</b> on a player card, then press a button on the one you want (Xbox, PlayStation, Switch Pro, Joy-Cons, other gamepads, or a Wii Remote). Or just press a button on a free controller to join. <b>Xbox / PlayStation / Switch controllers:</b> left stick (or D-pad) drive, right stick aim. Fire: RT/RB/A (Xbox), R2/R1/✕ (PlayStation), ZR/R/B (Switch). Mine: LT/LB/B, L2/L1/○, ZL/L/A. Start/Options/+ pauses.</li>
+            <li><b>Other gamepads and single Joy-Cons:</b> stick or D-pad drives; with no second stick the turret points the way you drive.</li>
+          </ul>
+        </div>
+      </div>
+      <button class="btn" id="btn-help-close">Got it</button>
+    </div>
+  </section>
+
+  <div id="toasts" aria-live="polite"></div>
+  <div id="fps" class="hidden"></div>
+
+  <script src="js/pack-glue.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/util.js"></script>
+  <script src="js/protocol.js"></script>
+  <script src="js/arenas.js"></script>
+  <script src="js/ai.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/campaign.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/replay.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/ble.js"></script>
+  <script src="js/wiimote.js"></script>
+  <script src="js/menunav.js"></script>
+  <script src="js/vendor/qrcode.js"></script>
+  <script src="js/wifi.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

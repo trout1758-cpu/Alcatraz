@@ -10,6 +10,7 @@ const { start } = require('./lib/server');
 const { Updater, REPO } = require('./lib/updater');
 
 const NAME = 'Harris Party Pack';
+const NINTENDO = 0x057e; // Wii Remotes and the DolphinBar (Ricochet Rumble)
 const MAC = process.platform === 'darwin';
 
 if (!app.requestSingleInstanceLock()) {
@@ -50,6 +51,37 @@ function createWindow() {
   win.webContents.on('will-navigate', (e, url) => {
     if (!url.startsWith(`http://localhost:${port}/`)) { e.preventDefault(); if (/^https:\/\//.test(url)) shell.openExternal(url); }
   });
+
+  // ---- Bluetooth (Ricochet Rumble's old phone app): pick the first matching phone ----
+  let btPick = null;
+  win.webContents.on('select-bluetooth-device', (event, devices, callback) => {
+    event.preventDefault();
+    if (devices.length) {
+      if (btPick) clearTimeout(btPick.timer);
+      btPick = null;
+      callback(devices[0].deviceId);
+    } else if (!btPick) {
+      // keep scanning for a while; the list fills in as phones are found
+      btPick = { timer: setTimeout(() => { btPick = null; callback(''); }, 20000) };
+    }
+  });
+}
+
+// Ricochet Rumble: Wii Remotes (direct or through a DolphinBar in mode 4) and
+// Bluetooth phones connect without the browser's device pickers.
+function setupDevices() {
+  const ses = session.defaultSession;
+  ses.setPermissionCheckHandler((wc, permission) => ['hid', 'bluetooth', 'media', 'fullscreen', 'clipboard-sanitized-write'].includes(permission));
+  ses.setDevicePermissionHandler((details) => {
+    if (details.deviceType === 'hid') return details.device.vendorId === NINTENDO;
+    return details.deviceType === 'bluetooth';
+  });
+  ses.on('select-hid-device', (event, details, callback) => {
+    event.preventDefault();
+    const dev = details.deviceList.find((d) => d.vendorId === NINTENDO);
+    callback(dev ? dev.deviceId : '');
+  });
+  ses.setPermissionRequestHandler((wc, permission, cb) => cb(['fullscreen', 'clipboard-sanitized-write', 'hid', 'bluetooth', 'media'].includes(permission)));
 }
 
 // A Mac app needs its menu for Cmd+Q, Cmd+C/V and full screen.
@@ -97,7 +129,7 @@ function friendly(e) {
 app.whenReady().then(async () => {
   updater = new Updater({ bundledDir: bundledWeb(), dataDir: app.getPath('userData'), appVersion: app.getVersion(), fetch: (u, o) => net.fetch(u, o) });
   webDir = updater.current().dir;
-  session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => cb(['fullscreen', 'clipboard-sanitized-write'].includes(permission)));
+  setupDevices();
   setupMenu();
   setupIpc();
   ({ port } = await start({ root: () => webDir }));
