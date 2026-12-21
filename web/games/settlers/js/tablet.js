@@ -11,7 +11,7 @@ import { createFx } from './view/fx.js';
 import { createSealife } from './view/sealife.js';
 import { createCards } from './view/cards.js';
 
-const { TABLE, RULES, SEATS, PACK, BOARD } = window;
+const { TABLE, RULES, SEATS, PACK, BOARD, MUSIC } = window;
 const SAVE = 'settlers-save';
 const $ = (id) => document.getElementById(id);
 const sfx = createSfx();
@@ -98,6 +98,8 @@ function emit(ev) {
       $('lobby').classList.add('hidden');
       $('win').classList.add('hidden');
       sfx.play('start');
+      MUSIC.play('island');
+      MUSIC.sting('start');
       break;
     case 'throw': {
       sfx.play('dice');
@@ -113,7 +115,7 @@ function emit(ev) {
       diceBusy.then(() => { for (const e of ev.events) story(e); });
       break;
     case 'over':
-      diceBusy.then(() => setTimeout(showWin, 900));
+      diceBusy.then(() => setTimeout(() => { showWin(); MUSIC.sting('win'); MUSIC.play('lobby'); }, 900));
       break;
     default:
   }
@@ -345,6 +347,7 @@ function offerResume() {
     for (const info of padInfo.values()) T.join(info);
     showIsland(T.state.board);
     $('lobby').classList.add('hidden');
+    MUSIC.play('island');
     lastActor = null;
     schedule();
   };
@@ -419,7 +422,8 @@ function drawJoin(url) {
 setInterval(() => { for (const pad of pads) send(pad, { t: 'hb' }); }, 1000);
 setInterval(() => T.tick(), 250);
 
-PACK.bar(document.body, { rules: $('rules') });
+PACK.bar(document.body, { music: true, rules: $('rules') });
+MUSIC.play('lobby');
 drawLobby();
 offerResume();
 connect();

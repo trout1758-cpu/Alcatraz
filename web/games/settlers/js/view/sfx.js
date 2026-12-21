@@ -15,6 +15,44 @@ export function createSfx() {
     master = ctx.createGain();
     master.gain.value = vol();
     master.connect(ctx.destination);
+    startAmbience();
+  }
+
+  // ---- the island's own sound: waves washing in and out, now and then a gull or a bird ----
+  let amb = null;
+  function startAmbience() {
+    // a few seconds of brown-ish noise, looped, through a low filter: the sea
+    const len = ctx.sampleRate * 4;
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.5; }
+    const src = ctx.createBufferSource();
+    src.buffer = buf; src.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 520;
+    const g = ctx.createGain();
+    g.gain.value = 0.05;
+    // slow swells, a wave every seven seconds or so
+    const lfo = ctx.createOscillator(), depth = ctx.createGain();
+    lfo.frequency.value = 0.14; depth.gain.value = 0.035;
+    lfo.connect(depth).connect(g.gain);
+    src.connect(lp).connect(g).connect(master);
+    src.start(); lfo.start();
+    amb = { g };
+    const later = (fn, min, max) => setTimeout(() => { fn(); later(fn, min, max); }, (min + Math.random() * (max - min)) * 1000);
+    later(gull, 9, 22);
+    later(bird, 5, 13);
+  }
+  function gull() {
+    if (!ctx || ctx.state !== 'running') return;
+    const n = 2 + ((Math.random() * 2) | 0);
+    for (let i = 0; i < n; i++) tone('sine', [1500 - i * 60, 950], i * 0.26, 0.22, 0.03);
+  }
+  function bird() {
+    if (!ctx || ctx.state !== 'running') return;
+    const base = 2600 + Math.random() * 900;
+    for (let i = 0; i < 3 + ((Math.random() * 3) | 0); i++) tone('sine', [base, base * 1.25], i * 0.09, 0.06, 0.018);
   }
 
   // a single note: type, frequency (or [from, to]), start offset, length, loudness
