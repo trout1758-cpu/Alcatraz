@@ -40,6 +40,19 @@ const GEO = {
   pawnHead: new THREE.SphereGeometry(0.09, 14, 10),
   shade: (() => { const g = new THREE.CircleGeometry(0.84, 6); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI / 6); return g; })(),
   // a little wooden boat: a hull with a raised stern, a mast and a square sail
+  // a bridge's deck planks and rails, a camel's parts, a raider's helmet and axe
+  plank: new THREE.BoxGeometry(0.12, 0.018, 0.075),
+  rail: new THREE.BoxGeometry(0.014, 0.016, 0.088),
+  pier: new THREE.BoxGeometry(0.11, 0.07, 0.035),
+  camelBody: new THREE.SphereGeometry(0.05, 8, 6),
+  camelNeck: new THREE.CylinderGeometry(0.013, 0.019, 0.1, 6),
+  camelHead: new THREE.BoxGeometry(0.026, 0.026, 0.055),
+  camelLeg: new THREE.CylinderGeometry(0.008, 0.007, 0.085, 5),
+  rug: new THREE.BoxGeometry(0.085, 0.02, 0.05),
+  horn: new THREE.ConeGeometry(0.018, 0.07, 6),
+  helm: new THREE.SphereGeometry(0.097, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2),
+  haft: new THREE.CylinderGeometry(0.01, 0.01, 0.4, 5),
+  axe: new THREE.BoxGeometry(0.1, 0.08, 0.015),
   hull: (() => {
     const s = new THREE.Shape();
     s.moveTo(-0.2, 0.07); s.lineTo(-0.17, 0.0); s.quadraticCurveTo(0, -0.03, 0.17, 0.0); s.lineTo(0.24, 0.09);
@@ -76,6 +89,11 @@ const DOOR = new THREE.MeshStandardMaterial({ color: '#3a2a1c', roughness: 0.8 }
 const CANVAS = new THREE.MeshStandardMaterial({ color: '#f3ead2', roughness: 0.9, side: THREE.DoubleSide });
 const BLACK_SAIL = new THREE.MeshStandardMaterial({ color: '#1c1c20', roughness: 0.9, side: THREE.DoubleSide });
 const PIRATE_HULL = new THREE.MeshStandardMaterial({ color: '#2f2a28', roughness: 0.55 });
+const CAMEL = new THREE.MeshStandardMaterial({ color: '#c99a5b', roughness: 0.8 });
+const RUG = new THREE.MeshStandardMaterial({ color: '#b8322a', roughness: 0.9 });
+const RAIDER = new THREE.MeshStandardMaterial({ color: '#7d2f22', roughness: 0.6 });
+const IRON = new THREE.MeshStandardMaterial({ color: '#8b9096', roughness: 0.4, metalness: 0.5 });
+const HORN = new THREE.MeshStandardMaterial({ color: '#efe3c8', roughness: 0.7 });
 const GHOST_ROBBER = new THREE.MeshStandardMaterial({ color: '#2b2b30', transparent: true, opacity: 0.45, depthWrite: false });
 
 // returns the group and, for buildings, where the chimney top is (for smoke)
@@ -99,6 +117,33 @@ export function shape(kind, color, ghost) {
     add(GEO.chimney, 0.14, 0.26, -0.06);
     if (!ghost) { add(GEO.door, 0.05, 0.035, 0.121, DOOR); add(GEO.door, -0.12, 0.2, 0.076, DOOR).scale.set(0.6, 0.5, 1); }
     chimney = new THREE.Vector3(0.14, 0.32, -0.06);
+  } else if (kind === 'bridge') {
+    // an arched wooden bridge in the player's colour, the length of a road
+    const N = 7;
+    for (let i = 0; i < N; i++) {
+      const z = (i - (N - 1) / 2) * 0.082, k = z / 0.29, y = 0.03 + 0.075 * (1 - k * k), tilt = (0.15 * k) / 0.29;
+      add(GEO.plank, 0, y, z).rotation.x = tilt;
+      for (const x of [-0.056, 0.056]) add(GEO.rail, x, y + 0.05, z).rotation.x = tilt;
+    }
+    for (const z of [-0.2, 0.2]) add(GEO.pier, 0, 0.02, z);
+  } else if (kind === 'camel') {
+    const c = ghost ? m : CAMEL;
+    add(GEO.camelBody, 0, 0.115, 0, c).scale.set(0.75, 0.8, 1.35);
+    add(GEO.camelBody, 0, 0.155, -0.005, c).scale.set(0.45, 0.75, 0.5);
+    add(GEO.camelNeck, 0, 0.155, 0.075, c).rotation.x = 0.5;
+    add(GEO.camelHead, 0, 0.205, 0.11, c);
+    for (const x of [-0.022, 0.022]) for (const z of [-0.042, 0.042]) add(GEO.camelLeg, x, 0.043, z, c);
+    if (!ghost) add(GEO.rug, 0, 0.142, -0.005, RUG);
+    g.scale.setScalar(1.25);
+  } else if (kind === 'raider') {
+    add(GEO.pawnBody, 0, 0, 0, RAIDER);
+    add(GEO.pawnHead, 0, 0.5, 0, HORN);
+    add(GEO.helm, 0, 0.51, 0, IRON);
+    add(GEO.horn, -0.1, 0.56, 0, HORN).rotation.z = 0.7;
+    add(GEO.horn, 0.1, 0.56, 0, HORN).rotation.z = -0.7;
+    add(GEO.haft, 0.15, 0.24, 0.04, DOOR);
+    add(GEO.axe, 0.19, 0.4, 0.04, IRON);
+    g.scale.setScalar(0.62);
   } else if (kind === 'ship' || kind === 'pirate') {
     // the hull in the player's colour with a cream sail; the pirate all in black, bigger
     const pirate = kind === 'pirate';
@@ -136,9 +181,37 @@ export function createPieces(world, island, fx) {
   let shadeHex = -1, shadeFrom = 0;
 
   function put(obj, kind, at) {
-    if (kind === 'road') { obj.position.copy(island.edgePos(at, PIECE_Y)); obj.rotation.y = island.edgeAngle(at); }
+    if (kind === 'road' || kind === 'bridge') { obj.position.copy(island.edgePos(at, PIECE_Y)); obj.rotation.y = island.edgeAngle(at); }
+    else if (kind === 'camel') {
+      // walks beside the road, if there is one
+      const a = island.edgeAngle(at);
+      obj.position.copy(island.edgePos(at, PIECE_Y));
+      const side = island.landSide(at);
+      obj.position.x += side.x; obj.position.z += side.z;
+      obj.rotation.y = a;
+    } else if (kind === 'raider') {
+      const [hex, i] = at.split('.').map(Number);
+      obj.position.copy(island.raiderPos(hex, i));
+      obj.rotation.y = i ? 0.5 : -0.3;
+    }
     else if (kind === 'ship') { obj.position.copy(island.shipPos(at)); obj.rotation.y = island.edgeAngle(at); }
     else obj.position.copy(island.vertexPos(at, PIECE_Y));
+  }
+
+  // tiles the raiders have overrun (Barbarian raids) are scorched red
+  const scorch = new Map();
+  const SCORCH = new THREE.MeshBasicMaterial({ color: '#7a1408', transparent: true, opacity: 0.36, depthWrite: false });
+  function syncScorch(state) {
+    const now = new Set(Object.keys(state.raids || {}).filter((h) => window.RULES.overrun(state, h)));
+    for (const [h, o] of scorch) if (!now.has(h)) { root.remove(o); scorch.delete(h); }
+    for (const h of now) {
+      if (scorch.has(h)) continue;
+      const o = new THREE.Mesh(GEO.shade, SCORCH);
+      o.renderOrder = 1;
+      o.position.copy(island.hexPos(+h, TILE_H - 0.036));
+      root.add(o);
+      scorch.set(h, o);
+    }
   }
 
   // the pirate (Seafarers): off the board until a 7 sends him somewhere, then he sails over
@@ -161,7 +234,13 @@ export function createPieces(world, island, fx) {
 
   function sync(state, colors, instant = false) {
     const want = new Map();
-    for (const [e, seat] of Object.entries(state.roads)) want.set(`road:${e}:${seat}`, { kind: 'road', at: +e, seat });
+    for (const [e, seat] of Object.entries(state.roads)) {
+      const kind = state.bridges && state.bridges[e] !== undefined ? 'bridge' : 'road';
+      want.set(`${kind}:${e}:${seat}`, { kind, at: +e, seat });
+    }
+    for (const e of state.camels || []) want.set(`camel:${e}:-`, { kind: 'camel', at: e, seat: null });
+    for (const [h, n] of Object.entries(state.raids || {})) for (let k = 0; k < n; k++) want.set(`raider:${h}.${k}:-`, { kind: 'raider', at: `${h}.${k}`, seat: null });
+    syncScorch(state);
     for (const [e, seat] of Object.entries(state.ships || {})) want.set(`ship:${e}:${seat}`, { kind: 'ship', at: +e, seat });
     for (const [v, b] of Object.entries(state.buildings)) want.set(`${b.kind}:${v}:${b.seat}`, { kind: b.kind, at: +v, seat: b.seat });
     for (const [k, p] of placed) if (!want.has(k)) { root.remove(p.obj); placed.delete(k); }

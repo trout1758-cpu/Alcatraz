@@ -62,7 +62,7 @@ test('a Seafarers game: home island as usual, fog hidden, 12 points to win, 15 s
   // with 5-6 players it is the big island out at sea, with the big bank
   const both = RULES.newGame({ seats: 6, layout: 'beginner', tokens: 'spiral', seed: 1, expansions: { fiveSix: true, seafarers: true } });
   assert.equal(both.board.size, 'bigsea');
-  assert.deepEqual(both.expansions, { fiveSix: true, seafarers: true });
+  assert.deepEqual(Object.keys(both.expansions).filter((k) => both.expansions[k]), ['fiveSix', 'seafarers']);
   assert.equal(both.bank.wood, 24);
   assert.equal(both.win, 12);
   assert.equal(both.board.terrain.filter((t) => t === 'fog').length, 14);
@@ -307,12 +307,12 @@ test('the lobby: Seafarers and 5-6 players tick together, and a fifth player kee
   const T = TABLE.create({ send() {}, emit() {}, now: () => 0, seed: 1 });
   assert.equal(T.setExpansion('seafarers', true), true);
   assert.equal(T.setExpansion('fiveSix', true), true);
-  assert.deepEqual(T.opts.expansions, { fiveSix: true, seafarers: true });
+  assert.deepEqual(Object.keys(T.opts.expansions).filter((k) => T.opts.expansions[k]), ['fiveSix', 'seafarers']);
   T.setExpansion('fiveSix', false);
   for (let i = 0; i < 4; i++) T.addCpu();
   assert.equal(T.most(), 4);
   T.addCpu();
-  assert.deepEqual(T.opts.expansions, { fiveSix: true, seafarers: true });
+  assert.deepEqual(Object.keys(T.opts.expansions).filter((k) => T.opts.expansions[k]), ['fiveSix', 'seafarers']);
   assert.equal(T.start(), true);
   assert.equal(T.state.board.size, 'bigsea');
 });

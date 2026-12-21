@@ -1,6 +1,7 @@
 // Settlers — the island: hex tiles with little low-poly scenery, number tokens,
 // harbors, and the glowing spots a player can tap. With Seafarers: open sea tiles (a
-// faint hex line on the water), fog banks over the islets, and gold fields.
+// faint hex line on the water), fog banks over the islets, and gold fields. With the
+// Traders & Barbarians boxes: rivers, the lake, fishing grounds and the caravans' camp.
 import * as THREE from '../vendor/three.module.min.js';
 import { toWorld, SEA_Y } from './world.js';
 
@@ -18,6 +19,7 @@ const TERRAIN = {
   mountains: { top: '#8d939b', side: '#545a62' },
   desert: { top: '#e6a75a', side: '#b77a3e' },
   gold: { top: '#b98a3e', side: '#6a4b2a' },
+  lake: { top: '#7fb35a', side: '#5b4630' },
 };
 // painted ground for each terrain: a base colour with soft blotches and, for sand, swirling
 // dune streaks. Drawn once per terrain and shared.
@@ -28,6 +30,7 @@ const PAINT = {
   hills: { base: '#b9653c', spots: ['#c97447', '#a65532', '#8f4a2c'], n: 60 },
   mountains: { base: '#8a8f94', spots: ['#9aa0a6', '#7a7f85', '#6d7a5c'], n: 60 },
   desert: { base: '#e6a75a', spots: ['#f0bd72', '#d8924a'], n: 20, swirl: true },
+  lake: { base: '#86b85c', spots: ['#94c667', '#76a850', '#c9b878'], n: 60 },
   gold: { base: '#9c7a45', spots: ['#b08a4e', '#8a6a3a', '#c9a45a'], n: 60, stream: true },
 };
 const paintCache = new Map();
@@ -153,11 +156,108 @@ const GEO = {
   sluice: new THREE.BoxGeometry(0.34, 0.03, 0.08),
   pan: new THREE.CylinderGeometry(0.06, 0.045, 0.02, 12),
   puff: new THREE.IcosahedronGeometry(0.3, 2),
+  reed: new THREE.CylinderGeometry(0.006, 0.008, 0.16, 4),
+  reedTop: new THREE.CylinderGeometry(0.013, 0.013, 0.05, 6),
+  lily: (() => { const c = new THREE.CircleGeometry(0.04, 9, 0.5, 5.6); c.rotateX(-Math.PI / 2); return c; })(),
+  float: new THREE.SphereGeometry(0.035, 8, 6),
+  fish: (() => { const b = new THREE.SphereGeometry(0.05, 8, 6); b.scale(1.5, 0.75, 0.5); return b; })(),
+  fishTail: (() => { const t = new THREE.ConeGeometry(0.035, 0.05, 4); t.rotateZ(-Math.PI / 2); t.scale(1, 1, 0.4); return t; })(),
+  tent: new THREE.ConeGeometry(0.13, 0.17, 4),
+  pond: (() => {
+    // a pond with a wavy shore
+    const s = new THREE.Shape();
+    for (let i = 0; i <= 40; i++) {
+      const a = (i / 40) * Math.PI * 2, r = 0.55 + Math.sin(a * 3 + 1) * 0.045 + Math.sin(a * 5) * 0.025;
+      if (i) s.lineTo(Math.cos(a) * r, Math.sin(a) * r); else s.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    const g = new THREE.ShapeGeometry(s); g.rotateX(-Math.PI / 2); return g;
+  })(),
   seaLine: (() => { const g = new THREE.RingGeometry(0.93, 0.975, 6, 1); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI / 6); return g; })(),
 };
 const GOLD = new THREE.MeshStandardMaterial({ color: '#ffc935', metalness: 0.85, roughness: 0.28, emissive: '#a86a00', emissiveIntensity: 0.25, flatShading: true });
 const SEA_LINE = new THREE.MeshBasicMaterial({ color: '#d8f1f7', transparent: true, opacity: 0.22, depthWrite: false });
 const FOG = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, emissive: '#c4d3dc', emissiveIntensity: 0.45 });
+
+const WATER = new THREE.MeshStandardMaterial({ color: '#3f9cc0', roughness: 0.25, metalness: 0.1 });
+const SHORE = new THREE.MeshStandardMaterial({ color: '#d9c48e', roughness: 0.95 });
+
+// river water: pale streaks that drift downstream (the frame loop slides the texture)
+const riverTex = (() => {
+  const c = document.createElement('canvas');
+  c.width = 32; c.height = 128;
+  const x = c.getContext('2d');
+  x.fillStyle = '#3f9cc0';
+  x.fillRect(0, 0, 32, 128);
+  const rnd = rand(11);
+  for (let i = 0; i < 16; i++) {
+    x.fillStyle = i % 3 ? '#63b8d6' : '#c4ebf5';
+    x.globalAlpha = 0.5;
+    const y = rnd() * 128, h = 8 + rnd() * 18, px = 3 + rnd() * 24;
+    x.fillRect(px, y, 2, h);
+    x.fillRect(px, y - 128, 2, h); // wraps round
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapT = THREE.RepeatWrapping;
+  return t;
+})();
+const RIVER = new THREE.MeshStandardMaterial({ map: riverTex, roughness: 0.3, metalness: 0.1, side: THREE.DoubleSide });
+const BANK = new THREE.MeshStandardMaterial({ color: '#cdb27a', roughness: 0.95, side: THREE.DoubleSide });
+
+// where a river runs over one tile: points from where it comes in (or its spring) to where
+// it leaves, in tile coordinates, curving round the number token
+function riverLine(from, to) {
+  const R0 = 0.48; // clear of the token
+  const out = Math.atan2(to.z, to.x);
+  // the short way round the token (a spring starts a third of the way round)
+  let turn = from ? Math.atan2(from.z, from.x) - out : 2.1;
+  turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+  const at = (d, r) => new THREE.Vector3(Math.cos(out + d) * r, 0, Math.sin(out + d) * r);
+  const ease = 0.42 * Math.sign(turn);
+  const pts = [];
+  // straight in and out over the tile's sides, a smooth bend between
+  if (from) pts.push(at(turn, 0.866), at(turn, 0.74));
+  const a0 = from ? turn - ease : turn;
+  for (let i = 0; i <= 4; i++) pts.push(at(a0 + (ease - a0) * (i / 4), R0));
+  pts.push(at(0, 0.74), at(0, 0.866));
+  return new THREE.CatmullRomCurve3(pts, false, 'centripetal').getSpacedPoints(40).map((p) => ({ x: p.x, z: p.z }));
+}
+// how far a point is from the tile's middle, measured to its nearest side
+const inTile = (x, z) => Math.max(...[0, 60, 120, 180, 240, 300].map((d) => x * Math.cos((d * Math.PI) / 180) + z * Math.sin((d * Math.PI) / 180)));
+// a flat ribbon along the points, lying on the slab and dropping onto the frame at its edge
+function ribbon(pts, half, lift) {
+  const pos = [], uv = [], idx = [];
+  let len = 0;
+  pts.forEach((p, i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+    const dl = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const nx = -(b.z - a.z) / dl, nz = (b.x - a.x) / dl;
+    if (i) len += Math.hypot(p.x - a.x, p.z - a.z);
+    const w = half * (p.w === undefined ? 1 : p.w);
+    const y = p.y !== undefined ? p.y : (inTile(p.x, p.z) < 0.75 ? TILE_H - 0.05 : FRAME_H - 0.05) + lift;
+    pos.push(p.x + nx * w, y, p.z + nz * w, p.x - nx * w, y, p.z - nz * w);
+    uv.push(0, len, 1, len);
+    if (i) { const k = i * 2; idx.push(k - 2, k, k - 1, k - 1, k, k + 1); }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  // the strip may wind either way: it is always lit from above
+  const n = g.attributes.normal;
+  for (let i = 0; i < n.count; i++) if (n.getY(i) < 0) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
+  return g;
+}
+
+function littleFish(color) {
+  const f = new THREE.Group();
+  f.add(mesh(GEO.fish, mat(color), false));
+  const tail = mesh(GEO.fishTail, mat(color), false);
+  tail.position.x = -0.085;
+  f.add(tail);
+  return f;
+}
 
 // a point inside the hex, away from the middle (the token) and the corners
 function spot(rnd, minR = 0.4, maxR = 0.68) {
@@ -321,6 +421,27 @@ function scenery(kind, rnd, top, movers, smoke) {
     add(mesh(GEO.pan, mat('#5b5048')), px, pz, 0.012);
     for (let i = 0; i < 4; i++) add(mesh(GEO.nugget, GOLD, false), px + (rnd() - 0.5) * 0.05, pz + (rnd() - 0.5) * 0.05, 0.03).scale.setScalar(0.5);
     for (let i = 0; i < 5; i++) { const [x, z] = spot(rnd, 0.3, 0.7); add(mesh(GEO.tuft, mat('#7d9a45'), false), x, z, 0.02); }
+  } else if (kind === 'lake') {
+    // a pond with reeds, lily pads and fish that leap now and then
+    const shore = add(mesh(GEO.pond, SHORE, false), 0, 0, 0.003);
+    shore.scale.set(1.09, 1, 1.09);
+    add(mesh(GEO.pond, WATER, false), 0, 0, 0.007);
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + rnd() * 0.3, r = 0.58 + rnd() * 0.07;
+      const reed = new THREE.Group();
+      const stem = mesh(GEO.reed, mat('#5d8f3c')); stem.position.y = 0.08;
+      const tip = mesh(GEO.reedTop, mat('#7a4f2a'), false); tip.position.y = 0.15;
+      reed.add(stem, tip);
+      reed.scale.setScalar(0.7 + rnd() * 0.5);
+      add(reed, Math.cos(a) * r, Math.sin(a) * r);
+      movers.push({ kind: 'sway', o: reed, phase: rnd() * 6 });
+    }
+    for (let i = 0; i < 6; i++) { const a = rnd() * 6.28; add(mesh(GEO.lily, mat('#4f9a45', { side: THREE.DoubleSide }), false), Math.cos(a) * 0.45, Math.sin(a) * 0.45, 0.012).rotation.y = rnd() * 6; }
+    for (let i = 0; i < 2; i++) {
+      const a = i * 3 + rnd() * 2;
+      const f = add(littleFish('#f0a04a'), Math.cos(a) * 0.43, Math.sin(a) * 0.43);
+      movers.push({ kind: 'leap', o: f, base: top, high: 0.16, phase: rnd() * 5, turn: rnd() * 6 });
+    }
   }
   return g;
 }
@@ -357,6 +478,36 @@ function tokenTexture(n) {
   x.fillText(String(n), 64, 56);
   const p = PIPS[n];
   for (let i = 0; i < p; i++) { x.beginPath(); x.arc(64 + (i - (p - 1) / 2) * 11, 100, 4, 0, Math.PI * 2); x.fill(); }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+// the lake's token and a fishing ground's sign: a fish over the numbers that pay
+function fishTexture(nums, round) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const x = c.getContext('2d');
+  x.fillStyle = round ? '#e2f3f8' : '#f3e6c4';
+  x.beginPath(); x.arc(128, 128, 128, 0, Math.PI * 2); x.fill();
+  x.strokeStyle = '#2a7fa3'; x.lineWidth = 14;
+  x.beginPath(); x.arc(128, 128, 114, 0, Math.PI * 2); x.stroke();
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.font = '84px sans-serif';
+  x.fillText('🐟', 128, 82);
+  const red = nums.length === 1 && (nums[0] === 6 || nums[0] === 8);
+  x.fillStyle = red ? '#b3261e' : '#2b2118';
+  if (nums.length === 1) {
+    x.font = 'bold 92px Georgia, serif';
+    x.fillText(String(nums[0]), 128, 168);
+    const p = PIPS[nums[0]];
+    for (let i = 0; i < p; i++) { x.beginPath(); x.arc(128 + (i - (p - 1) / 2) * 20, 220, 7, 0, Math.PI * 2); x.fill(); }
+  } else {
+    x.font = 'bold 52px Georgia, serif';
+    x.fillText(nums.slice(0, 2).join('  '), 128, 146);
+    x.fillText(nums.slice(2).join(' '), 128, 200);
+  }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
@@ -434,6 +585,83 @@ export function buildIsland(world, board, fx = null) {
     return tile;
   }
 
+  // Rivers: hex id -> the points its river follows over the tile
+  const streams = new Map();
+  for (const r of board.rivers || []) {
+    r.hexes.forEach((id, i) => {
+      const h = g.hexes[id];
+      const at = (e) => ({ x: g.edges[e].x - h.x, z: g.edges[e].y - h.y });
+      streams.set(id, { pts: riverLine(i ? at(r.edges[i - 1]) : null, at(r.edges[i])), spring: i === 0, mouth: i === r.hexes.length - 1 });
+    });
+  }
+  // the water itself, with sandy banks, and everything standing in its way moved aside
+  function layStream(tile, group, s, wasMovers, wasSmoke) {
+    const near = (x, z) => Math.min(...s.pts.map((p) => Math.hypot(p.x - x, p.z - z)));
+    // turn a spot round the token until it is clear of the water
+    const clear = (x, z, gap) => {
+      const r = Math.hypot(x, z), a = Math.atan2(z, x);
+      for (let k = 0; k < 36; k++) {
+        const d = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.175;
+        const p = [Math.cos(a + d) * r, Math.sin(a + d) * r];
+        if (near(...p) > gap) return { x: p[0], z: p[1], d };
+      }
+      return null;
+    };
+    const grazing = new Set(movers.slice(wasMovers).filter((m) => m.kind === 'graze').map((m) => m.o));
+    const gap = board.terrain[tile.userData.hex] === 'mountains' ? 0.2 : 0.15;
+    for (const o of group.children.slice()) {
+      if (grazing.has(o)) continue;
+      if (o.geometry === GEO.wheat) {
+        // a row of wheat is long: it goes if the river runs anywhere through it
+        const half = 0.25 * o.scale.z;
+        if ([-1, -0.5, 0, 0.5, 1].some((k) => near(o.position.x, k * half) < 0.13)) group.remove(o);
+        continue;
+      }
+      const p = clear(o.position.x, o.position.z, gap);
+      if (!p) { group.remove(o); continue; }
+      o.position.x = p.x; o.position.z = p.z; o.rotation.y -= p.d;
+    }
+    for (const v of smoke.slice(wasSmoke)) { const p = clear(v.x, v.z, gap); if (p) { v.x = p.x; v.z = p.z; } }
+    // sheep keep to one bank
+    for (const m of movers.slice(wasMovers)) {
+      if (m.kind !== 'graze') continue;
+      const p = clear(Math.cos(m.phase) * m.r, Math.sin(m.phase) * m.r, 0.26);
+      if (!p) { group.remove(m.o); continue; }
+      m.kind = 'linger'; m.at = Math.atan2(p.z, p.x);
+    }
+    const last = s.pts[s.pts.length - 1];
+    const pts = s.pts.slice();
+    if (s.mouth) {
+      // out over the beach and into the sea, a little wider
+      const l = Math.hypot(last.x, last.z);
+      const out = (k, y, w) => ({ x: last.x * (1 + k / l), z: last.z * (1 + k / l), y, w });
+      pts.push(out(0.05, FRAME_H - 0.055, 1.1), out(0.13, SEA_Y + 0.06, 1.35), out(0.24, SEA_Y + 0.02, 1.6));
+    }
+    const bank = mesh(keep(ribbon(s.pts, 0.095, 0.004)), BANK, false);
+    const water = mesh(keep(ribbon(pts, 0.066, 0.009)), RIVER, false);
+    tile.add(bank, water);
+    if (s.spring) {
+      for (const [gg, m, r, y] of [[GEO.pit, BANK, 0.75, 0.005], [GEO.pit, WATER, 0.55, 0.011]]) {
+        const pool = mesh(gg, m, false);
+        pool.position.set(s.pts[0].x, TILE_H - 0.05 + y, s.pts[0].z);
+        pool.scale.setScalar(r);
+        tile.add(pool);
+      }
+    }
+  }
+
+  // Caravans: tents where the camels set out
+  function camp(tile) {
+    const cloth = ['#c8452f', '#e9d9b0', '#2f7f8f'];
+    for (let i = 0; i < 3; i++) {
+      const a = Math.PI / 6 + (i * Math.PI * 2) / 3 + 0.5;
+      const tent = mesh(GEO.tent, mat(cloth[i]));
+      tent.position.set(Math.cos(a) * 0.62, TILE_H - 0.05 + 0.085, Math.sin(a) * 0.62);
+      tent.rotation.y = a;
+      tile.add(tent);
+    }
+  }
+
   function landTile(h, kind) {
     const tile = new THREE.Group();
     tile.position.copy(toWorld(h.x, h.y));
@@ -450,8 +678,19 @@ export function buildIsland(world, board, fx = null) {
     const foot = mesh(footGeo, mat('#d9c48e'), false);
     foot.position.y = -0.2;
     tile.add(foot);
-    const before = smoke.length;
-    tile.add(scenery(kind, rand(h.id * 7 + 3), TILE_H - 0.05, movers, smoke));
+    const before = smoke.length, moversBefore = movers.length;
+    const land = scenery(kind, rand(h.id * 7 + 3), TILE_H - 0.05, movers, smoke);
+    tile.add(land);
+    tile.userData = { hex: h.id };
+    if (streams.has(h.id)) layStream(tile, land, streams.get(h.id), moversBefore, before);
+    if (board.camp === h.id) camp(tile);
+    if (kind === 'lake') {
+      const tok = mesh(GEO.token, [mat('#d8c9a3'), keep(new THREE.MeshStandardMaterial({ map: keep(fishTexture(window.BOARD.FISH.lake)), roughness: 0.7 })), mat('#d8c9a3')]);
+      tok.position.y = TILE_H - 0.03;
+      tile.add(tok);
+      tokens.push(tok);
+      tok.rotation.y = faceAngle + Math.PI / 2;
+    }
     for (let k = before; k < smoke.length; k++) smoke[k].add(tile.position);
     tiles[h.id] = tile;
     const n = board.tokens[h.id];
@@ -464,7 +703,6 @@ export function buildIsland(world, board, fx = null) {
       tokens.push(tok);
       tok.rotation.y = faceAngle + Math.PI / 2;
     }
-    tile.userData = { hex: h.id };
     return tile;
   }
 
@@ -535,6 +773,38 @@ export function buildIsland(world, board, fx = null) {
     tokens.push(sign);
     root.add(dock);
   });
+
+  // Fishermen: each fishing ground is a sign in the water with floats strung along the two
+  // coast edges whose corners it pays
+  for (const ground of board.grounds || []) {
+    const outward = (id) => {
+      const e = g.edges[id], h = g.hexes[e.hexes.find((x) => g.home[x])];
+      const l = Math.hypot(e.x - h.x, e.y - h.y);
+      return { e, x: (e.x - h.x) / l, y: (e.y - h.y) / l };
+    };
+    const sides = ground.edges.map(outward);
+    let nx = sides[0].x + sides[1].x, ny = sides[0].y + sides[1].y;
+    const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+    for (const s of sides) {
+      const [a, b] = s.e.v.map((v) => g.vertices[v]);
+      for (let k = 0.14; k < 0.9; k += 0.24) {
+        const f = mesh(GEO.float, mat(Math.round(k * 100) % 48 === 14 ? '#e2553f' : '#f6f1e4'), false);
+        f.position.copy(toWorld(a.x + (b.x - a.x) * k + s.x * 0.17, a.y + (b.y - a.y) * k + s.y * 0.17, SEA_Y + 0.07));
+        root.add(f);
+        movers.push({ kind: 'bob', o: f, y: f.position.y, phase: k * 9 });
+      }
+    }
+    const mid = g.vertices[ground.v[1]];
+    const at = toWorld(mid.x + nx * 0.52, mid.y + ny * 0.52, SEA_Y + 0.12);
+    const sign = mesh(keep(new THREE.CylinderGeometry(0.27, 0.27, 0.04, 24)), [mat('#2a7fa3'), keep(new THREE.MeshStandardMaterial({ map: keep(fishTexture([ground.token], true)), roughness: 0.8 })), mat('#2a7fa3')]);
+    sign.position.copy(at);
+    root.add(sign);
+    tokens.push(sign);
+    const f = littleFish('#8fb7c9');
+    f.position.set(at.x + nx * 0.42, 0, at.z + ny * 0.42);
+    root.add(f);
+    movers.push({ kind: 'leap', o: f, base: SEA_Y, high: 0.22, phase: ground.token * 1.7, turn: ground.token });
+  }
 
   // ---- glowing spots ----------------------------------------------------------------
   const glow = new THREE.Group();
@@ -622,7 +892,22 @@ export function buildIsland(world, board, fx = null) {
   function faceEdge(edge) { faceTarget = [0, -Math.PI / 2, Math.PI, Math.PI / 2][edge] || 0; }
 
   const off = world.onFrame((t, dt) => {
+    if (streams.size) riverTex.offset.y = (-t * 0.22) % 1;
     for (const m of movers) {
+      if (m.kind === 'bob') { m.o.position.y = m.y + Math.sin(t * 1.5 + m.phase) * 0.015; continue; }
+      if (m.kind === 'leap') {
+        // a fish leaps clear of the water every few seconds
+        const a = ((t + m.phase * 3) % 7) / 0.9;
+        m.o.visible = a < 1;
+        if (a < 1) { m.o.position.y = m.base - 0.03 + Math.sin(a * Math.PI) * m.high; m.o.rotation.set(0, m.turn, (0.5 - a) * 2); }
+        continue;
+      }
+      if (m.kind === 'linger') {
+        const a = m.at + Math.sin(t * 0.25 + m.phase) * 0.16;
+        m.o.position.set(Math.cos(a) * m.r, m.top, Math.sin(a) * m.r);
+        m.o.rotation.y = -a + (Math.cos(t * 0.25 + m.phase) > 0 ? 0 : Math.PI);
+        continue;
+      }
       if (m.kind === 'sway') m.o.rotation.z = Math.sin(t * 1.3 + m.phase) * 0.05;
       else if (m.kind === 'ripple') m.o.rotation.x = Math.sin(t * 1.6 + m.phase * 0.5) * 0.06;
       else if (m.kind === 'graze') {
@@ -674,6 +959,30 @@ export function buildIsland(world, board, fx = null) {
     for (const x of own) x.dispose();
   }
 
+  // where two raiders stand on a tile: across the token from the robber's spot, or as near
+  // to that as the river leaves dry
+  function raiderPos(hex, i) {
+    const s = streams.get(hex), R1 = 0.49, apart = 0.36;
+    const dry = (a) => !s || Math.min(...s.pts.map((p) => Math.hypot(p.x - Math.cos(a) * R1, p.z - Math.sin(a) * R1))) > 0.15;
+    let at = Math.PI;
+    for (let k = 0; k < 24; k++) {
+      const a = Math.PI + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.175;
+      if (dry(a - apart) && dry(a + apart)) { at = a; break; }
+    }
+    const p = hexPos(hex, TILE_H - 0.05), a = at + (i ? apart : -apart);
+    p.x += Math.cos(a) * R1; p.z += Math.sin(a) * R1;
+    return p;
+  }
+
+  // the way to step off the middle of an edge to stay on dry land (either way, inland)
+  function landSide(id) {
+    const e = g.edges[id];
+    const dry = e.hexes.filter((x) => window.BOARD.isLand(board.terrain[x]));
+    const h = g.hexes[dry[0] === undefined ? e.hexes[0] : dry[0]];
+    const k = (dry.length > 1 ? 0.1 : 0.07) / (Math.hypot(h.x - e.x, h.y - e.y) || 1);
+    return { x: (h.x - e.x) * k, z: (h.y - e.y) * k };
+  }
+
   // where a ship floats on an edge: on the water, nudged off the coast toward the sea side
   function shipPos(id, h = SEA_Y + 0.05) {
     const e = g.edges[id];
@@ -686,5 +995,5 @@ export function buildIsland(world, board, fx = null) {
     return toWorld(e.x + dx * k, e.y + dy * k, h);
   }
 
-  return { root, board, dispose, pulse, tiles, vertexPos, edgePos, hexPos, edgeAngle, shipPos, setGlow, pick, hexAt, faceEdge, reveal, dropFog, get glowing() { return glowing; } };
+  return { root, board, dispose, pulse, tiles, vertexPos, edgePos, hexPos, edgeAngle, shipPos, landSide, raiderPos, setGlow, pick, hexAt, faceEdge, reveal, dropFog, get glowing() { return glowing; } };
 }

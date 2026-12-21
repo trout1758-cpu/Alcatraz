@@ -22,9 +22,9 @@
   const DICE_HIDE = 2100;     // phones see the roll only once the dice have landed
   const AWAY_DISCARD = 30000;
   // what a phone may pass straight to the rules
-  const ACTS = ['discard', 'pickGold', 'steal', 'buyDev', 'play', 'bankTrade', 'offer', 'answer', 'counter', 'confirmTrade', 'cancelOffer', 'endTurn', 'endRoadBuilding', 'passBuild'];
+  const ACTS = ['discard', 'pickGold', 'steal', 'buyDev', 'play', 'bankTrade', 'offer', 'answer', 'counter', 'confirmTrade', 'cancelOffer', 'endTurn', 'endRoadBuilding', 'passBuild', 'fish', 'passBoot', 'coinTrade'];
   const BASE_MAX = 4; // players without the 5-6 player expansion
-  const TAP_KIND = { settlement: 'vertex', city: 'vertex', road: 'edge', ship: 'edge', robber: 'hex' };
+  const TAP_KIND = { settlement: 'vertex', city: 'vertex', road: 'edge', bridge: 'edge', ship: 'edge', camel: 'edge', robber: 'hex', fight: 'hex' };
   // pieces chosen in two taps: a settlement then its road (setup), a ship then where it sails to
   const TWO_STEP = { setup: true, moveShip: true };
 
@@ -89,6 +89,7 @@
         // setup: the settlement and its road are chosen together, then confirmed once
         if (s.phase === 'setup') next = { seat, kind: s.setup.step === 'settlement' ? 'setup' : 'road', auto: true };
         else if (s.phase === 'robber') next = { seat, kind: 'robber', auto: true };
+        else if (s.phase === 'caravan') next = { seat, kind: 'camel', auto: true };
         else if (s.phase === 'roadBuilding') {
           // free roads; with Seafarers the phone can switch to free ships (and back)
           const v = RULES.view(s, seat).options.buildable;
@@ -180,9 +181,10 @@
     function roll(seat, power, angle) {
       const before = new Map(T.state.seats.map((_, k) => [k, RULES.view(T.state, k)]));
       const badges = RULES.badges(T.state);
+      const raids = Object.assign({}, T.state.raids);
       const r = RULES.apply(T.state, seat, { t: 'roll' });
       if (!r.ok) return r;
-      T.veil = { until: now() + DICE_HIDE, before, badges };
+      T.veil = { until: now() + DICE_HIDE, before, badges, raids };
       deps.emit({ t: 'throw', seat, edge: entry(seat).edge, power, angle, dice: T.state.dice.slice() });
       deps.emit({ t: 'rules', events: r.events });
       changed();
@@ -315,6 +317,8 @@
       let a;
       if (T.state.phase === 'setup') a = { t: 'placeRoad', e: p.at };
       else if (p.kind === 'robber') a = { t: 'moveRobber', hex: p.at };
+      else if (p.kind === 'camel') a = { t: 'placeCamel', e: p.at };
+      else if (p.kind === 'fight') a = { t: 'fight', hex: p.at };
       else if (p.kind === 'moveShip') { if (p.road === null) return; a = { t: 'moveShip', from: p.at, to: p.road }; }
       else a = { t: 'build', piece: p.kind, at: p.at };
       const r = run(seat, a);
@@ -358,6 +362,8 @@
           if (T.state.phase !== 'main' && T.state.phase !== 'special') return;
           if (m.piece === 'moveShip') {
             if (!v.options.moveShip) { deps.send(pad, { t: 'oops', why: "You can't move a ship now" }); return; }
+          } else if (m.piece === 'fight') {
+            if (!v.options.fight) { deps.send(pad, { t: 'oops', why: v.options.fightWhy || "You can't do that now" }); return; }
           } else if (!v.options.buildable[m.piece]) { deps.send(pad, { t: 'oops', why: "You can't build that now" }); return; }
           T.pending = { seat, kind: m.piece, auto: false, at: null, spots: [] };
           changed();
@@ -426,7 +432,7 @@
       const t = now();
 
       // whose turn it is changed: restart the turn timer
-      const key = s.phase === 'setup' ? `s${s.setup.index}` : s.phase === 'special' ? `t${s.turnNo}b${s.special.seat}` : `t${s.turnNo}`;
+      const key = s.phase === 'setup' ? `s${s.setup.index}` : s.special ? `t${s.turnNo}b${s.special.seat}` : `t${s.turnNo}`;
       if (key !== turnKey) { turnKey = key; turnAt = t; }
 
       // CPU answers to offers
