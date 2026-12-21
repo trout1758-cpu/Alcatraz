@@ -3,6 +3,8 @@
 //   longest(seat, from, edges)       a sweep along the winning road, each piece lifting in turn
 //   army(seat, from, knights)        the player's knights march toward the robber
 //   win(seat, done)                  a slow turn round the island, the winner's pieces dance, fireworks
+//   discover(seat, hex, terrain, token, gains)   Seafarers: the fog blows off a tile and it rises from the sea
+//   pirate(hex, seat)                Seafarers: the pirate's ship sails to its new tile
 // One plays at a time; later ones wait in line. A tap anywhere skips the one playing.
 // While a scene plays it borrows the camera (camera.hold / takeBack) and asks the
 // referee to hold the CPUs, so nobody's move happens off screen.
@@ -313,7 +315,7 @@ export function createCutscenes(deps) {
     const len = waveEnd + 2.2;
     const lifted = new Map(); // obj -> base y
     let awarded = false;
-    const objs = edges.map((e) => pieces.find('road', e));
+    const objs = edges.map((e) => pieces.find('road', e) || pieces.find('ship', e));
     const sayFrom = from !== null && from !== undefined && from !== seat ? `${deps.name(seat)} takes it from ${deps.name(from)}  ·  +2 points` : `${deps.name(seat)}: ${edges.length} roads in a row  ·  +2 points`;
     play({
       len, edge,
@@ -564,6 +566,106 @@ export function createCutscenes(deps) {
     play(scene);
   }
 
+  // Seafarers: a road or ship reaches a fog tile. The camera drops to it, the clouds blow
+  // away, and the tile rises out of the sea (or there's only open water)
+  const ICON = { wood: '🌲', brick: '🧱', wool: '🐑', grain: '🌾', ore: '⛰️' };
+  const FOUND = { forest: 'a forest', pasture: 'a pasture', fields: 'wheat fields', hills: 'clay hills', mountains: 'mountains', desert: 'a desert', gold: 'a gold field' };
+  function discover(seat, hex, terrain, token, gains) {
+    const island = deps.island();
+    if (!island) return;
+    const edge = viewEdge(seat);
+    const color = deps.color(seat);
+    const look = island.hexPos(hex, 0);
+    const ang = edgeAngle(edge);
+    const land = terrain !== 'sea';
+    const CLEAR = 0.9, RISE0 = 1.5, RISE1 = 2.3;
+    let tile = null, fog = null, said = false, splashed = false;
+    const puffs = [];
+    const open = () => {
+      if (tile) return;
+      const r = island.reveal(hex, terrain, token);
+      tile = r.tile; fog = r.fog;
+      if (fog) for (const p of fog.children) {
+        const out = p.position.clone().setY(0);
+        if (out.lengthSq() < 1e-4) out.set(Math.random() - 0.5, 0, Math.random() - 0.5);
+        out.normalize();
+        puffs.push({ p, out, home: p.position.clone(), s: p.scale.clone() });
+      }
+      if (land) tile.position.y = -0.55;
+      if (deps.revealed) deps.revealed();
+    };
+    const gain = gains ? Object.entries(gains).map(([r, n]) => `+${n} ${ICON[r]}`).join(' ') : '';
+    const say = !land ? ['Open sea', `${deps.name(seat)} finds only water`]
+      : terrain === 'gold' ? ['Gold!', `${deps.name(seat)} finds a gold field  ·  pick 1 card`]
+        : ['Land ho!', `${deps.name(seat)} finds ${FOUND[terrain] || 'new land'}${gain ? `  ·  ${gain}` : ''}`];
+    play({
+      len: land ? 4.0 : 3.0, edge,
+      shots: () => [
+        { at: 0.9, pose: orbit(look, ang, 50, 4.4) },
+        { at: 4.0, pose: orbit(look, ang + 0.35, 56, 3.8) },
+      ],
+      begin: () => { open(); sfx.play('whoosh'); },
+      frame: (k) => {
+        // the clouds roll outward, lift and thin away
+        const c = clamp((k - CLEAR) / 1.0, 0, 1);
+        for (const q of puffs) {
+          q.p.position.copy(q.home).addScaledVector(q.out, ease(c) * 1.3);
+          q.p.position.y += c * 0.4;
+          q.p.scale.copy(q.s).multiplyScalar(Math.max(0.001, 1 - c));
+        }
+        if (land && tile) {
+          const a = clamp((k - RISE0) / (RISE1 - RISE0), 0, 1);
+          tile.position.y = -0.55 * (1 - ease(a)) + bump(clamp((k - RISE1) / 0.3, 0, 1)) * 0.04;
+          if (!splashed && a > 0) {
+            splashed = true;
+            sfx.play('build');
+            if (fx) for (let i = 0; i < 3; i++) fx.dust(look.clone().setY(-0.05), 10, '#ffffff');
+          }
+        }
+        if (!said && k >= (land ? RISE1 : CLEAR + 0.6)) {
+          said = true;
+          sfx.play(terrain === 'gold' ? 'award' : land ? 'chime' : 'tap');
+          if (land) glitter(look.clone().setY(TILE_H + 0.1), terrain === 'gold' ? '#ffd84a' : color, terrain === 'gold' ? 16 : 8);
+          caption(say[0], say[1], edge, terrain === 'gold' ? '#ffd84a' : land ? color : '#9fd3e6');
+        }
+      },
+      finish: () => {
+        open();
+        if (tile) tile.position.y = 0;
+        island.dropFog(fog);
+        fog = null;
+      },
+    });
+  }
+
+  // Seafarers: the pirate sails to a sea tile; ships round it are stuck there
+  function pirate(hex, seat) {
+    const island = deps.island(), pieces = deps.pieces();
+    if (!island || !pieces) return;
+    const edge = viewEdge(seat);
+    const look = island.hexPos(hex, 0);
+    const ang = edgeAngle(edge);
+    const wait = eta() + 0.9;
+    pieces.pirateWait(wait);
+    let said = false;
+    play({
+      len: 3.6, edge,
+      shots: () => [
+        { at: 0.9, pose: orbit(look, ang, 52, 5.2) },
+        { at: 3.6, pose: orbit(look, ang + 0.3, 58, 4.4) },
+      ],
+      begin: () => { sfx.play('lurk'); pieces.pirateStart(world.time + 0.9); },
+      frame: (k) => {
+        if (!said && k >= 2.5) {
+          said = true;
+          sfx.play('slam');
+          caption('The pirate sets sail!', 'No ship may be built or moved beside him', edge, '#ff8072');
+        }
+      },
+      finish: () => pieces.pirateStart(world.time),
+    });
+  }
+
   // a new game or a resumed one: drop anything still playing
   function reset() {
     // a waiting construction still has to show its building
@@ -575,5 +677,5 @@ export function createCutscenes(deps) {
     pose = null;
   }
 
-  return { robber, longest, army, win, build, skip, reset, eta, get playing() { return !!scene; } };
+  return { robber, longest, army, win, build, discover, pirate, skip, reset, eta, get playing() { return !!scene; } };
 }

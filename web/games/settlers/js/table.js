@@ -22,9 +22,11 @@
   const DICE_HIDE = 2100;     // phones see the roll only once the dice have landed
   const AWAY_DISCARD = 30000;
   // what a phone may pass straight to the rules
-  const ACTS = ['discard', 'steal', 'buyDev', 'play', 'bankTrade', 'offer', 'answer', 'counter', 'confirmTrade', 'cancelOffer', 'endTurn', 'endRoadBuilding', 'passBuild'];
+  const ACTS = ['discard', 'pickGold', 'steal', 'buyDev', 'play', 'bankTrade', 'offer', 'answer', 'counter', 'confirmTrade', 'cancelOffer', 'endTurn', 'endRoadBuilding', 'passBuild'];
   const BASE_MAX = 4; // players without the 5-6 player expansion
-  const TAP_KIND = { settlement: 'vertex', city: 'vertex', road: 'edge', robber: 'hex' };
+  const TAP_KIND = { settlement: 'vertex', city: 'vertex', road: 'edge', ship: 'edge', robber: 'hex' };
+  // pieces chosen in two taps: a settlement then its road (setup), a ship then where it sails to
+  const TWO_STEP = { setup: true, moveShip: true };
 
   function create(deps, saved) {
     const T = {
@@ -64,6 +66,7 @@
     T.most = most;
     const canStart = () => !T.state && T.seats.list.length >= 3 && T.seats.list.length <= most();
     // a fifth player at the table brings in the 5-6 player expansion by itself
+    // (other expansions stay as they are: they all work with 5-6 players)
     function fitSeats() {
       if (T.seats.list.length > BASE_MAX && !T.opts.expansions.fiveSix) T.opts.expansions.fiveSix = true;
     }
@@ -86,18 +89,23 @@
         // setup: the settlement and its road are chosen together, then confirmed once
         if (s.phase === 'setup') next = { seat, kind: s.setup.step === 'settlement' ? 'setup' : 'road', auto: true };
         else if (s.phase === 'robber') next = { seat, kind: 'robber', auto: true };
-        else if (s.phase === 'roadBuilding') next = { seat, kind: 'road', auto: true, free: true };
-        else if ((s.phase === 'main' || s.phase === 'special') && old && !old.auto && old.seat === seat) next = { seat, kind: old.kind, auto: false };
+        else if (s.phase === 'roadBuilding') {
+          // free roads; with Seafarers the phone can switch to free ships (and back)
+          const v = RULES.view(s, seat).options.buildable;
+          let kind = old && old.seat === seat && old.kind === 'ship' ? 'ship' : 'road';
+          if (!v[kind]) kind = kind === 'road' ? 'ship' : 'road';
+          next = { seat, kind, auto: true, free: true };
+        } else if ((s.phase === 'main' || s.phase === 'special') && old && !old.auto && old.seat === seat) next = { seat, kind: old.kind, auto: false };
       }
       if (next) {
-        next.spots = next.kind === 'robber'
-          ? BOARD.graph(s.board.size).hexes.map((h) => h.id).filter((h) => h !== s.board.robber)
-          : RULES.spots(s, next.seat, next.kind === 'setup' ? 'settlement' : next.kind);
+        next.spots = next.kind === 'robber' ? RULES.robberSpots(s)
+          : next.kind === 'moveShip' ? RULES.moveSpots(s, next.seat)
+            : RULES.spots(s, next.seat, next.kind === 'setup' ? 'settlement' : next.kind);
         next.free = !!next.free;
         next.at = old && old.seat === next.seat && old.kind === next.kind && next.spots.includes(old.at) ? old.at : null;
-        if (next.kind === 'setup') {
-          next.roadSpots = next.at === null ? [] : setupRoads(next.at);
-          next.road = old && old.kind === 'setup' && next.at !== null && next.roadSpots.includes(old.road) ? old.road : null;
+        if (TWO_STEP[next.kind]) {
+          next.roadSpots = next.at === null ? [] : secondSpots(next.kind, next.at, next.seat);
+          next.road = old && old.kind === next.kind && next.at !== null && next.roadSpots.includes(old.road) ? old.road : null;
         }
         if (!next.spots.length) next = null;
       }
@@ -106,8 +114,9 @@
       if (changed) deps.emit({ t: 'pending' });
     }
 
-    // the roads that could go with a setup settlement on corner v
-    const setupRoads = (v) => BOARD.graph(T.state.board.size).vertices[v].edges.filter((e) => T.state.roads[e] === undefined);
+    // the second tap of a two-step piece: the roads that could go with a setup settlement on
+    // corner v, or where a ship lifted off edge v could sail to
+    const secondSpots = (kind, at, seat) => (kind === 'setup' ? RULES.setupRoads(T.state, at) : RULES.moveTargets(T.state, seat, at));
 
     // ---- telling everyone ------------------------------------------------------------
     // the host: the first person (not a CPU) still in the lobby
@@ -122,8 +131,8 @@
       const q = T.pending;
       let p = null;
       if (q && q.seat === seat) {
-        p = q.kind === 'setup'
-          ? { piece: 'setup', ready: q.at !== null && q.road !== null, step: q.at === null ? 'settlement' : 'road' }
+        p = TWO_STEP[q.kind]
+          ? { piece: q.kind, ready: q.at !== null && q.road !== null, step: q.kind === 'setup' ? (q.at === null ? 'settlement' : 'road') : (q.at === null ? 'ship' : 'target') }
           : { piece: q.kind, ready: q.at !== null };
       }
       // while the dice are still tumbling on the tablet, phones keep the hand they had
@@ -274,8 +283,14 @@
       const p = T.pending;
       if (!p || robot(p.seat)) return false;
       if (p.kind === 'setup') {
-        if (kind === 'vertex' && p.spots.includes(id)) { p.at = id; p.roadSpots = setupRoads(id); p.road = null; }
+        if (kind === 'vertex' && p.spots.includes(id)) { p.at = id; p.roadSpots = secondSpots('setup', id, p.seat); p.road = null; }
         else if (kind === 'edge' && p.at !== null && p.roadSpots.includes(id)) p.road = id;
+        else return false;
+      } else if (p.kind === 'moveShip') {
+        // tap a ship to lift it (or a different ship), then where it sails to
+        if (kind !== 'edge') return false;
+        if (p.at !== null && p.roadSpots.includes(id)) p.road = id;
+        else if (p.spots.includes(id)) { p.at = id; p.roadSpots = secondSpots('moveShip', id, p.seat); p.road = null; }
         else return false;
       } else if (TAP_KIND[p.kind] !== kind || !p.spots.includes(id)) return false;
       else p.at = id;
@@ -300,6 +315,7 @@
       let a;
       if (T.state.phase === 'setup') a = { t: 'placeRoad', e: p.at };
       else if (p.kind === 'robber') a = { t: 'moveRobber', hex: p.at };
+      else if (p.kind === 'moveShip') { if (p.road === null) return; a = { t: 'moveShip', from: p.at, to: p.road }; }
       else a = { t: 'build', piece: p.kind, at: p.at };
       const r = run(seat, a);
       if (r.ok && !p.auto) { T.pending = null; changed(); }
@@ -330,16 +346,28 @@
       if (!T.state || T.state.phase === 'over') return;
       switch (m.t) {
         case 'want': {
-          if (actor() !== seat || (T.state.phase !== 'main' && T.state.phase !== 'special')) return;
+          if (actor() !== seat) return;
           const v = RULES.view(T.state, seat);
-          if (!v.options.buildable[m.piece]) { deps.send(pad, { t: 'oops', why: "You can't build that now" }); return; }
+          // free roads (road building): switch between a road and a ship
+          if (T.state.phase === 'roadBuilding') {
+            if ((m.piece !== 'road' && m.piece !== 'ship') || !v.options.buildable[m.piece]) return;
+            T.pending = { seat, kind: m.piece, auto: true, free: true, at: null, spots: [] };
+            changed();
+            return;
+          }
+          if (T.state.phase !== 'main' && T.state.phase !== 'special') return;
+          if (m.piece === 'moveShip') {
+            if (!v.options.moveShip) { deps.send(pad, { t: 'oops', why: "You can't move a ship now" }); return; }
+          } else if (!v.options.buildable[m.piece]) { deps.send(pad, { t: 'oops', why: "You can't build that now" }); return; }
           T.pending = { seat, kind: m.piece, auto: false, at: null, spots: [] };
           changed();
           return;
         }
         case 'cancel':
           if (T.pending && T.pending.seat === seat) {
-            if (T.pending.auto) { T.pending.at = null; if (T.pending.kind === 'setup') { T.pending.road = null; T.pending.roadSpots = []; } } else T.pending = null;
+            if (T.pending.auto) { T.pending.at = null; if (T.pending.kind === 'setup') { T.pending.road = null; T.pending.roadSpots = []; } }
+            else if (T.pending.kind === 'moveShip' && T.pending.at !== null && m.step) { T.pending.at = null; T.pending.road = null; T.pending.roadSpots = []; }
+            else T.pending = null;
             deps.emit({ t: 'pending' });
             changed();
           }
@@ -412,24 +440,25 @@
         }
       }
 
-      // phones that are away and owe a discard
-      if (s.phase === 'discard') {
-        for (const k of Object.keys(s.owed).map(Number)) {
+      // phones that are away and owe a discard (or gold to pick)
+      if (s.phase === 'discard' || s.phase === 'gold') {
+        const owe = s.phase === 'discard' ? s.owed : s.gold;
+        for (const k of Object.keys(owe).map(Number)) {
           if (robot(k) || entry(k).online) continue;
-          if (awaySince[k] !== undefined && t - awaySince[k] >= AWAY_DISCARD) run(-1, { t: 'autoDiscard', seat: k });
+          if (awaySince[k] !== undefined && t - awaySince[k] >= AWAY_DISCARD) run(-1, { t: s.phase === 'discard' ? 'autoDiscard' : 'autoGold', seat: k });
         }
       }
 
       // the turn timer
       const a = actor();
-      if (T.opts.timer > 0 && a !== null && !robot(a) && s.phase !== 'discard' && t - turnAt >= T.opts.timer * 1000) {
+      if (T.opts.timer > 0 && a !== null && !robot(a) && s.phase !== 'discard' && s.phase !== 'gold' && t - turnAt >= T.opts.timer * 1000) {
         run(-1, { t: 'skipTurn', seat: a });
         return;
       }
 
       // CPU moves, one at a time
       if (t < cpuAt) return;
-      const movers = Object.keys(s.owed).map(Number).concat(a === null ? [] : [a]);
+      const movers = Object.keys(s.owed).concat(Object.keys(s.gold || {})).map(Number).concat(a === null ? [] : [a]);
       for (const k of movers) {
         if (!robot(k)) continue;
         const act = CPU.next(s, k);

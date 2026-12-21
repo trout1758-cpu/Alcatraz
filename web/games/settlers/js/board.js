@@ -3,7 +3,11 @@
 //   rng(seed)      seeded random numbers whose state can be saved and resumed
 //   GRAPH          the 19 hexes, 54 corners and 72 edges, and how they connect
 //   graph(size)    the island for 'base' (3-4 players, = GRAPH) or 'big' (the 5-6
-//                  player island: 30 hexes in rows of 3-4-5-6-5-4-3, 11 harbors)
+//                  player island: 30 hexes in rows of 3-4-5-6-5-4-3, 11 harbors) or
+//                  'sea' (Seafarers: the base island in open sea, with fog-covered
+//                  islets round it; hexes 0-18 are the base island, same corners and edges)
+//                  or 'bigsea' (Seafarers with 5-6 players: the same round the big island,
+//                  hexes 0-29 being the big island)
 //   makeLayout()   terrain, number tokens and harbors for a new island
 (function (root) {
   'use strict';
@@ -62,8 +66,47 @@
     return out;
   }
 
+  // Seafarers: the base island first (so its corners, edges and harbors keep their ids),
+  // then the sea round it, rows of 8 and 9 hexes, 7 rows deep. The fog islets sit in the
+  // four corners (three hexes each) and at the ends of the middle row (one each).
+  const FOG_AT = new Set(['-3,-3.5', '-3,-2.5', '-3,2.5', '-3,3.5', '-2,-4', '-2,4', '0,-4', '0,4', '2,-4', '2,4', '3,-3.5', '3,-2.5', '3,2.5', '3,3.5']);
+  function seaCells() {
+    const out = spiral();
+    const have = new Set(out.map(([q, r]) => `${q},${r}`));
+    for (let r = -3; r <= 3; r++) {
+      const odd = r % 2 !== 0;
+      for (let x = odd ? -3.5 : -4; x <= (odd ? 3.5 : 4); x++) {
+        const q = x - r / 2;
+        if (!have.has(`${q},${r}`)) out.push([q, r]);
+      }
+    }
+    return out;
+  }
+
+  // Seafarers round the big island: a ring of open sea, then a second ring that is sea
+  // except for fog in the same places as round the small one: three-hex islets off the four
+  // corners and one at each end of the middle row
+  const hexDist = (a, b) => (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[0] + a[1] - b[0] - b[1])) / 2;
+  function ringCells(home) {
+    const out = home.slice();
+    const near = (q, r) => Math.min(...home.map((h) => hexDist([q, r], h)));
+    const rows = home.map((h) => h[1]);
+    const top = Math.min(...rows) - 1, bottom = Math.max(...rows) + 1;
+    const fog = new Set();
+    for (let r = top; r <= bottom; r++) {
+      for (let q = -12; q <= 12; q++) {
+        const d = near(q, r);
+        if (d < 1 || d > 2) continue;
+        out.push([q, r]);
+        if (d === 2 && r !== -1 && r !== 1) fog.add(`${q},${r}`);
+      }
+    }
+    return { cells: out, fog };
+  }
+  const BIG_SEA = ringCells(bigSpiral());
+
   function buildGraph(size) {
-    const cells = size === 'big' ? bigSpiral() : spiral();
+    const cells = size === 'big' ? bigSpiral() : size === 'sea' ? seaCells() : size === 'bigsea' ? BIG_SEA.cells : spiral();
     const hexes = cells.map(([q, r], id) => ({ id, q, r, x: SQ3 * (q + r / 2), y: 1.5 * r, vertices: [], neighbors: [] }));
     // the island's middle at (0, 0)
     const mx = hexes.reduce((n, h) => n + h.x, 0) / hexes.length;
@@ -106,12 +149,15 @@
         if (id === undefined) {
           id = edges.length;
           eKey.set(k, id);
-          edges.push({ id, v: [a, b], x: (vertices[a].x + vertices[b].x) / 2, y: (vertices[a].y + vertices[b].y) / 2, coastal: false });
+          edges.push({ id, v: [a, b], x: (vertices[a].x + vertices[b].x) / 2, y: (vertices[a].y + vertices[b].y) / 2, coastal: false, hexes: [] });
           edgeHexes.push(0);
           vertices[a].adj.push(b); vertices[a].edges.push(id);
           vertices[b].adj.push(a); vertices[b].edges.push(id);
         }
         edgeHexes[id]++;
+        edges[id].hexes.push(h.id);
+        h.edges = h.edges || [];
+        h.edges.push(id);
       }
     }
     for (const e of edges) e.coastal = edgeHexes[e.id] === 1;
@@ -123,7 +169,10 @@
     // harbors: on the base island every 3, 3, 4 coastal edges around the loop; on
     // the big one 11 of them spread as evenly as the coast allows
     const harborSpots = [];
-    if (size === 'big') {
+    if (size === 'sea' || size === 'bigsea') {
+      // the home island's harbors, on the same edges
+      for (const h of GRAPHS[size === 'sea' ? 'base' : 'big'].harborSpots) harborSpots.push({ edge: h.edge, vertices: h.vertices.slice() });
+    } else if (size === 'big') {
       for (let n = 0; n < 11; n++) {
         const e = edges[coast[Math.round((n * coast.length) / 11)]];
         harborSpots.push({ edge: e.id, vertices: e.v.slice() });
@@ -138,15 +187,26 @@
 
     // how far the island reaches from its middle, for the camera
     const reach = { x: Math.max(...vertices.map((v) => Math.abs(v.x))), y: Math.max(...vertices.map((v) => Math.abs(v.y))) };
-    return { size: size === 'big' ? 'big' : 'base', hexes, vertices, edges, coast, harborSpots, reach };
+    const known = ['big', 'sea', 'bigsea'].includes(size) ? size : 'base';
+    // Seafarers: which hexes are the home island, and which start under fog
+    const homeN = known === 'sea' ? 19 : known === 'bigsea' ? 30 : Infinity;
+    const home = hexes.map((h) => h.id < homeN);
+    const fogAt = hexes.map((h) => (known === 'sea' && FOG_AT.has(`${h.r},${h.q + h.r / 2}`)) || (known === 'bigsea' && BIG_SEA.fog.has(`${h.q},${h.r}`)));
+    return { size: known, hexes, vertices, edges, coast, harborSpots, reach, home, fogAt };
   }
 
-  const GRAPHS = { base: buildGraph('base'), big: buildGraph('big') };
+  const GRAPHS = {};
+  GRAPHS.base = buildGraph('base');
+  GRAPHS.big = buildGraph('big');
+  GRAPHS.sea = buildGraph('sea');
+  GRAPHS.bigsea = buildGraph('bigsea');
   const GRAPH = GRAPHS.base;
   const graph = (size) => GRAPHS[size] || GRAPHS.base;
 
   // ---- island layouts ------------------------------------------------------------
-  const RESOURCE_OF = { forest: 'wood', pasture: 'wool', fields: 'grain', hills: 'brick', mountains: 'ore', desert: null };
+  // gold pays any resource the player picks; sea and fog pay nothing
+  const RESOURCE_OF = { forest: 'wood', pasture: 'wool', fields: 'grain', hills: 'brick', mountains: 'ore', desert: null, gold: null, sea: null, fog: null };
+  const isLand = (t) => !!t && t !== 'sea' && t !== 'fog';
   const TERRAIN = [].concat(
     Array(4).fill('forest'), Array(4).fill('pasture'), Array(4).fill('fields'),
     Array(3).fill('hills'), Array(3).fill('mountains'), ['desert']);
@@ -188,8 +248,16 @@
     return true;
   }
 
-  // opts: { layout: 'random'|'beginner', tokens: 'random'|'spiral', size: 'base'|'big' }
+  // Seafarers: what the fog hides. 14 hexes: 11 land (two of them gold) and 3 open sea,
+  // and 11 number tokens for the land found
+  const FOG = {
+    terrain: ['forest', 'forest', 'pasture', 'pasture', 'fields', 'fields', 'hills', 'mountains', 'mountains', 'gold', 'gold', 'sea', 'sea', 'sea'],
+    tokens: [3, 4, 5, 6, 8, 9, 10, 11, 4, 10, 5],
+  };
+
+  // opts: { layout: 'random'|'beginner', tokens: 'random'|'spiral', size: 'base'|'big'|'sea'|'bigsea' }
   function makeLayout(opts, r) {
+    if (opts.size === 'sea' || opts.size === 'bigsea') return seaLayout(opts, r);
     const big = opts.size === 'big';
     const g = graph(opts.size);
     const beginner = opts.layout === 'beginner';
@@ -217,7 +285,20 @@
     return { size: big ? 'big' : 'base', terrain, tokens, harbors, robber: desert };
   }
 
-  const BOARD = { rng, GRAPH, graph, RESOURCE_OF, makeLayout, shuffle };
+  // the base island in the middle, open sea round it, fog over the islets. What the fog
+  // hides is shuffled into `hidden` (the rules keep it out of sight and turn a tile
+  // over when a road or ship reaches it). The pirate starts off the board.
+  function seaLayout(opts, r) {
+    const g = GRAPHS[opts.size];
+    const L = makeLayout(Object.assign({}, opts, { size: opts.size === 'bigsea' ? 'big' : 'base' }), r);
+    const n = L.terrain.length;
+    const terrain = g.hexes.map((h) => (h.id < n ? L.terrain[h.id] : g.fogAt[h.id] ? 'fog' : 'sea'));
+    const tokens = g.hexes.map((h) => (h.id < n ? L.tokens[h.id] : 0));
+    const hidden = { terrain: shuffle(FOG.terrain, r), tokens: shuffle(FOG.tokens, r) };
+    return { size: opts.size, terrain, tokens, harbors: L.harbors, robber: L.robber, pirate: null, hidden };
+  }
+
+  const BOARD = { rng, GRAPH, graph, RESOURCE_OF, isLand, FOG, makeLayout, shuffle };
   if (typeof module === 'object' && module.exports) module.exports = BOARD;
   else root.BOARD = BOARD;
 })(this);

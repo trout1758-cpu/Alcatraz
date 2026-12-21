@@ -1,6 +1,7 @@
 // Settlers — the CPU players. One "decent" level: they build toward good corners,
 // turn settlements into cities, buy development cards, use harbors and the bank,
 // rob the leader, and answer trade offers (they never make offers themselves).
+// With Seafarers they also sail ships toward new islands and the fog, and pick gold.
 //   next(state, seat)          one action for RULES.apply, or null if nothing to do
 //   answer(state, seat, offer) 'accept' | 'decline'
 //   cornerValue(state, seat, v) how much a corner is worth to this seat
@@ -16,6 +17,12 @@
   const PIPS = { 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1 };
   const resOf = (s, h) => BOARD.RESOURCE_OF[s.board.terrain[h]];
   const total = (hand) => RES.reduce((n, r) => n + hand[r], 0);
+  const sea = (s) => !!(s.expansions && s.expansions.seafarers);
+  const land = (s, h) => BOARD.isLand(s.board.terrain[h]);
+  const onLand = (s, v) => G(s).vertices[v].hexes.some((h) => land(s, h));
+  const roadEdge = (s, e) => G(s).edges[e].hexes.some((h) => land(s, h));
+  const shipEdge = (s, e) => { const hx = G(s).edges[e].hexes; return hx.length < 2 || hx.some((h) => !land(s, h)); };
+  const fogBy = (s, v) => G(s).vertices[v].hexes.some((h) => s.board.terrain[h] === 'fog');
 
   // pips this seat already collects, per resource
   function income(s, seat) {
@@ -34,13 +41,23 @@
     const inc = income(s, seat);
     let val = 0;
     const kinds = new Set();
+    let away = false;
     for (const h of G(s).vertices[v].hexes) {
+      if (land(s, h) && !G(s).home[h]) away = true;
+      // gold pays whatever is needed: a little better than any one resource
+      if (s.board.terrain[h] === 'gold') { const p = PIPS[s.board.tokens[h]] || 0; val += (h === s.board.robber ? p / 2 : p) * 1.3; continue; }
       const r = resOf(s, h);
       if (!r) continue;
       const p = PIPS[s.board.tokens[h]] || 0;
       val += h === s.board.robber ? p / 2 : p;
       if (!inc[r] && !kinds.has(r)) val += 1.5;
       kinds.add(r);
+    }
+    // a first settlement on a new island is worth 2 points
+    if (away && sea(s) && val > 0) {
+      const mine = s.seats[seat].islands || [];
+      const h = G(s).vertices[v].hexes.find((x) => land(s, x));
+      if (!mine.some((x) => sameIsland(s, x, h))) val += 4;
     }
     G(s).harborSpots.forEach((spot, i) => {
       if (!spot.vertices.includes(v)) return;
@@ -50,7 +67,17 @@
     return val;
   }
 
-  const open = (s, v) => !s.buildings[v] && G(s).vertices[v].adj.every((a) => !s.buildings[a]);
+  const open = (s, v) => !s.buildings[v] && onLand(s, v) && G(s).vertices[v].adj.every((a) => !s.buildings[a]);
+  function sameIsland(s, a, b) {
+    const seen = new Set([a]);
+    const queue = [a];
+    while (queue.length) {
+      const x = queue.shift();
+      if (x === b) return true;
+      for (const n of G(s).hexes[x].neighbors) if (!seen.has(n) && land(s, n)) { seen.add(n); queue.push(n); }
+    }
+    return false;
+  }
 
   // a tie-break that is the same every time for the same state and seat
   const best = (xs, f) => {
@@ -77,7 +104,7 @@
         if (d >= 2 || blocked(v)) continue;
         G(s).vertices[v].adj.forEach((w, i) => {
           const e = G(s).vertices[v].edges[i];
-          if (seen.has(w) || (s.roads[e] !== undefined && s.roads[e] !== seat)) return;
+          if (seen.has(w) || !roadEdge(s, e) || (s.roads[e] !== undefined && s.roads[e] !== seat) || (s.ships && s.ships[e] !== undefined)) return;
           seen.set(w, d + 1);
           queue.push(w);
         });
@@ -93,12 +120,50 @@
     return top && top.val > 0 ? top : null;
   }
 
+  // Seafarers: the best edge to sail toward an open coastal corner, a new island or the
+  // fog, a few ships out
+  function shipPlan(s, seat) {
+    if (!sea(s) || !s.seats[seat].pieces.ship) return null;
+    const edges = RULES.spots(s, seat, 'ship');
+    if (!edges.length) return null;
+    const blocked = (v) => s.buildings[v] && s.buildings[v].seat !== seat;
+    const reachVal = (start) => {
+      let bestVal = 0;
+      const seen = new Map([[start, 0]]);
+      const queue = [start];
+      while (queue.length) {
+        const v = queue.shift();
+        const d = seen.get(v);
+        if (open(s, v)) bestVal = Math.max(bestVal, cornerValue(s, seat, v) - 1.2 * d);
+        if (fogBy(s, v)) bestVal = Math.max(bestVal, 8 - 1.2 * d);
+        if (d >= 4 || blocked(v)) continue;
+        G(s).vertices[v].adj.forEach((w, i) => {
+          const e = G(s).vertices[v].edges[i];
+          if (seen.has(w) || !shipEdge(s, e) || s.roads[e] !== undefined || (s.ships[e] !== undefined && s.ships[e] !== seat)) return;
+          seen.set(w, d + 1);
+          queue.push(w);
+        });
+      }
+      return bestVal;
+    };
+    let top = null;
+    for (const e of edges) {
+      // a ship next to fog turns it over at once
+      const val = Math.max(...G(s).edges[e].v.map((v) => reachVal(v)), G(s).edges[e].hexes.some((h) => s.board.terrain[h] === 'fog') ? 9 : 0);
+      if (!top || val > top.val) top = { e, val };
+    }
+    return top && top.val > 0 ? top : null;
+  }
+
   // what this seat is saving for next, in order of preference
   function goal(s, seat) {
     const p = s.seats[seat];
     if (p.pieces.city > 0 && RULES.spots(s, seat, 'city').length) return 'city';
     if (p.pieces.settlement > 0 && RULES.spots(s, seat, 'settlement').length) return 'settlement';
-    if (p.pieces.road > 0 && p.pieces.settlement > 0 && roadPlan(s, seat)) return 'road';
+    const road = p.pieces.road > 0 && p.pieces.settlement > 0 ? roadPlan(s, seat) : null;
+    const ship = p.pieces.settlement > 0 ? shipPlan(s, seat) : null;
+    if (road && (!ship || road.val >= ship.val)) return 'road';
+    if (ship) return 'ship';
     if (s.deck.length) return 'dev';
     return null;
   }
@@ -142,8 +207,27 @@
 
   const hits = (s, k) => (s.robbed && s.robbed[k]) || 0;
 
+  // gold: what the plan is missing first, then what it holds least of
+  function goldMove(s, seat) {
+    const p = s.seats[seat];
+    const n = Math.min(s.gold[seat], RES.reduce((k, r) => k + s.bank[r], 0));
+    const bank = Object.assign({}, s.bank);
+    const hand = Object.assign({}, p.hand);
+    const cards = {};
+    const g = goal(s, seat) || 'city';
+    for (let i = 0; i < n; i++) {
+      const miss = missing(hand, g);
+      let r = RES.find((x) => miss[x] && bank[x] > 0);
+      if (!r) r = best(RES.filter((x) => bank[x] > 0), (x) => -hand[x] * 10 + bank[x] / 100);
+      cards[r] = (cards[r] || 0) + 1;
+      hand[r]++; bank[r]--;
+    }
+    return { t: 'pickGold', cards };
+  }
+
   function robberMove(s, seat) {
-    const hexes = G(s).hexes.map((h) => h.id).filter((h) => h !== s.board.robber);
+    // the robber on land (the pirate is left to people)
+    const hexes = RULES.robberSpots(s).filter((h) => land(s, h));
     const hex = best(hexes, (h) => {
       let val = 0;
       for (const v of G(s).hexes[h].vertices) {
@@ -184,7 +268,7 @@
       const n = s.seats.reduce((m, q, k) => m + (k === seat ? 0 : q.hand[res]), 0);
       if (n >= 3) return { t: 'play', card: 'monopoly', res };
     }
-    if (has('roadBuilding') && p.pieces.road > 0 && roadPlan(s, seat)) return { t: 'play', card: 'roadBuilding' };
+    if (has('roadBuilding') && ((p.pieces.road > 0 && roadPlan(s, seat)) || shipPlan(s, seat))) return { t: 'play', card: 'roadBuilding' };
     return null;
   }
 
@@ -211,7 +295,8 @@
     if (o.buildable.settlement) return { t: 'build', piece: 'settlement', at: best(RULES.spots(s, seat, 'settlement'), (x) => cornerValue(s, seat, x)) };
     const g = goal(s, seat);
     if (g === 'road' && o.buildable.road) return { t: 'build', piece: 'road', at: roadPlan(s, seat).e };
-    if (o.buyDev && (g === 'dev' || g === null || (g !== 'road' && total(p.hand) > 7))) return { t: 'buyDev' };
+    if (g === 'ship' && o.buildable.ship) return { t: 'build', piece: 'ship', at: shipPlan(s, seat).e };
+    if (o.buyDev && (g === 'dev' || g === null || (g !== 'road' && g !== 'ship' && total(p.hand) > 7))) return { t: 'buyDev' };
     const trade = bankMove(s, seat, g);
     if (trade) return trade;
     // nothing better: keep the hand under 8 if a road or card fits
@@ -228,6 +313,7 @@
     if (o.buildable.settlement) return { t: 'build', piece: 'settlement', at: best(RULES.spots(s, seat, 'settlement'), (x) => cornerValue(s, seat, x)) };
     const g = goal(s, seat);
     if (g === 'road' && o.buildable.road) return { t: 'build', piece: 'road', at: roadPlan(s, seat).e };
+    if (g === 'ship' && o.buildable.ship) return { t: 'build', piece: 'ship', at: shipPlan(s, seat).e };
     // a big hand is a target for the next 7
     if (o.buyDev && (g === 'dev' || total(p.hand) > 7)) return { t: 'buyDev' };
     return { t: 'passBuild' };
@@ -237,6 +323,7 @@
     if (s.phase === 'over' || s.seats[seat].removed) return null;
     if (s.phase === 'setup') return RULES.setupSeat(s) === seat ? setupMove(s, seat) : null;
     if (s.phase === 'discard') return s.owed[seat] ? discardMove(s, seat) : null;
+    if (s.phase === 'gold') return s.gold[seat] ? goldMove(s, seat) : null;
     if (s.phase === 'special') return s.special.seat === seat ? specialMove(s, seat) : null;
     if (s.turn !== seat) return null;
     switch (s.phase) {
@@ -244,8 +331,11 @@
       case 'robber': return robberMove(s, seat);
       case 'steal': return stealMove(s, seat);
       case 'roadBuilding': {
-        const plan = roadPlan(s, seat);
-        return plan ? { t: 'build', piece: 'road', at: plan.e } : { t: 'endRoadBuilding' };
+        const p = s.seats[seat];
+        const plan = p.pieces.road > 0 ? roadPlan(s, seat) : null;
+        const ship = shipPlan(s, seat);
+        if (plan && (!ship || plan.val >= ship.val)) return { t: 'build', piece: 'road', at: plan.e };
+        return ship ? { t: 'build', piece: 'ship', at: ship.e } : { t: 'endRoadBuilding' };
       }
       case 'main': return mainMove(s, seat);
       default: return null;
@@ -263,7 +353,7 @@
     if (gap(after, g) > gap(hand, g)) return 'decline';     // it would set back what it is saving for
     if (gap(after, g) < gap(hand, g)) return 'accept';
     // otherwise, judged over everything it might build: does the trade bring it closer?
-    const near = (h) => ['city', 'settlement', 'road', 'dev'].reduce((n, x) => n + gap(h, x), 0);
+    const near = (h) => ['city', 'settlement', 'road', 'dev'].concat(sea(s) ? ['ship'] : []).reduce((n, x) => n + gap(h, x), 0);
     const nGive = Object.values(offer.get).reduce((a, b) => a + b, 0), nGet = Object.values(offer.give).reduce((a, b) => a + b, 0);
     return near(after) < near(hand) && nGet >= nGive ? 'accept' : 'decline';
   }

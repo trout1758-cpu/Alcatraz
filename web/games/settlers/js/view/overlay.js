@@ -87,6 +87,7 @@ export function createOverlay(hud, on) {
         row.appendChild(el('span', 'stat', `🂠 ${e.cards}`)).title = 'Resource cards';
         row.appendChild(el('span', 'stat', `✦ ${e.devs}`)).title = 'Development cards';
         if (e.knights) row.appendChild(el('span', 'stat', `⚔ ${e.knights}`)).title = 'Knights played';
+        if (e.islands) row.appendChild(el('span', 'stat', `🏝 ${e.islands}`)).title = 'New islands settled (2 points each)';
         if (e.longest) row.appendChild(el('span', 'mark', '🛤 Longest road'));
         if (e.army) row.appendChild(el('span', 'mark', '🛡 Largest army'));
         t.appendChild(row);
