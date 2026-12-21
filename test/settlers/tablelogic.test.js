@@ -27,12 +27,14 @@ function started(cpus = 0, seed = 5) {
 
 const padOf = (r, seat) => { const e = r.T.seats.list.find((x) => x.seat === seat); return Number(e.phone.slice(2)); };
 
-// the acting seat places its setup piece by tapping the first spot and confirming
+// the acting seat places its setup settlement and road by tapping, then confirms once
 function setupStep(r) {
   const p = r.T.pending;
   if (r.T.seats.list.find((e) => e.seat === p.seat).cpu) { r.run(1000); return; }
-  const kind = p.kind === 'road' ? 'edge' : 'vertex';
-  assert.equal(r.T.tap(kind, p.spots[0]), true);
+  if (p.kind === 'setup') {
+    assert.equal(r.T.tap('vertex', p.spots[0]), true);
+    assert.equal(r.T.tap('edge', r.T.pending.roadSpots[0]), true);
+  } else assert.equal(r.T.tap('edge', p.spots[0]), true);
   r.T.message(padOf(r, p.seat), { t: 'confirm' });
 }
 
@@ -66,31 +68,48 @@ test('start renumbers seats by where they sit and deals the island from the opti
   assert.ok(r.events.some((e) => e.t === 'start'));
 });
 
-test('setup opens a pending placement for the right seat; tap then confirm places it', () => {
+test('setup: tap a settlement, then a road next to it, and confirm both at once', () => {
   const r = started();
-  assert.deepEqual([r.T.pending.seat, r.T.pending.kind], [0, 'settlement']);
+  assert.deepEqual([r.T.pending.seat, r.T.pending.kind], [0, 'setup']);
   const pad = padOf(r, 0);
-  assert.deepEqual(r.last(pad, 'state').pending, { piece: 'settlement', ready: false });
-  r.T.message(pad, { t: 'confirm' }); // nothing chosen yet
-  assert.equal(Object.keys(r.T.state.buildings).length, 0);
+  assert.deepEqual(r.last(pad, 'state').pending, { piece: 'setup', ready: false, step: 'settlement' });
   const v = r.T.pending.spots[3];
+  assert.equal(r.T.tap('edge', G.vertices[v].edges[0]), false); // no road before a settlement
   r.T.tap('vertex', v);
-  assert.deepEqual(r.last(pad, 'state').pending, { piece: 'settlement', ready: true });
+  assert.deepEqual(r.last(pad, 'state').pending, { piece: 'setup', ready: false, step: 'road' });
+  assert.deepEqual(r.T.pending.roadSpots.slice().sort(), G.vertices[v].edges.slice().sort());
+  r.T.message(pad, { t: 'confirm' }); // no road yet
+  assert.equal(Object.keys(r.T.state.buildings).length, 0);
+  const e = r.T.pending.roadSpots[1];
+  r.T.tap('edge', e);
+  assert.deepEqual(r.last(pad, 'state').pending, { piece: 'setup', ready: true, step: 'road' });
   r.T.message(pad, { t: 'confirm' });
   assert.equal(r.T.state.buildings[v].seat, 0);
-  assert.deepEqual([r.T.pending.seat, r.T.pending.kind], [0, 'road']);
+  assert.equal(r.T.state.roads[e], 0);
+  assert.deepEqual([r.T.pending.seat, r.T.pending.kind], [1, 'setup']);
   while (r.T.state.phase === 'setup') setupStep(r);
   assert.equal(r.T.state.phase, 'roll');
   assert.equal(r.T.pending, null);
 });
 
+test('setup: tapping another corner moves the settlement and clears the road', () => {
+  const r = started();
+  const [a, b] = r.T.pending.spots.filter((x, i, l) => !G.vertices[l[0]].adj.includes(x)).slice(0, 2);
+  r.T.tap('vertex', a);
+  r.T.tap('edge', r.T.pending.roadSpots[0]);
+  r.T.tap('vertex', b);
+  assert.equal(r.T.pending.at, b);
+  assert.equal(r.T.pending.road, null);
+  assert.ok(r.T.pending.roadSpots.every((e) => G.vertices[b].edges.includes(e)));
+});
+
 test('a tap on a spot that is not glowing does nothing', () => {
   const r = started();
-  setupStep(r);
-  const p = r.T.pending; // road
-  const bad = G.edges.find((e) => !p.spots.includes(e.id)).id;
-  assert.equal(r.T.tap('edge', bad), false);
-  assert.equal(r.T.tap('vertex', p.spots[0]), false);
+  setupStep(r); // seat 0's settlement blocks its corner and the corners next to it
+  const p = r.T.pending;
+  const bad = G.vertices.find((v) => !p.spots.includes(v.id)).id;
+  assert.equal(r.T.tap('vertex', bad), false);
+  assert.equal(r.T.tap('hex', 0), false);
   assert.equal(r.T.pending.at, null);
 });
 
@@ -274,9 +293,10 @@ test('reconnect keeps a pending placement', () => {
   const r = started();
   const v = r.T.pending.spots[0];
   r.T.tap('vertex', v);
+  r.T.tap('edge', r.T.pending.roadSpots[0]);
   r.T.leave(1);
   r.T.join({ pad: 11, phone: 'ph1', name: 'P1' });
-  assert.deepEqual(r.last(11, 'state').pending, { piece: 'settlement', ready: true });
+  assert.deepEqual(r.last(11, 'state').pending, { piece: 'setup', ready: true, step: 'road' });
   r.T.message(11, { t: 'confirm' });
   assert.equal(r.T.state.buildings[v].seat, 0);
 });
@@ -308,7 +328,8 @@ test('restore keeps seats and phones', () => {
   const m = r2.sent.filter((x) => x.pad === 4).pop().msg;
   assert.equal(m.t, 'state');
   assert.equal(m.you.seat, r.T.seats.list.find((e) => e.phone === 'ph2').seat);
-  assert.equal(T2.pending.kind, 'road');
+  assert.equal(T2.pending.kind, 'setup');
+  assert.equal(T2.pending.seat, 1);
 });
 
 test('badges carry names, colors and edges for the view', () => {
@@ -353,7 +374,7 @@ test('review I-1: a phone back on a new connection before the old one drops stil
   const r = started();
   r.T.join({ pad: 20, phone: 'ph1', name: 'P1' }); // pad 1 is still listed
   r.T.tap('vertex', r.T.pending.spots[0]);
-  assert.deepEqual(r.last(20, 'state').pending, { piece: 'settlement', ready: true });
+  assert.deepEqual(r.last(20, 'state').pending, { piece: 'setup', ready: false, step: 'road' });
 });
 
 test('review I-2: a refused throw tells the phone', () => {
