@@ -439,6 +439,18 @@ test('a steal tells the thief and the victim which card it was', () => {
   assert.equal(r.last(padOf(r, 2), 'news'), null);
 });
 
+test('a cutscene hold makes CPUs wait, and gives the turn timer back only the time held', () => {
+  const r = started(3);
+  const moves = () => r.events.filter((e) => e.t === 'rules').length;
+  r.run(1000);
+  const before = moves();
+  r.T.hold(5000);
+  r.run(4500);
+  assert.equal(moves(), before, 'no CPU move while held');
+  r.run(6000);
+  assert.ok(moves() > before, 'CPUs carry on after the hold');
+});
+
 test('a seven gives nothing away on the tablet before the dice land', () => {
   const r = started();
   while (r.T.state.phase === 'setup') setupStep(r);

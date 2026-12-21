@@ -31,6 +31,7 @@ A tabletop island trading game for **3 or 4 players**, using the classic base ru
 - **Spread two fingers** to look closer and **pinch them together** to step back (the only way back out). In the overhead view, **drag around the island** to turn it; it stays that way between turns. **Double-tap** a piece or a tile to zoom in on it, then drag to orbit around it. In the tilted view, one finger pans and two fingers turn the view.
 - Every new turn the view flies back to the top-down table view, turned toward that player. It never zooms out by itself in the middle of a turn.
 - Sounds play on the tablet only. The volume is in **Settings**.
+- **Cutscenes** play for the big moments: the robber leaping onto a tile, the longest road changing hands (a sweep along the road), the largest army (that player's knights march toward the robber), and the win (fireworks and a turn round the island, then the scores with everyone's secret victory point cards). The title faces the player it's about. **Tap anywhere** to skip one. CPUs wait while a cutscene plays.
 
 ## Leaving, coming back, CPUs
 
@@ -52,6 +53,7 @@ web/games/settlers/
   js/cpu.js, js/seats.js       the CPU player and who sits where
   js/rig.js, js/edges.js, js/dicepath.js   camera, edge layout and dice paths (tested)
   js/view/                     three.js island, pieces, camera, dice, overlay, sounds
+  js/view/cutscene.js          the cutscenes: borrows the camera, holds the CPUs, tap to skip
   js/vendor/three.module.min.js   three.js 0.187.0 (MIT, see LICENSE-three.txt)
   pad/                         the phone page
 ```

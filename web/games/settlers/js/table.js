@@ -417,6 +417,15 @@
       }
     };
 
+    // the tablet is showing a cutscene: CPUs wait, and so does the turn timer
+    let heldUntil = 0;
+    T.hold = (ms) => {
+      const t = now(), until = t + ms;
+      cpuAt = Math.max(cpuAt, until);
+      // the turn timer gets back only the time newly held
+      if (until > heldUntil) { turnAt += until - Math.max(heldUntil, t); heldUntil = until; }
+    };
+
     // the badges keep their old card counts while the dice tumble
     T.badges = () => (T.state ? (T.veil ? T.veil.badges.map((b) => Object.assign({}, b)) : RULES.badges(T.state)) : []).map((b) => {
       const e = entry(b.seat);

@@ -16,6 +16,9 @@ export function createCamera(world, island, { onTap, pieceAt = () => null }) {
   const view = { level: 0, edge: 0, pan: [0, 0], twist: 0, lookY: 0, tilt: undefined };
   let from = null, to = null, start = 0, flyingUntil = 0;
   let pinch = 1;
+  // a cutscene can borrow the camera: while held, nothing here moves it, and a new
+  // turn only changes where it will go once the cutscene hands it back
+  let held = false;
 
   const vec = (a) => new THREE.Vector3(a[0], a[1], a[2]);
   function pose() {
@@ -31,6 +34,7 @@ export function createCamera(world, island, { onTap, pieceAt = () => null }) {
   apply(current);
 
   function fly(instant) {
+    if (held) return;
     const next = pose();
     if (instant) { current = next; from = null; apply(current); return; }
     from = { pos: current.pos.clone(), look: current.look.clone(), up: current.up.clone() };
@@ -41,7 +45,7 @@ export function createCamera(world, island, { onTap, pieceAt = () => null }) {
   }
 
   world.onFrame(() => {
-    if (!from) return;
+    if (held || !from) return;
     let a = Math.min(1, (performance.now() / 1000 - start) / FLY);
     a = a < 0.5 ? 4 * a * a * a : 1 - Math.pow(-2 * a + 2, 3) / 2; // ease in-out
     current = {
@@ -116,6 +120,7 @@ export function createCamera(world, island, { onTap, pieceAt = () => null }) {
   const gestures = RIG.createGestures({ now: () => performance.now() });
   const el = world.canvas;
   const handle = (actions) => {
+    if (held) return;
     for (const a of actions) {
       if (a.t === 'pan') {
         if (view.level === 0) spinBy(a);
@@ -151,5 +156,16 @@ export function createCamera(world, island, { onTap, pieceAt = () => null }) {
 
   window.addEventListener('resize', () => fly(true));
 
-  return { newTurn, setLevel, view, get flying() { return RIG.busy(flyingUntil, performance.now()); } };
+  // a cutscene takes the camera
+  function hold() { held = true; from = null; }
+  // ... and gives it back from wherever it left it ({ pos, look, up } as Vector3s): glide home
+  function takeBack(p) {
+    held = false;
+    current = { pos: p.pos.clone(), look: p.look.clone(), up: p.up.clone() };
+    fly();
+  }
+  // where the camera is now and what it looks at, for a cutscene to start from
+  const now = () => ({ pos: current.pos.clone(), look: current.look.clone(), up: current.up.clone() });
+
+  return { newTurn, setLevel, view, hold, takeBack, pose: now, get held() { return held; }, get flying() { return RIG.busy(flyingUntil, performance.now()); } };
 }

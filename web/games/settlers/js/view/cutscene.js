@@ -1,0 +1,451 @@
+// Settlers — cutscenes: short moments on the tablet for the big events.
+//   robber(hex, seat)                the camera drops to the tile, the robber leaps in and slams down
+//   longest(seat, from, edges)       a sweep along the winning road, each piece lifting in turn
+//   army(seat, from, knights)        the player's knights march toward the robber
+//   win(seat, done)                  a slow turn round the island, the winner's pieces dance, fireworks
+// One plays at a time; later ones wait in line. A tap anywhere skips the one playing.
+// While a scene plays it borrows the camera (camera.hold / takeBack) and asks the
+// referee to hold the CPUs, so nobody's move happens off screen.
+import * as THREE from '../vendor/three.module.min.js';
+import { TILE_H, PIECE_Y } from './island.js';
+
+const NORMAL = [[0, 1], [-1, 0], [0, -1], [1, 0]]; // [x, z] toward each edge, as in rig.js
+const ROT = [0, 90, 180, -90];                      // a caption turned to face each edge
+const UP = new THREE.Vector3(0, 1, 0);
+const ease = (a) => (a <= 0 ? 0 : a >= 1 ? 1 : a < 0.5 ? 4 * a * a * a : 1 - Math.pow(-2 * a + 2, 3) / 2);
+const bump = (a) => (a <= 0 || a >= 1 ? 0 : Math.sin(a * Math.PI));
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+
+// a camera pose orbiting `look`: from compass angle `ang` (0 = edge 0's side), tilted
+// `tilt` degrees from straight down, `dist` away
+function orbit(look, ang, tilt, dist) {
+  const t = (tilt * Math.PI) / 180;
+  const pos = new THREE.Vector3(look.x + Math.sin(ang) * dist * Math.sin(t), look.y + dist * Math.cos(t), look.z + Math.cos(ang) * dist * Math.sin(t));
+  return { pos, look: look.clone(), up: UP.clone() };
+}
+const edgeAngle = (edge) => Math.atan2(NORMAL[edge][0], NORMAL[edge][1]);
+
+function lerpPose(a, b, k) {
+  return {
+    pos: a.pos.clone().lerp(b.pos, k),
+    look: a.look.clone().lerp(b.look, k),
+    up: a.up.clone().lerp(b.up, k).normalize(),
+  };
+}
+
+// a soft round spark, drawn once
+function sparkTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(16, 16, 0, 16, 16, 15);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.35, 'rgba(255,255,255,0.8)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g;
+  x.fillRect(0, 0, 32, 32);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// a little wooden knight: a pawn with a helmet crest, a round shield and a spear
+const KNIGHT = {
+  body: new THREE.LatheGeometry([[0, 0], [0.09, 0], [0.085, 0.03], [0.05, 0.08], [0.06, 0.18], [0.04, 0.25], [0, 0.27]].map(([x, y]) => new THREE.Vector2(x, y)), 12),
+  head: new THREE.SphereGeometry(0.05, 10, 8),
+  crest: new THREE.BoxGeometry(0.015, 0.05, 0.07),
+  shield: (() => { const g = new THREE.CylinderGeometry(0.065, 0.065, 0.015, 14); g.rotateX(Math.PI / 2); return g; })(),
+  boss: new THREE.SphereGeometry(0.018, 8, 6),
+  spear: new THREE.CylinderGeometry(0.007, 0.007, 0.42, 5),
+  tip: new THREE.ConeGeometry(0.016, 0.05, 5),
+};
+const METAL = new THREE.MeshStandardMaterial({ color: '#d9d4c4', roughness: 0.35, metalness: 0.6 });
+const POLE = new THREE.MeshStandardMaterial({ color: '#7a5634', roughness: 0.8 });
+function knight(color) {
+  const wood = new THREE.MeshStandardMaterial({ color, roughness: 0.6 });
+  const g = new THREE.Group();
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
+  add(KNIGHT.body, wood, 0, 0, 0);
+  add(KNIGHT.head, wood, 0, 0.29, 0);
+  add(KNIGHT.crest, METAL, 0, 0.34, 0);
+  add(KNIGHT.shield, wood, -0.075, 0.14, 0.03).rotation.y = -0.5;
+  add(KNIGHT.boss, METAL, -0.085, 0.14, 0.045);
+  add(KNIGHT.spear, POLE, 0.08, 0.2, 0);
+  add(KNIGHT.tip, METAL, 0.08, 0.43, 0);
+  g.userData.mat = wood;
+  return g;
+}
+
+// deps: { world, camera, fx, sfx, hud, pieces(), island(), board(), hold(ms), name(seat), color(seat), edge(seat) }
+export function createCutscenes(deps) {
+  const { world, camera, fx, sfx, hud } = deps;
+  const queue = [];
+  let scene = null;      // the one playing: { len, t0, shots, frame, finish, edge, caption }
+  let pose = null;       // the last pose put on the camera
+  let shake = 0;         // seconds of shake left
+  const cam = world.camera;
+
+  // ---- what lies over the board while a scene plays ------------------------------------
+  const veil = document.createElement('div');
+  veil.className = 'cine-veil';
+  const card = document.createElement('div');
+  card.className = 'cine-card';
+  const title = document.createElement('div');
+  title.className = 'cine-title';
+  const sub = document.createElement('div');
+  sub.className = 'cine-sub';
+  const skipHint = document.createElement('div');
+  skipHint.className = 'cine-skip';
+  skipHint.textContent = 'Tap to skip';
+  card.append(title, sub, skipHint);
+  veil.append(card);
+  hud.appendChild(veil);
+  // a tap anywhere skips (the veil sits over the board and the badges)
+  veil.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); skip(); });
+
+  function caption(text, small, edge, color, big = false) {
+    title.textContent = text;
+    sub.textContent = small || '';
+    card.style.setProperty('--seat', color || '#ffcf6b');
+    // below the middle, toward the player it's about
+    card.style.transform = `translate(-50%, -50%) rotate(${ROT[edge] || 0}deg) translateY(${big ? 20 : 24}vmin)`;
+    card.classList.toggle('big', big);
+    card.classList.remove('show');
+    void card.offsetWidth;
+    card.classList.add('show');
+  }
+
+  // ---- fireworks and sparkles: a fixed pool of glowing sprites ---------------------------
+  const sparkTex = sparkTexture();
+  const sparks = [];
+  for (let i = 0; i < 260; i++) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+    s.visible = false;
+    s.renderOrder = 5;
+    world.scene.add(s);
+    sparks.push({ s, born: -1, life: 1, v: new THREE.Vector3(), g: 0, size: 0.1 });
+  }
+  function spark(pos, vel, color, life = 1.2, size = 0.12, gravity = 1.6) {
+    const p = sparks.find((x) => x.born < 0);
+    if (!p) return;
+    p.born = world.time;
+    p.life = life;
+    p.size = size;
+    p.g = gravity;
+    p.v.copy(vel);
+    p.s.position.copy(pos);
+    p.s.material.color.set(color);
+    p.s.visible = true;
+  }
+  function burst(at, colors, n = 70, speed = 2.6) {
+    for (let i = 0; i < n; i++) {
+      // even-ish directions over a sphere
+      const y = 1 - (2 * (i + 0.5)) / n, r = Math.sqrt(1 - y * y), a = i * 2.39996;
+      const v = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r).multiplyScalar(speed * (0.85 + Math.random() * 0.3));
+      spark(at, v, colors[i % colors.length], 1.3 + Math.random() * 0.5, 0.3, 1.4);
+    }
+  }
+  function glitter(at, color = '#ffd86b', n = 8) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      spark(at, new THREE.Vector3(Math.cos(a) * 0.5, 0.8 + Math.random() * 0.6, Math.sin(a) * 0.5), color, 0.8, 0.09, 1.2);
+    }
+  }
+  world.onFrame((t, dt) => {
+    for (const p of sparks) {
+      if (p.born < 0) continue;
+      const a = (t - p.born) / p.life;
+      if (a >= 1) { p.born = -1; p.s.visible = false; continue; }
+      p.v.y -= p.g * dt;
+      p.v.multiplyScalar(1 - 1.2 * dt);
+      p.s.position.addScaledVector(p.v, dt);
+      p.s.scale.setScalar(p.size * (1 - a * 0.5));
+      p.s.material.opacity = a < 0.1 ? a * 10 : 1 - (a - 0.1) / 0.9;
+    }
+  });
+
+  // ---- the director --------------------------------------------------------------------
+  function play(s) {
+    queue.push(s);
+    if (!scene) next();
+  }
+  // seconds until everything waiting has played (so a robber leap can be timed to its scene)
+  function eta() {
+    let left = scene ? Math.max(0, scene.len - (world.time - scene.t0)) : 0;
+    for (const s of queue) left += s.len;
+    return left;
+  }
+
+  function next() {
+    scene = queue.shift() || null;
+    if (!scene) { document.body.classList.remove('cine'); return; }
+    if (!camera.held) camera.hold();
+    pose = pose || camera.pose();
+    scene.from = pose;
+    scene.t0 = world.time;
+    deps.hold(scene.len * 1000 + 800);
+    document.body.classList.add('cine');
+    world.wake(scene.len + 1);
+    if (scene.begin) scene.begin();
+  }
+
+  function finish() {
+    const s = scene;
+    if (!s) return;
+    scene = null;
+    if (s.finish) s.finish();
+    card.classList.remove('show');
+    if (queue.length) { next(); return; }
+    document.body.classList.remove('cine');
+    camera.takeBack(pose);
+    pose = null;
+    if (s.done) s.done();
+  }
+
+  function skip() {
+    if (!scene) return;
+    // the rest of the line plays too, unless it's skipped as well
+    deps.hold(900);
+    finish();
+  }
+
+  // camera keyframes: [{ at: seconds, pose }], the first is where the scene started
+  function shotAt(shots, t) {
+    let i = 0;
+    while (i < shots.length - 1 && t >= shots[i + 1].at) i++;
+    const a = shots[i], b = shots[Math.min(i + 1, shots.length - 1)];
+    if (a === b) return a.pose;
+    return lerpPose(a.pose, b.pose, ease((t - a.at) / (b.at - a.at)));
+  }
+
+  const shakeOff = new THREE.Vector3();
+  world.onFrame((t, dt) => {
+    if (!scene) return;
+    const s = scene;
+    const k = t - s.t0;
+    world.wake(0.3);
+    // keep the CPUs waiting for as long as it really takes (a slow frame rate stretches a scene)
+    deps.hold(600);
+    const shots = [{ at: 0, pose: s.from }].concat(s.shots(k));
+    pose = shotAt(shots, k);
+    if (s.frame) s.frame(k, dt);
+    if (scene !== s) return; // the frame ended it
+    cam.position.copy(pose.pos);
+    if (shake > 0) {
+      shake -= dt;
+      const m = 0.06 * Math.min(1, shake / 0.35);
+      shakeOff.set((Math.random() - 0.5) * m, (Math.random() - 0.5) * m, (Math.random() - 0.5) * m);
+      cam.position.add(shakeOff);
+    }
+    cam.up.copy(pose.up);
+    cam.lookAt(pose.look);
+    if (k >= s.len) finish();
+  });
+
+  // ---- the scenes ------------------------------------------------------------------------
+  // the robber arrives: the camera drops to the tile from the mover's side, he leaps in and slams down
+  function robber(hex, seat) {
+    const island = deps.island(), pieces = deps.pieces(), board = deps.board();
+    if (!island || !pieces || hex === undefined) return;
+    const edge = deps.edge(seat);
+    const look = island.hexPos(hex, TILE_H);
+    look.x += 0.2;
+    const ang = edgeAngle(edge);
+    const wait = eta() + 0.9;
+    pieces.robberLeap(wait, 1.1, 1.8);
+    const land = 2.0;
+    const terrain = board.terrain[hex];
+    const token = board.tokens[hex];
+    const NAME = { forest: 'forest', pasture: 'pasture', fields: 'wheat field', hills: 'hills', mountains: 'mountains', desert: 'desert' };
+    const where = terrain === 'desert' || !token ? 'The robber retreats to the desert' : `The ${token} ${NAME[terrain] || 'tile'} stops paying`;
+    let slammed = false;
+    play({
+      len: 3.5, edge,
+      shots: () => [
+        { at: 0.9, pose: orbit(look, ang, 52, 4.6) },
+        { at: land, pose: orbit(look, ang + 0.12, 56, 4.2) },
+        { at: 3.5, pose: orbit(look, ang + 0.3, 60, 3.7) },
+      ],
+      begin: () => { sfx.play('lurk'); pieces.robberStart(world.time + 0.9); },
+      frame: (k) => {
+        if (!slammed && k >= land) {
+          slammed = true;
+          shake = 0.4;
+          sfx.play('slam');
+          const at = island.hexPos(hex, TILE_H);
+          at.x += 0.45;
+          fx.dust(at, 14, '#bdb3a0');
+          caption('The robber strikes!', where, edge, '#ff8072');
+        }
+      },
+      finish: () => { shake = 0; pieces.robberStart(world.time); },
+    });
+  }
+
+  // longest road: sweep along the road, each piece lifting and sparkling in turn
+  function longest(seat, from, edges) {
+    const island = deps.island(), pieces = deps.pieces();
+    if (!island || !pieces || !edges || !edges.length) return;
+    const edge = deps.edge(seat);
+    const color = deps.color(seat);
+    const pts = edges.map((e) => island.edgePos(e, PIECE_Y));
+    const mid = pts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / pts.length);
+    const reach = Math.max(...pts.map((p) => p.distanceTo(mid)));
+    const dist = clamp(3.8 + reach * 1.7, 5, 10);
+    const ang = edgeAngle(edge);
+    const STEP = 0.16, W0 = 1.0;
+    const waveEnd = W0 + edges.length * STEP + 0.4;
+    const len = waveEnd + 2.2;
+    const lifted = new Map(); // obj -> base y
+    let awarded = false;
+    const objs = edges.map((e) => pieces.find('road', e));
+    const sayFrom = from !== null && from !== undefined && from !== seat ? `${deps.name(seat)} takes it from ${deps.name(from)}  ·  +2 points` : `${deps.name(seat)}: ${edges.length} roads in a row  ·  +2 points`;
+    play({
+      len, edge,
+      shots: () => [
+        { at: 0.9, pose: orbit(mid, ang - 0.25, 48, dist) },
+        { at: len, pose: orbit(mid, ang + 0.25, 44, dist * 0.92) },
+      ],
+      begin: () => sfx.play('whoosh'),
+      frame: (k) => {
+        objs.forEach((o, i) => {
+          if (!o) return;
+          const a = (k - W0 - i * STEP) / 0.4;
+          if (a < 0) return;
+          if (!lifted.has(o)) { lifted.set(o, o.position.y); sfx.play('chime', i); glitter(pts[i], '#ffd86b', 6); }
+          o.position.y = lifted.get(o) + bump(a) * 0.2;
+        });
+        if (!awarded && k >= waveEnd - 0.2) {
+          awarded = true;
+          sfx.play('award');
+          for (const p of pts) glitter(p, color, 3);
+          caption('Longest road', sayFrom, edge, color);
+        }
+      },
+      finish: () => { for (const [o, y] of lifted) o.position.y = y; },
+    });
+  }
+
+  // largest army: the player's knights march across the board toward the robber, then cheer
+  function army(seat, from, knights) {
+    const island = deps.island(), pieces = deps.pieces(), board = deps.board();
+    if (!island || !pieces) return;
+    const edge = deps.edge(seat);
+    const color = deps.color(seat);
+    const n = clamp(knights || 3, 3, 8);
+    const foe = island.hexPos(board.robber, PIECE_Y);
+    foe.x += 0.45;
+    const [nx, nz] = NORMAL[edge];
+    const toward = new THREE.Vector3(-nx, 0, -nz); // from the player's side toward the robber
+    const side = new THREE.Vector3(-toward.z, 0, toward.x);
+    const stop = foe.clone().addScaledVector(toward, -1.0);
+    const startAt = stop.clone().addScaledVector(toward, -2.6);
+    const group = new THREE.Group();
+    const men = [];
+    for (let i = 0; i < n; i++) {
+      const m = knight(color);
+      const row = Math.floor(i / 2), col = i % 2;
+      const off = side.clone().multiplyScalar((col - 0.5) * 0.42 + (n % 2 && i === n - 1 ? 0.21 : 0)).addScaledVector(toward, -row * 0.45);
+      m.rotation.y = Math.atan2(toward.x, toward.z);
+      m.scale.setScalar(1.5);
+      m.visible = false;
+      group.add(m);
+      men.push({ m, off });
+    }
+    const MARCH0 = 0.8, MARCH1 = 2.7, CHEER = 3.0;
+    const len = 4.6;
+    let step = 0, cheered = false;
+    const midShot = stop.clone().addScaledVector(toward, -1.1);
+    const ang = edgeAngle(edge) + 1.0; // from the side, to see the column
+    const sayFrom = from !== null && from !== undefined && from !== seat ? `${deps.name(seat)} takes it from ${deps.name(from)}  ·  +2 points` : `${deps.name(seat)}: ${n} knights  ·  +2 points`;
+    play({
+      len, edge,
+      shots: () => [
+        { at: 0.8, pose: orbit(midShot, ang, 55, 4.8) },
+        { at: len, pose: orbit(midShot, ang + 0.35, 50, 4.3) },
+      ],
+      begin: () => { world.scene.add(group); sfx.play('whoosh'); },
+      frame: (k) => {
+        const a = clamp((k - MARCH0) / (MARCH1 - MARCH0), 0, 1);
+        const head = startAt.clone().lerp(stop, a);
+        for (const { m, off } of men) {
+          m.visible = k >= MARCH0 - 0.1;
+          m.position.copy(head).add(off);
+          // a little stomp as they walk, and a jump for joy at the end
+          const walking = a > 0 && a < 1;
+          m.position.y = PIECE_Y + (walking ? Math.abs(Math.sin(k * 11)) * 0.035 : 0) + bump((k - CHEER) / 0.45) * 0.28 + bump((k - CHEER - 0.5) / 0.45) * 0.2;
+          m.rotation.z = walking ? Math.sin(k * 11) * 0.08 : 0;
+        }
+        if (a > 0 && a < 1 && k >= step) { step = k + 0.3; sfx.play('drum'); }
+        if (!cheered && k >= CHEER) {
+          cheered = true;
+          sfx.play('award');
+          for (const { m } of men) glitter(m.position.clone().setY(PIECE_Y + 0.4), color, 4);
+          caption('Largest army', sayFrom, edge, color);
+        }
+      },
+      finish: () => {
+        world.scene.remove(group);
+        for (const { m } of men) { if (fx) fx.dust(m.position, 3, '#e9d9b0'); m.userData.mat.dispose(); }
+      },
+    });
+  }
+
+  // the win: a slow turn round the island, the winner's pieces jumping in a wave, fireworks
+  function win(seat, done) {
+    const island = deps.island(), pieces = deps.pieces();
+    if (!island || !pieces) { if (done) done(); return; }
+    const edge = deps.edge(seat);
+    const color = deps.color(seat);
+    const mine = pieces.ofSeat(seat);
+    const center = new THREE.Vector3(0, 0, 0);
+    const ang = edgeAngle(edge);
+    const len = 6.5;
+    const bases = new Map();
+    const shots = [0.9, 1.7, 2.4, 3.2, 3.8, 4.5, 5.1];
+    let fired = 0, said = false;
+    const colors = [color, '#ffc93a', color, '#ff7a4a'];
+    play({
+      len, edge,
+      shots: () => [
+        { at: 1.2, pose: orbit(center, ang - 0.5, 42, 11) },
+        { at: len, pose: orbit(center, ang + 0.6, 38, 10) },
+      ],
+      begin: () => { if (deps.sting) deps.sting(); },
+      frame: (k) => {
+        // the pieces jump one after another, round and round
+        mine.forEach((p, i) => {
+          const start = 1.0 + (i % 12) * 0.09;
+          const a = ((k - start) % 1.4) / 0.45;
+          if (k < start) return;
+          if (!bases.has(p.obj)) bases.set(p.obj, p.obj.position.y);
+          p.obj.position.y = bases.get(p.obj) + bump(a) * (p.kind === 'road' ? 0.12 : 0.3);
+        });
+        while (fired < shots.length && k >= shots[fired]) {
+          const a = Math.random() * Math.PI * 2, r = 1 + Math.random() * 2.6;
+          burst(new THREE.Vector3(Math.cos(a) * r, 2.6 + Math.random() * 1.4, Math.sin(a) * r), colors);
+          sfx.play('pop');
+          fired++;
+        }
+        if (!said && k >= 1.0) {
+          said = true;
+          caption(`${deps.name(seat)} wins!`, deps.winLine ? deps.winLine(seat) : '', edge, color, true);
+        }
+      },
+      finish: () => { for (const [o, y] of bases) o.position.y = y; },
+      done,
+    });
+  }
+
+  // a new game or a resumed one: drop anything still playing
+  function reset() {
+    queue.length = 0;
+    if (scene) { const s = scene; scene = null; if (s.finish) s.finish(); }
+    card.classList.remove('show');
+    document.body.classList.remove('cine');
+    if (camera.held && pose) camera.takeBack(pose);
+    pose = null;
+  }
+
+  return { robber, longest, army, win, skip, reset, eta, get playing() { return !!scene; } };
+}

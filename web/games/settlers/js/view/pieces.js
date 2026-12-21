@@ -92,7 +92,9 @@ export function createPieces(world, island, fx) {
   const head = new THREE.Mesh(GEO.pawnHead, dark); head.position.y = 0.5; head.castShadow = true;
   robber.add(body, head);
   root.add(robber);
-  const hop = { from: null, to: null, start: 0, dur: 0.75 };
+  const hop = { from: null, to: null, start: 0, dur: 0.75, high: 0.9 };
+  // a cutscene can ask the next hop to wait (while the camera gets there) and leap higher
+  let nextHop = null;
   // the robber's tile goes a little dark
   const shade = new THREE.Mesh(GEO.shade, new THREE.MeshBasicMaterial({ color: '#10141c', transparent: true, opacity: 0.28, depthWrite: false }));
   shade.renderOrder = 1;
@@ -131,7 +133,11 @@ export function createPieces(world, island, fx) {
     if (!hop.to || instant) { robber.position.copy(target); hop.to = target.clone(); hop.from = null; setShade(state.board.robber, true); }
     else if (!hop.to.equals(target)) {
       hop.from = robber.position.clone(); hop.to = target.clone(); hop.start = now; hop.hex = state.board.robber;
-      world.wake(hop.dur + 0.5);
+      hop.dur = nextHop ? nextHop.dur : 0.75;
+      hop.high = nextHop ? nextHop.high : 0.9;
+      if (nextHop) hop.start += nextHop.wait;
+      nextHop = null;
+      world.wake(hop.start - now + hop.dur + 0.5);
     }
     return fresh;
   }
@@ -195,10 +201,10 @@ export function createPieces(world, island, fx) {
       }
     }
     for (const ghost of ghosts) if (ghost.obj) ghost.obj.position.y = ghost.base + 0.04 + Math.sin(t * 4) * 0.03;
-    if (hop.from) {
+    if (hop.from && t >= hop.start) {
       const a = Math.min(1, (t - hop.start) / hop.dur);
       robber.position.lerpVectors(hop.from, hop.to, a);
-      robber.position.y += Math.sin(a * Math.PI) * 0.9;
+      robber.position.y += Math.sin(a * Math.PI) * hop.high;
       robber.rotation.y = a * Math.PI * 2;
       if (a >= 1) {
         hop.from = null;
@@ -230,5 +236,21 @@ export function createPieces(world, island, fx) {
     return c;
   }
 
-  return { sync, ghost: showGhost, robber, pieceAt, dispose };
+  // the placed piece of a kind at a spot (cutscenes lift and light them)
+  function find(kind, at) {
+    for (const [k, p] of placed) if (k.startsWith(`${kind}:${at}:`)) return p.obj;
+    return null;
+  }
+  // every placed piece of one seat
+  function ofSeat(seat) {
+    const out = [];
+    for (const [k, p] of placed) if (k.endsWith(`:${seat}`)) out.push({ kind: p.kind, obj: p.obj });
+    return out;
+  }
+  // the next robber move waits `wait` seconds, then leaps for `dur` seconds, `high` up
+  function robberLeap(wait, dur = 1.1, high = 1.8) { nextHop = { wait, dur, high }; }
+  // a leap already waiting starts at world time t instead (a cutscene began early or was skipped)
+  function robberStart(t) { if (hop.from && world.time < hop.start) { hop.start = t; world.wake(t - world.time + hop.dur + 0.5); } }
+
+  return { sync, ghost: showGhost, robber, pieceAt, dispose, find, ofSeat, robberLeap, robberStart, get robberLanding() { return hop.from ? hop.start + hop.dur : 0; } };
 }

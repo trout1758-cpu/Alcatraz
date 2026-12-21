@@ -10,6 +10,7 @@ import { createSfx } from './view/sfx.js';
 import { createFx } from './view/fx.js';
 import { createSealife } from './view/sealife.js';
 import { createCards } from './view/cards.js';
+import { createCutscenes } from './view/cutscene.js';
 
 const { TABLE, RULES, SEATS, PACK, BOARD, MUSIC } = window;
 const SAVE = 'settlers-save';
@@ -57,6 +58,29 @@ const overlay = createOverlay($('hud'), {
   relayout: () => schedule(),
 });
 
+// ---- cutscenes for the big moments ----------------------------------------------------------
+const cine = createCutscenes({
+  world, camera, fx, sfx, hud: $('hud'),
+  pieces: () => pieces,
+  island: () => island,
+  board: () => T.state && T.state.board,
+  hold: (ms) => T.hold(ms),
+  name: (seat) => nameOf(seat),
+  color: (seat) => (entry(seat) ? entry(seat).color : '#ffcf6b'),
+  edge: (seat) => edgeOf(seat),
+  sting: () => { if (MUSIC.on) MUSIC.sting('win'); else sfx.play('win'); }, // one jingle, not two
+  winLine: (seat) => {
+    const b = T.badges().find((x) => x.seat === seat);
+    const vpc = vpCards(seat);
+    return b ? `${b.vp} points${vpc ? `, with ${vpc} hidden victory point card${vpc > 1 ? 's' : ''}` : ''}` : '';
+  },
+});
+// a seat's secret victory point cards, shown when the game ends
+function vpCards(seat) {
+  const p = T.state && T.state.seats[seat];
+  return p ? p.devs.concat(p.newDevs).filter((c) => c === 'victoryPoint').length : 0;
+}
+
 // ---- the referee ------------------------------------------------------------------------
 const pads = new Set();
 const padInfo = new Map(); // pad -> { pad, phone, name }, to hand to a resumed game
@@ -93,6 +117,7 @@ let diceAway = 0;
 function emit(ev) {
   switch (ev.t) {
     case 'start':
+      cine.reset();
       showIsland(T.state.board);
       lastActor = null;
       $('lobby').classList.add('hidden');
@@ -114,7 +139,8 @@ function emit(ev) {
       diceBusy.then(() => { for (const e of ev.events) story(e); });
       break;
     case 'over':
-      diceBusy.then(() => setTimeout(() => { showWin(); MUSIC.play('lobby'); }, 900));
+      // the win plays out on the board, then the scores
+      diceBusy.then(() => cine.win(ev.seat, () => { showWin(); MUSIC.play('lobby'); }));
       break;
     default:
   }
@@ -141,7 +167,7 @@ function story(e) {
     case 'buyDev': overlay.float(e.seat, '+1 development card'); sfx.play('card'); break;
     case 'play': overlay.banner(`${nameOf(e.seat)} plays ${CARD[e.card] || 'a card'}`, edgeOf(e.seat), entry(e.seat) && entry(e.seat).color); sfx.play('card'); break;
     case 'discard': overlay.float(e.seat, `− ${e.n} cards`, 'loss'); break;
-    case 'robber': sfx.play('robber'); break;
+    case 'robber': cine.robber(e.hex, T.state.turn); break;
     case 'steal': overlay.float(e.from, '− 1 card', 'loss'); overlay.float(e.to, '+ 1 card'); sfx.play('steal'); break;
     case 'trade':
       overlay.float(e.a, `− ${cardsText(e.give)}   + ${cardsText(e.get)}`);
@@ -149,8 +175,14 @@ function story(e) {
       sfx.play('trade');
       break;
     case 'bankTrade': overlay.float(e.seat, `− ${e.n} ${RES_ICON[e.give]}   + 1 ${RES_ICON[e.get]}`); sfx.play('trade'); break;
-    case 'longest': if (e.seat !== null && e.seat !== undefined) { overlay.banner(`${nameOf(e.seat)} has the longest road`, edgeOf(e.seat), entry(e.seat).color); sfx.play('fanfare'); } break;
-    case 'army': if (e.seat !== null && e.seat !== undefined) { overlay.banner(`${nameOf(e.seat)} has the largest army`, edgeOf(e.seat), entry(e.seat).color); sfx.play('fanfare'); } break;
+    case 'longest':
+      if (e.seat !== null && e.seat !== undefined) cine.longest(e.seat, e.from, RULES.longestPath(T.state, e.seat));
+      else if (e.from !== null && e.from !== undefined) overlay.banner('Nobody holds the longest road now', edgeOf(e.from), '#c9c2b4');
+      break;
+    case 'army':
+      if (e.seat !== null && e.seat !== undefined) cine.army(e.seat, e.from, T.state.seats[e.seat].knights);
+      else if (e.from !== null && e.from !== undefined) overlay.banner('Nobody holds the largest army now', edgeOf(e.from), '#c9c2b4');
+      break;
     case 'offer': sfx.play('offer'); break;
     case 'removed': PACK.toast(`${nameOf(e.seat)} left the game`); break;
     default:
@@ -197,6 +229,7 @@ function draw() {
   instantSync = false;
 
   // the turn moved on: back to the table view, turned toward that player
+  // (during a cutscene the camera goes there once the scene hands it back)
   const a = actor();
   if (a !== null && a !== lastActor) {
     lastActor = a;
@@ -294,23 +327,30 @@ function showWin() {
     dot.style.background = b.color;
     li.appendChild(dot);
     li.appendChild(document.createTextNode(`${b.name}`));
+    // the secret victory point cards come out at the end
+    const vpc = vpCards(b.seat);
+    if (vpc) {
+      const c = document.createElement('small');
+      c.className = 'vp-cards';
+      c.textContent = `${vpc} VP card${vpc > 1 ? 's' : ''}`;
+      li.appendChild(c);
+    }
     const vp = document.createElement('b');
     vp.textContent = `${b.vp} VP`;
     li.appendChild(vp);
     ol.appendChild(li);
   }
   $('win').classList.remove('hidden');
-  if (MUSIC.on) MUSIC.sting('win'); else sfx.play('win'); // one jingle, not two
 }
 PACK.endButtons($('win-buttons'), {
-  again: () => { $('win').classList.add('hidden'); T.again(); T.start(); },
-  lobby: () => { $('win').classList.add('hidden'); T.again(); },
+  again: () => { cine.reset(); $('win').classList.add('hidden'); T.again(); T.start(); },
+  lobby: () => { cine.reset(); $('win').classList.add('hidden'); T.again(); },
 });
 
 // Back: in a game a second press ends it and returns to the lobby
 PACK.gameBack({
   where: () => (!T.state ? 'lobby' : T.state.phase === 'over' ? 'end' : 'game'),
-  end: () => { $('win').classList.add('hidden'); T.again(); },
+  end: () => { cine.reset(); $('win').classList.add('hidden'); T.again(); },
 });
 
 // ---- saving, so a reload (or a crash) picks the game back up ----------------------------------
@@ -342,6 +382,7 @@ function offerResume() {
     const t = TABLE.restore(json, deps);
     if (!t) { for (const info of padInfo.values()) T.join(info); return; }
     T = t;
+    cine.reset();
     // the phones already here belong to the resumed game
     for (const info of padInfo.values()) T.join(info);
     showIsland(T.state.board);
@@ -427,4 +468,4 @@ drawLobby();
 offerResume();
 connect();
 // for the browser check: the referee and the view
-window.__settlers = { get T() { return T; }, pads, camera, world, get island() { return island; }, BOARD };
+window.__settlers = { get T() { return T; }, pads, camera, world, cine, get island() { return island; }, get pieces() { return pieces; }, BOARD };
