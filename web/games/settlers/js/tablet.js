@@ -97,9 +97,8 @@ function emit(ev) {
       lastActor = null;
       $('lobby').classList.add('hidden');
       $('win').classList.add('hidden');
-      sfx.play('start');
       MUSIC.play('island');
-      MUSIC.sting('start');
+      if (MUSIC.on) MUSIC.sting('start'); else sfx.play('start'); // one jingle, not two
       break;
     case 'throw': {
       sfx.play('dice');
@@ -115,7 +114,7 @@ function emit(ev) {
       diceBusy.then(() => { for (const e of ev.events) story(e); });
       break;
     case 'over':
-      diceBusy.then(() => setTimeout(() => { showWin(); MUSIC.sting('win'); MUSIC.play('lobby'); }, 900));
+      diceBusy.then(() => setTimeout(() => { showWin(); MUSIC.play('lobby'); }, 900));
       break;
     default:
   }
@@ -301,7 +300,7 @@ function showWin() {
     ol.appendChild(li);
   }
   $('win').classList.remove('hidden');
-  sfx.play('win');
+  if (MUSIC.on) MUSIC.sting('win'); else sfx.play('win'); // one jingle, not two
 }
 PACK.endButtons($('win-buttons'), {
   again: () => { $('win').classList.add('hidden'); T.again(); T.start(); },
