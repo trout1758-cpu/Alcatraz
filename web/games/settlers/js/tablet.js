@@ -68,6 +68,7 @@ const cine = createCutscenes({
   name: (seat) => nameOf(seat),
   color: (seat) => (entry(seat) ? entry(seat).color : '#ffcf6b'),
   edge: (seat) => edgeOf(seat),
+  turnEdge: () => (T.state && T.state.phase !== 'setup' ? edgeOf(T.state.turn) : null),
   sting: () => { if (MUSIC.on) MUSIC.sting('win'); else sfx.play('win'); }, // one jingle, not two
   winLine: (seat) => {
     const b = T.badges().find((x) => x.seat === seat);

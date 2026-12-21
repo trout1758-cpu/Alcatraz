@@ -26,6 +26,18 @@ function orbit(look, ang, tilt, dist) {
 }
 const edgeAngle = (edge) => Math.atan2(NORMAL[edge][0], NORMAL[edge][1]);
 
+// the same shot turned on the screen so that its near side is at one edge of the tablet:
+// the person on that edge sees it the right way up
+const ROLL = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+function rolled(p, edge) {
+  const r = ROLL[edge] || 0;
+  if (!r) return p;
+  const f = p.look.clone().sub(p.pos).normalize();
+  const right = new THREE.Vector3().crossVectors(f, p.up).normalize();
+  const up = new THREE.Vector3().crossVectors(right, f).normalize();
+  return { pos: p.pos, look: p.look, up: up.multiplyScalar(Math.cos(r)).addScaledVector(right, Math.sin(r)).normalize() };
+}
+
 function lerpPose(a, b, k) {
   return {
     pos: a.pos.clone().lerp(b.pos, k),
@@ -80,6 +92,8 @@ function knight(color) {
 // deps: { world, camera, fx, sfx, hud, pieces(), island(), board(), hold(ms), name(seat), color(seat), edge(seat) }
 export function createCutscenes(deps) {
   const { world, camera, fx, sfx, hud } = deps;
+  // every scene is filmed for the player whose turn it is: their edge is "down"
+  const viewEdge = (seat) => { const e = deps.turnEdge ? deps.turnEdge() : null; return e === null || e === undefined ? deps.edge(seat) : e; };
   const queue = [];
   let scene = null;      // the one playing: { len, t0, shots, frame, finish, edge, caption }
   let pose = null;       // the last pose put on the camera
@@ -227,7 +241,7 @@ export function createCutscenes(deps) {
     world.wake(0.3);
     // keep the CPUs waiting for as long as it really takes (a slow frame rate stretches a scene)
     deps.hold(600);
-    const shots = [{ at: 0, pose: s.from }].concat(s.shots(k));
+    const shots = [{ at: 0, pose: s.from }].concat(s.shots(k).map((x) => ({ at: x.at, pose: rolled(x.pose, s.edge) })));
     pose = shotAt(shots, k);
     if (s.frame) s.frame(k, dt);
     if (scene !== s) return; // the frame ended it
@@ -248,7 +262,7 @@ export function createCutscenes(deps) {
   function robber(hex, seat) {
     const island = deps.island(), pieces = deps.pieces(), board = deps.board();
     if (!island || !pieces || hex === undefined) return;
-    const edge = deps.edge(seat);
+    const edge = viewEdge(seat);
     const look = island.hexPos(hex, TILE_H);
     look.x += 0.2;
     const ang = edgeAngle(edge);
@@ -287,7 +301,7 @@ export function createCutscenes(deps) {
   function longest(seat, from, edges) {
     const island = deps.island(), pieces = deps.pieces();
     if (!island || !pieces || !edges || !edges.length) return;
-    const edge = deps.edge(seat);
+    const edge = viewEdge(seat);
     const color = deps.color(seat);
     const pts = edges.map((e) => island.edgePos(e, PIECE_Y));
     const mid = pts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / pts.length);
@@ -331,7 +345,7 @@ export function createCutscenes(deps) {
   function army(seat, from, knights) {
     const island = deps.island(), pieces = deps.pieces(), board = deps.board();
     if (!island || !pieces) return;
-    const edge = deps.edge(seat);
+    const edge = viewEdge(seat);
     const color = deps.color(seat);
     const n = clamp(knights || 3, 3, 8);
     const foe = island.hexPos(board.robber, PIECE_Y);
@@ -396,7 +410,7 @@ export function createCutscenes(deps) {
   function win(seat, done) {
     const island = deps.island(), pieces = deps.pieces();
     if (!island || !pieces) { if (done) done(); return; }
-    const edge = deps.edge(seat);
+    const edge = viewEdge(seat);
     const color = deps.color(seat);
     const mine = pieces.ofSeat(seat);
     const center = new THREE.Vector3(0, 0, 0);
@@ -464,7 +478,7 @@ export function createCutscenes(deps) {
     const island = deps.island(), pieces = deps.pieces();
     if (!island || !pieces || (kind !== 'settlement' && kind !== 'city')) return;
     pieces.claim(kind, at);
-    const edge = deps.edge(seat);
+    const edge = viewEdge(seat);
     const color = deps.color(seat);
     const spot = island.vertexPos(at, PIECE_Y);
     const look = spot.clone(); look.y += 0.12;
