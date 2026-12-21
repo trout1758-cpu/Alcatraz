@@ -72,8 +72,10 @@ export function createCamera(world, island, { onTap, pieceAt = () => null }) {
   function orbitBy(dx, dy) {
     world.wake(0.4);
     const w = world.canvas.clientWidth || 1200;
-    view.twist -= (dx / w) * Math.PI * 1.6;
-    view.tilt = RIG.clampTilt((view.tilt === undefined ? RIG.LEVELS[2].tilt : view.tilt) - dy * 0.25);
+    // like turning the board with your finger: drag right and the near side goes right;
+    // drag down to look more from above
+    view.twist += (dx / w) * Math.PI * 1.6;
+    view.tilt = RIG.clampTilt((view.tilt === undefined ? RIG.LEVELS[2].tilt : view.tilt) + dy * 0.25);
     current = pose(); from = null; apply(current);
   }
 
@@ -99,15 +101,15 @@ export function createCamera(world, island, { onTap, pieceAt = () => null }) {
     fly();
   }
 
-  // every new turn: back to the table view, turned toward that player
+  // every new turn: back up to the table view if zoomed in, but the board keeps the way it
+  // faces (only the number tokens turn toward the player whose turn it is)
   function newTurn(edge) {
-    view.edge = edge;
-    view.twist = 0;
+    island.faceEdge(edge);
+    if (view.level === 0) return;
     view.level = 0;
     view.pan = [0, 0];
     view.lookY = 0;
     view.tilt = undefined;
-    island.faceEdge(edge);
     fly();
   }
 

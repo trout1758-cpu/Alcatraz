@@ -7,12 +7,18 @@
   const { RES, COST } = window.RULES;
   const ICON = { wood: '🌲', brick: '🧱', wool: '🐑', grain: '🌾', ore: '⛰️' };
   const RES_NAME = { wood: 'Wood', brick: 'Brick', wool: 'Wool', grain: 'Grain', ore: 'Ore' };
+  // name, short line (on buttons), and the whole card (tap a card in your hand to read it)
   const CARD = {
-    knight: ['Knight', 'Move the robber and take a card.'],
-    roadBuilding: ['Road building', 'Build 2 roads for free.'],
-    yearOfPlenty: ['Year of plenty', 'Take any 2 cards from the bank.'],
-    monopoly: ['Monopoly', 'Everyone gives you all of one resource.'],
-    victoryPoint: ['Victory point', 'Secret. Counts toward your 10.'],
+    knight: ['Knight', 'Move the robber and take a card.',
+      'Move the robber to any other tile, then take a random card from someone with a building on it. You can play it on your turn, even before you roll. The first to play 3 knights gets the Largest Army, worth 2 points.'],
+    roadBuilding: ['Road building', 'Build 2 roads for free.',
+      'Place 2 roads for free, following the usual rules: each must join one of your roads or buildings.'],
+    yearOfPlenty: ['Year of plenty', 'Take any 2 cards from the bank.',
+      'Take any 2 resource cards from the bank. They can be the same or different.'],
+    monopoly: ['Monopoly', 'Everyone gives you all of one resource.',
+      'Name a resource. Every other player hands you all of the cards of that resource they hold.'],
+    victoryPoint: ['Victory point', 'Secret. Counts toward your 10.',
+      'Worth 1 point. It stays secret, and it counts by itself: you never play it.'],
   };
   const PIECE = { road: 'road', settlement: 'settlement', city: 'city', robber: 'robber' };
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -78,6 +84,7 @@
     if (m.t === 'ask') { showAsk(m.choices || []); return; }
     if (m.t === 'watch') { show('watch'); return; }
     if (m.t === 'lobby') { S.m = m; S.hidden.clear(); S.sheet = null; drawLobby(); return; }
+    if (m.t === 'news') { toast(m.text); buzz(25); return; }
     if (m.t === 'state') { take(m); }
   }
 
@@ -175,6 +182,7 @@
   const who = (seat) => `<span class="who"><span class="dot" style="background:${esc(colorOf(seat))}"></span>${esc(nameOf(seat))}</span>`;
 
   function status(v) {
+    if (S.m.rolling) return 'The dice are rolling…';
     if (v.phase === 'over') return v.winner === v.seat ? 'You win!' : `${nameOf(v.winner)} wins`;
     if (v.owe) return `Give back ${v.owe} cards`;
     if (!v.mine) {
@@ -208,13 +216,15 @@
   // the one thing to do right now, at the top
   function drawPanel(v) {
     const p = $('panel');
-    const rolling = v.options.roll && !v.owe && !m().pending;
+    const rolling = v.options.roll && !v.owe && !m().pending && !m().rolling;
     $('tray').classList.toggle('hidden', !rolling);
     if (!rolling) resetDice();
     if (v.phase === 'over') {
       p.innerHTML = `<div class="box win"><h2>${v.winner === v.seat ? 'You win!' : `${esc(nameOf(v.winner))} wins!`}</h2><p>See the final scores on the tablet.</p></div>`;
       return;
     }
+    // a card you tapped to read stays open on top until you close it
+    if (S.sheet === 'card') { p.innerHTML = ''; p.appendChild(sheetBox(v)); return; }
     if (v.owe) { p.innerHTML = ''; p.appendChild(discardBox(v)); return; }
     const pend = m().pending;
     if (pend) { p.innerHTML = ''; p.appendChild(placeBox(v, pend)); return; }
@@ -224,6 +234,7 @@
       p.innerHTML = knight ? '<div class="box"><p>Before you roll you may play a knight.</p><button class="small" data-play="knight">Play knight</button></div>' : '';
       return;
     }
+    if (m().rolling) { p.innerHTML = '<div class="box quiet"><p>Watch the tablet: the dice are still rolling.</p></div>'; return; }
     if (S.sheet) { p.innerHTML = ''; p.appendChild(sheetBox(v)); return; }
     if (v.mine && v.phase === 'main') p.innerHTML = '<div class="box quiet"><p>Build, trade or play a card below. Building: choose it here, tap a glowing spot on the tablet, then Confirm.</p></div>';
     else if (v.mine && v.phase === 'discard') p.innerHTML = '<div class="box quiet"><p>Waiting for everyone with more than 7 cards to give back half.</p></div>';
@@ -452,6 +463,23 @@
         }
         box.appendChild(row2);
       }
+    } else if (S.sheet === 'card') {
+      const c = S.card, info = CARD[c];
+      head(info[0]);
+      box.appendChild(Object.assign(document.createElement('p'), { textContent: info[2] }));
+      const fresh = v.newDevs.includes(c) && !v.devs.includes(c);
+      if (fresh) box.appendChild(Object.assign(document.createElement('p'), { className: 'fine', textContent: 'You bought this one this turn, so it can be played from your next turn.' }));
+      if (v.options.playable.includes(c) && c !== 'victoryPoint') {
+        const b = document.createElement('button');
+        b.className = 'big';
+        b.textContent = `Play ${info[0].toLowerCase()}`;
+        b.addEventListener('click', () => {
+          if (c === 'yearOfPlenty') { S.sheet = 'yearOfPlenty'; S.pick = []; draw(); return; }
+          if (c === 'monopoly') { S.sheet = 'monopoly'; draw(); return; }
+          act({ t: 'play', card: c }); S.sheet = null; draw();
+        });
+        box.appendChild(b);
+      }
     } else if (S.sheet === 'play') {
       head('Play a development card');
       const col = document.createElement('div');
@@ -459,7 +487,7 @@
       for (const c of v.options.playable) {
         const b = document.createElement('button');
         b.className = 'big quiet card-btn';
-        b.innerHTML = `<b>${CARD[c][0]}</b><small>${CARD[c][1]}</small>`;
+        b.innerHTML = `<b>${CARD[c][0]}</b><small>${CARD[c][2]}</small>`;
         b.addEventListener('click', () => {
           if (c === 'yearOfPlenty') { S.sheet = 'yearOfPlenty'; S.pick = []; draw(); return; }
           if (c === 'monopoly') { S.sheet = 'monopoly'; draw(); return; }
@@ -591,7 +619,7 @@
     for (const c of v.devs) counts[c] = (counts[c] || 0) + 1;
     const fresh = {};
     for (const c of v.newDevs) fresh[c] = (fresh[c] || 0) + 1;
-    const chips = Object.keys(CARD).filter((c) => counts[c] || fresh[c]).map((c) => `<span class="dev ${counts[c] ? '' : 'new'}">${CARD[c][0]}${(counts[c] || 0) + (fresh[c] || 0) > 1 ? ` ×${(counts[c] || 0) + (fresh[c] || 0)}` : ''}${!counts[c] ? ' <small>new</small>' : ''}</span>`);
+    const chips = Object.keys(CARD).filter((c) => counts[c] || fresh[c]).map((c) => `<button class="dev ${counts[c] ? '' : 'new'}" data-card="${c}">${CARD[c][0]}${(counts[c] || 0) + (fresh[c] || 0) > 1 ? ` ×${(counts[c] || 0) + (fresh[c] || 0)}` : ''}${!counts[c] ? ' <small>new</small>' : ''} <small>ⓘ</small></button>`);
     const left = `<span class="left">Left: ${v.pieces.road} roads · ${v.pieces.settlement} settlements · ${v.pieces.city} cities</span>`;
     $('devs').innerHTML = (chips.length ? chips.join('') : '<span class="left">No development cards</span>') + left;
   }
@@ -613,15 +641,28 @@
     ];
     el.innerHTML = '';
     el.classList.toggle('idle', !v.mine || v.phase === 'over');
+    const why = o.buildWhy || {};
     for (const it of items) {
       const b = document.createElement('button');
       b.className = `act act-${it.id}`;
       b.innerHTML = `<b>${it.label}</b>${it.cost ? `<small>${it.cost}</small>` : ''}`;
-      b.disabled = !it.on;
-      b.addEventListener('click', it.fn);
+      // a build that can't happen still answers a tap, with the reason
+      const reason = !it.on && v.mine && v.phase === 'main' && why[it.id];
+      b.disabled = !it.on && !reason;
+      b.classList.toggle('off', !it.on);
+      b.addEventListener('click', it.on ? it.fn : () => toast(reason));
       el.appendChild(b);
     }
   }
+
+  // tap a development card in your hand to read what it does
+  $('devs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-card]');
+    if (!b) return;
+    S.card = b.dataset.card;
+    S.sheet = S.sheet === 'card' && S.card === b.dataset.card ? null : 'card';
+    draw();
+  });
 
   // panel buttons made as HTML strings (play knight before the roll)
   $('panel').addEventListener('click', (e) => {

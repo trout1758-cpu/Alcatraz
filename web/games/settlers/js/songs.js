@@ -1,48 +1,50 @@
 // Settlers — the music (original tunes, played by shared/music.js).
-//   lobby   "Harbour Morning"  a light seaside jig while everyone sits down
-//   island  "Green Hills"      soft and unhurried under a long game: pads, a gentle pluck,
-//                              a tune that comes and goes so it never wears thin
+//   lobby   "Still Harbour"  slow and gentle while everyone sits down
+//   island  "Green Hills"    very soft under a long game: pads, a slow pluck, a few notes
+//                            of tune that come and go so it never wears thin
 //   stings: start, win
 MUSIC.define({
+  // calm, slow and gentle (Nathan asked for relaxing music): soft pads, a slow pluck,
+  // no drums, and a few quiet notes of tune that leave plenty of space
   lobby: {
-    bpm: 104, swing: 0.18, vol: 0.85,
-    chords: ['G', 'C', 'G', 'D', 'Em', 'C', 'G', 'D'],
-    keys: 'x..x..x...x..x..',
-    bass: '0 . . 2 . . 0 . 2 . . 0 . . 2 .',
-    drums: { k: 'x.....x...x.....', h: '..x..x..x..x..x.', sh: 'o.o.o.o.o.o.o.o.' },
+    bpm: 66, swing: 0, vol: 0.5,
+    chords: ['Dmaj7', 'Bm7', 'Gmaj7', 'Asus4', 'Dmaj7', 'F#m7', 'Gmaj7', 'A'],
+    pad: true,
+    keys: 'x---------------',
+    arp: '0 . . . 2 . . . 1 . . . 2 . . .',
+    bass: '0 . . . . . . . . . . . . . . .',
     lead: [
-      'D5 . B4 . G4 . B4 . D5 - . E5 D5 . B4 .',
-      'C5 . E5 . G5 - . E5 D5 . C5 . E5 - . .',
-      'B4 . D5 . G5 - . F#5 E5 . D5 . B4 - . .',
-      'A4 . D5 . F#5 - . E5 D5 - . . A4 . . .',
-      'B4 . E5 . G5 - . E5 F#5 . G5 . E5 - . .',
-      'C5 . E5 . G5 - . A5 G5 . E5 . C5 - . .',
-      'D5 . G5 . B4 . D5 . G5 - . F#5 E5 . D5 .',
-      'A4 - . . D5 - . . F#5 - . . A5 - . .',
+      'F#5 - - - E5 - - - D5 - - - - - - -',
+      '. . . . . . . . . . . . . . . .',
+      'B4 - - - D5 - - - G5 - - - F#5 - - -',
+      'E5 - - - - - - - . . . . . . . .',
+      '. . . . . . . . . . . . . . . .',
+      '. . . . . . . . . . . . . . . .',
+      '. . . . . . . . . . . . . . . .',
+      '. . . . . . . . . . . . . . . .',
     ],
   },
 
   island: {
-    bpm: 84, swing: 0.1, vol: 0.6,
-    chords: ['Cmaj7', 'Am7', 'Fmaj7', 'G', 'Cmaj7', 'Em7', 'Fmaj7', 'Gsus4', 'Am7', 'Em7', 'Fmaj7', 'Cmaj7', 'Dm7', 'G', 'Fmaj7', 'G'],
+    bpm: 60, swing: 0, vol: 0.42,
+    chords: ['Cmaj7', 'Am7', 'Fmaj7', 'Gsus4', 'Cmaj7', 'Em7', 'Fmaj7', 'G', 'Am7', 'Em7', 'Fmaj7', 'Cmaj7', 'Dm7', 'Gsus4', 'Fmaj7', 'Cmaj7'],
     pad: true,
-    keys: 'x-------x-------',
-    arp: '0 . 2 . 1 . 2 . 0^ . 2 . 1 . 2 .',
-    bass: '0 . . . . . . . 2 . . . . . . .',
-    drums: { sh: '..o...o...o...o.' },
+    keys: 'x---------------',
+    arp: '0 . . . . . 2 . . . 1 . . . . .',
+    bass: '0 . . . . . . . . . . . . . . .',
     lead: [
-      'E5 - - . D5 . C5 - . . G4 - - - . .',
-      'A4 - - . C5 . E5 - - - . . . . . .',
-      'F5 - . E5 . D5 . C5 - - . A4 - - . .',
-      'B4 - - - . . D5 - - - . . . . . .',
+      'E5 - - - - - - - G5 - - - - - - -',
+      '. . . . . . . . . . . . . . . .',
+      'A5 - - - - - - - G5 - - - E5 - - -',
+      'D5 - - - - - - - - - - - . . . .',
       '. . . . . . . . . . . . . . . .',
       '. . . . . . . . . . . . . . . .',
       '. . . . . . . . . . . . . . . .',
-      '. . . . . . . . . . . . . . G4 .',
-      'C5 - . E5 . A5 - - G5 - . E5 - - . .',
-      'G5 - . F5 . E5 - . D5 - - - . . . .',
-      'C5 - . A4 . F4 - . A4 . C5 - F5 - . .',
-      'E5 - - - - - . . . . . . . . . .',
+      '. . . . . . . . . . . . . . . .',
+      'C5 - - - - - - - E5 - - - - - - -',
+      '. . . . . . . . . . . . . . . .',
+      'A4 - - - C5 - - - F5 - - - - - - -',
+      'E5 - - - - - - - - - - - . . . .',
       '. . . . . . . . . . . . . . . .',
       '. . . . . . . . . . . . . . . .',
       '. . . . . . . . . . . . . . . .',
@@ -51,12 +53,12 @@ MUSIC.define({
   },
 
   // ---- stings ----
-  start: { bpm: 130, notes: [[0, 'pluck', 'G4'], [1, 'pluck', 'B4'], [2, 'pluck', 'D5'], [3, 'lead', 'G5', 4], [3, 'keys', ['G3', 'B3', 'D4'], 5]] },
+  start: { bpm: 90, vol: 0.6, notes: [[0, 'pluck', 'C5'], [1, 'pluck', 'E5'], [2, 'pluck', 'G5'], [3, 'keys', ['C4', 'E4', 'G4', 'B4'], 6]] },
   win: {
-    bpm: 140,
+    bpm: 100, vol: 0.7,
     notes: [
-      [0, 'lead', 'G4'], [1, 'lead', 'C5'], [2, 'lead', 'E5'], [3, 'lead', 'G5', 2], [5, 'lead', 'E5'], [6, 'lead', 'G5'], [7, 'lead', 'C6', 8],
-      [7, 'keys', ['C4', 'E4', 'G4', 'C5'], 9], [7, 'bass', 'C3', 9], [0, 'kick'], [3, 'kick'], [7, 'kick'], [7, 'crash'],
+      [0, 'pluck', 'G4'], [1, 'pluck', 'C5'], [2, 'pluck', 'E5'], [3, 'lead', 'G5', 3], [6, 'lead', 'C6', 8],
+      [6, 'keys', ['C4', 'E4', 'G4', 'B4'], 10], [6, 'bass', 'C3', 10],
     ],
   },
 });

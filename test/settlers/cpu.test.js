@@ -68,3 +68,27 @@ test('CPU declines a trade it cannot pay for or that does not help', () => {
   give(s, 1, { ore: 3, grain: 2 });
   assert.equal(CPU.answer(s, 1, offer), 'decline'); // ore is what it needs for a city
 });
+
+test('CPU swaps a card it has plenty of for one it is short of', () => {
+  const s = main();
+  for (const r of RULES.RES) s.seats[1].hand[r] = 0;
+  give(s, 1, { brick: 4, wood: 1 });
+  // settlement needs wool and grain; four brick is far more than it needs
+  const offer = { id: 1, from: 0, give: { grain: 1 }, get: { brick: 1 }, to: [1], answers: { 1: null } };
+  assert.equal(CPU.answer(s, 1, offer), 'accept');
+});
+
+test('CPU spreads its robbing around instead of always hitting the same player', () => {
+  const s = main();
+  for (const k of [1, 2]) { for (const r of RULES.RES) s.seats[k].hand[r] = 0; give(s, k, { wood: 2, brick: 1 }); }
+  s.phase = 'steal'; s.victims = [1, 2];
+  s.robbed = { 1: 2 };
+  assert.equal(CPU.next(s, s.turn).victim, 2);
+  s.robbed = { 2: 2 };
+  assert.equal(CPU.next(s, s.turn).victim, 1);
+});
+
+test('stealing and blocking are remembered per player', () => {
+  const s = main();
+  assert.deepEqual(s.robbed, {});
+});

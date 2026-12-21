@@ -140,6 +140,8 @@
     return { t: 'discard', cards };
   }
 
+  const hits = (s, k) => (s.robbed && s.robbed[k]) || 0;
+
   function robberMove(s, seat) {
     const hexes = G.hexes.map((h) => h.id).filter((h) => h !== s.board.robber);
     const hex = best(hexes, (h) => {
@@ -148,7 +150,8 @@
         const b = s.buildings[v];
         if (!b) continue;
         if (b.seat === seat) return -100;
-        val += (RULES.score(s, b.seat) + 1) * (b.kind === 'city' ? 2 : 1);
+        // aim at whoever is doing well, but less at someone it has already hit
+        val += ((RULES.score(s, b.seat) + 1) * (b.kind === 'city' ? 2 : 1)) / (1 + hits(s, b.seat));
       }
       return val * (PIPS[s.board.tokens[h]] || 0) + (s.board.tokens[h] ? 0.1 : 0);
     });
@@ -156,7 +159,7 @@
   }
 
   function stealMove(s, seat) {
-    const victim = best(s.victims, (k) => RULES.score(s, k) * 10 + total(s.seats[k].hand));
+    const victim = best(s.victims, (k) => (RULES.score(s, k) * 10 + total(s.seats[k].hand)) / (1 + hits(s, k)));
     return { t: 'steal', victim, pick: (s.turnNo * 7 + seat) % 13 };
   }
 
@@ -243,7 +246,12 @@
     for (const [r, k] of Object.entries(offer.get)) after[r] -= k;
     for (const [r, k] of Object.entries(offer.give)) after[r] += k;
     const g = goal(s, seat) || 'dev';
-    return gap(after, g) < gap(hand, g) ? 'accept' : 'decline';
+    if (gap(after, g) > gap(hand, g)) return 'decline';     // it would set back what it is saving for
+    if (gap(after, g) < gap(hand, g)) return 'accept';
+    // otherwise, judged over everything it might build: does the trade bring it closer?
+    const near = (h) => ['city', 'settlement', 'road', 'dev'].reduce((n, x) => n + gap(h, x), 0);
+    const nGive = Object.values(offer.get).reduce((a, b) => a + b, 0), nGet = Object.values(offer.give).reduce((a, b) => a + b, 0);
+    return near(after) < near(hand) && nGet >= nGive ? 'accept' : 'decline';
   }
 
   const CPU = { next, answer, cornerValue };

@@ -116,3 +116,15 @@ test('building and trading wait until after the roll', () => {
   assert.equal(RULES.apply(s, 0, { t: 'build', piece: 'road', at: RULES.spots(s, 0, 'road')[0] }).ok, false);
   assert.equal(RULES.apply(s, 0, { t: 'bankTrade', give: 'wood', get: 'ore' }).ok, false);
 });
+
+test('the phone is told why a build is not possible', () => {
+  const s = main();
+  let w = RULES.view(s, 0).options.buildWhy;
+  assert.match(w.settlement, /need/i);           // no cards yet
+  give(s, 0, { wood: 1, brick: 1, wool: 1, grain: 1 });
+  w = RULES.view(s, 0).options.buildWhy;
+  // straight after setup there is no corner two roads out yet
+  assert.match(w.settlement, /road/i);
+  assert.equal(RULES.view(s, 0).options.buildWhy.road, '');
+  assert.match(RULES.view(s, 1).options.buildWhy.road, /turn/i);
+});

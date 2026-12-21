@@ -102,6 +102,8 @@ const GEO = {
   stone: new THREE.DodecahedronGeometry(0.06, 0),
   block: new THREE.CylinderGeometry(0.075, 0.09, 0.09, 6),
   tuft: new THREE.ConeGeometry(0.018, 0.05, 4),
+  tuftBig: (() => { const g = new THREE.ConeGeometry(0.03, 0.12, 5); g.translate(0, 0.02, 0); return g; })(),
+  terrace: new THREE.CylinderGeometry(0.3, 0.33, 0.05, 7),
   trunk: new THREE.CylinderGeometry(0.025, 0.035, 0.12, 5),
   cone: new THREE.ConeGeometry(0.11, 0.3, 6),
   sheep: new THREE.BoxGeometry(0.11, 0.08, 0.16),
@@ -113,7 +115,7 @@ const GEO = {
   brick: new THREE.BoxGeometry(0.08, 0.04, 0.05),
   dune: new THREE.SphereGeometry(0.2, 8, 5),
   cactus: new THREE.CylinderGeometry(0.025, 0.03, 0.16, 6),
-  token: new THREE.CylinderGeometry(0.27, 0.27, 0.04, 24),
+  token: new THREE.CylinderGeometry(0.33, 0.33, 0.04, 24),
   plank: new THREE.BoxGeometry(0.5, 0.04, 0.22),
   post: new THREE.CylinderGeometry(0.02, 0.02, 0.18, 5),
   cone2: new THREE.ConeGeometry(0.085, 0.2, 6),
@@ -130,6 +132,41 @@ const GEO = {
   weed: new THREE.IcosahedronGeometry(0.045, 0),
   bush: new THREE.IcosahedronGeometry(0.06, 0),
 };
+
+// a rocky peak: a squashed, jittered low-poly ball coloured by height (snow on top).
+// A few shapes are made once and shared.
+const crags = [];
+function crag(i) {
+  if (crags[i]) return crags[i];
+  const r = rand(i * 13 + 5);
+  const geo = new THREE.ConeGeometry(0.3, 0.62, 7, 3).toNonIndexed();
+  const pos = geo.attributes.position;
+  for (let k = 0; k < pos.count; k++) {
+    const y = pos.getY(k);
+    if (y > 0.3) continue; // keep the tip
+    const j = 0.05 + (0.3 - y) * 0.06;
+    // the same corner jitters the same way on every face it belongs to
+    const key = Math.round(pos.getX(k) * 97) * 31 + Math.round(y * 97) * 17 + Math.round(pos.getZ(k) * 97);
+    const h = Math.sin(key * 12.9898 + i * 78.233) * 43758.5453;
+    const a = h - Math.floor(h);
+    pos.setX(k, pos.getX(k) * (1 + (a - 0.5) * 0.5));
+    pos.setZ(k, pos.getZ(k) * (1 + (a - 0.5) * 0.5));
+    pos.setY(k, y + (a - 0.5) * j);
+  }
+  geo.computeVertexNormals();
+  const col = new Float32Array(pos.count * 3);
+  const snow = new THREE.Color('#f3f5f7'), rock = new THREE.Color('#7b828b'), dark = new THREE.Color('#5d636b');
+  for (let f = 0; f < pos.count; f += 3) {
+    const y = (pos.getY(f) + pos.getY(f + 1) + pos.getY(f + 2)) / 3;
+    const c = y > 0.04 + r() * 0.05 ? snow : (f / 3) % 2 ? rock : dark;
+    for (let v = 0; v < 3; v++) { col[(f + v) * 3] = c.r; col[(f + v) * 3 + 1] = c.g; col[(f + v) * 3 + 2] = c.b; }
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.translate(0, 0.31, 0);
+  crags[i] = geo;
+  return geo;
+}
+const cragMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
 
 // a point inside the hex, away from the middle (the token) and the corners
 function spot(rnd, minR = 0.4, maxR = 0.68) {
@@ -174,11 +211,12 @@ function scenery(kind, rnd, top, movers, smoke) {
   } else if (kind === 'pasture') {
     for (let i = 0; i < 3; i++) {
       const sheep = new THREE.Group();
-      const wool = mesh(GEO.sheep, mat('#f4f1e8'));
-      wool.position.y = 0.05;
-      sheep.add(wool);
+      // a fluffy body of wool puffs
+      for (const [bx, by, bz, bs] of [[0, 0.06, -0.035, 0.75], [0, 0.065, 0.025, 0.8], [0.025, 0.08, 0, 0.55], [-0.025, 0.08, 0, 0.55]]) {
+        const puff = mesh(GEO.blob, mat('#f4f1e8')); puff.position.set(bx, by, bz); puff.scale.setScalar(bs); sheep.add(puff);
+      }
       const head = mesh(GEO.head, mat('#2e2a26'));
-      head.position.set(0, 0.07, 0.1);
+      head.position.set(0, 0.075, 0.085);
       sheep.add(head);
       for (const [lx, lz] of [[-0.035, -0.05], [0.035, -0.05], [-0.035, 0.05], [0.035, 0.05]]) {
         const leg = mesh(GEO.leg, mat('#2e2a26'), false); leg.position.set(lx, 0.012, lz); sheep.add(leg);
@@ -198,33 +236,72 @@ function scenery(kind, rnd, top, movers, smoke) {
     fence.rotation.y = Math.atan2(fx, fz) + Math.PI / 2;
     add(fence, fx, fz);
   } else if (kind === 'fields') {
-    // rows either side of the token, shorter toward the hex's edge, and a couple of hay bales
-    for (const x of [-0.6, -0.48, -0.36, 0.36, 0.48, 0.6]) {
-      const row = add(mesh(GEO.wheat, mat('#d8a92a')), x, 0, 0.05);
-      row.scale.z = 2.2 - Math.abs(x) * 2;
-      movers.push({ kind: 'ripple', o: row, phase: x * 8 });
+    // rows of golden wheat tufts, gently waving, with hay bales
+    const pts = [];
+    for (let row = -6; row <= 6; row++) {
+      const z = row * 0.1;
+      for (let x = -0.72; x <= 0.72; x += 0.075) {
+        const px = x + (rnd() - 0.5) * 0.02, pz = z + (rnd() - 0.5) * 0.02;
+        if (Math.hypot(px, pz) < 0.34) continue;                          // the number token
+        if (Math.abs(pz) > 0.72 || Math.abs(px) * 0.866 + Math.abs(pz) * 0.5 > 0.66) continue; // inside the slab
+        pts.push([px, pz]);
+      }
     }
-    add(mesh(GEO.bale, mat('#e9cf72')), 0, 0.5, 0.055).rotation.y = rnd() * 3;
-    add(mesh(GEO.bale, mat('#e2c35f')), 0.12, 0.56, 0.055).rotation.y = rnd() * 3;
+    const WHEAT = ['#f2c94c', '#e8b93a', '#f6d46a', '#deaa2f'];
+    const tufts = new THREE.InstancedMesh(GEO.tuftBig, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.8, emissive: '#5a4200', emissiveIntensity: 0.5 }), pts.length);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3();
+    pts.forEach(([x, z], k) => {
+      ps.set(x, 0.045, z); sc.set(1, 0.8 + rnd() * 0.45, 1);
+      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6);
+      tufts.setMatrixAt(k, m4.compose(ps, q, sc));
+      tufts.setColorAt(k, new THREE.Color(WHEAT[(rnd() * WHEAT.length) | 0]));
+    });
+    tufts.castShadow = false; tufts.receiveShadow = false; // hundreds of stalks shading each other just look muddy
+    const field = add(new THREE.Group(), 0, 0);
+    field.add(tufts);
+    movers.push({ kind: 'ripple', o: field, phase: rnd() * 6 });
+    add(mesh(GEO.bale, mat('#e9cf72')), 0.05, 0.62, 0.055).rotation.y = rnd() * 3;
+    add(mesh(GEO.bale, mat('#e2c35f')), 0.17, 0.58, 0.055).rotation.y = rnd() * 3;
   } else if (kind === 'hills') {
-    for (let i = 0; i < 3; i++) { const [x, z] = spot(rnd); add(mesh(GEO.mound, mat('#a9502f')), x, z, -0.04).scale.set(1, 0.55, 1); }
-    const [x, z] = spot(rnd, 0.45, 0.55);
-    for (let i = 0; i < 3; i++) add(mesh(GEO.brick, mat('#b8432a')), x + (i % 2) * 0.04, z, 0.02 + i * 0.04);
-    // a clay pit and a little brick kiln that smokes
-    const [px, pz] = spot(rnd, 0.5, 0.6);
-    add(mesh(GEO.pit, mat('#6e3520'), false), px, pz, 0.004);
-    const [kx, kz] = [-x * 0.9, -z * 0.9];
+    // a terraced clay quarry on one side, stacks of fired bricks, a kiln that smokes
+    const side = rnd() * Math.PI * 2;
+    const qx = Math.cos(side) * 0.52, qz = Math.sin(side) * 0.52;
+    const tones = ['#b5582f', '#c66a3c', '#d27b4a'];
+    for (let k = 0; k < 3; k++) {
+      const step = mesh(GEO.terrace, mat(tones[k]));
+      step.scale.set(0.72 - k * 0.2, 1, 0.72 - k * 0.2);
+      step.rotation.y = side + k * 0.4;
+      add(step, qx, qz, 0.025 + k * 0.05);
+    }
+    for (let i = 0; i < 2; i++) {
+      const [x, z] = spot(rnd, 0.42, 0.62);
+      const pile = new THREE.Group();
+      for (let k = 0; k < 6; k++) {
+        const b = mesh(GEO.brick, mat(k % 2 ? '#a83c24' : '#b8432a'));
+        b.position.set((k % 3 - 1) * 0.085, 0.02 + Math.floor(k / 3) * 0.04, 0);
+        if (Math.floor(k / 3)) b.position.x *= 0.7;
+        pile.add(b);
+      }
+      pile.rotation.y = rnd() * 3;
+      add(pile, x, z);
+    }
+    const [kx, kz] = [-qx * 0.9, -qz * 0.9];
     add(mesh(GEO.kiln, mat('#8a3b25')), kx, kz, 0.06);
     add(mesh(GEO.kilnTop, mat('#5a2a1a')), kx, kz, 0.15);
     smoke.push(new THREE.Vector3(kx, top + 0.2, kz));
+    for (let i = 0; i < 4; i++) { const [x, z] = spot(rnd, 0.35, 0.68); add(mesh(GEO.stone, mat('#9b4a2a')), x, z, 0.015).scale.set(0.6, 0.45, 0.6); }
   } else if (kind === 'mountains') {
-    for (let i = 0; i < 3; i++) {
-      const [x, z] = spot(rnd, 0.38, 0.62);
-      const s = 0.8 + rnd() * 0.5;
-      const rock = add(mesh(GEO.rock, mat('#6f757d')), x, z, 0.22 * s);
-      rock.scale.setScalar(s);
-      add(mesh(GEO.snow, mat('#f4f6f8')), x, z, 0.22 * s + 0.17 * s).scale.setScalar(s);
-    }
+    // a little range of jagged peaks, snow on the tops, scree at their feet
+    const side = rnd() * Math.PI * 2;
+    const peaks = [[0, 0.56, 1.05], [0.55, 0.58, 0.8], [-0.55, 0.58, 0.78], [1.3, 0.6, 0.6], [-1.25, 0.6, 0.58]];
+    peaks.forEach(([da, r, sz], k) => {
+      const a = side + da;
+      const p = mesh(crag(k % 4), cragMat);
+      p.scale.setScalar(sz);
+      p.rotation.y = rnd() * 6;
+      add(p, Math.cos(a) * r, Math.sin(a) * r);
+    });
+    for (let i = 0; i < 5; i++) { const [x, z] = spot(rnd, 0.33, 0.68); add(mesh(GEO.stone, mat('#8b9098')), x, z, 0.015).scale.set(0.5, 0.4, 0.5); }
     // a mine entrance in the slope
     const [mx, mz] = spot(rnd, 0.55, 0.62);
     const mine = new THREE.Group();
@@ -296,23 +373,33 @@ function tokenTexture(n) {
   return t;
 }
 
+const RES_ICON = { wood: '🌲', brick: '🧱', wool: '🐑', grain: '🌾', ore: '⛰️', any: '❓' };
 function signTexture(kind) {
   const c = document.createElement('canvas');
-  c.width = c.height = 128;
+  c.width = c.height = 256;
   const x = c.getContext('2d');
   x.fillStyle = '#f7f0dc';
-  x.beginPath(); x.arc(64, 64, 62, 0, Math.PI * 2); x.fill();
-  x.fillStyle = RES_COLOR[kind];
-  x.strokeStyle = '#3a2c1d';
-  x.lineWidth = 4;
-  x.beginPath(); x.arc(64, 40, 22, 0, Math.PI * 2); x.fill(); x.stroke();
-  x.fillStyle = '#3a2c1d';
-  x.font = 'bold 40px Georgia, serif';
+  x.beginPath(); x.arc(128, 128, 124, 0, Math.PI * 2); x.fill();
+  x.strokeStyle = RES_COLOR[kind] === '#ffffff' ? '#3a2c1d' : RES_COLOR[kind];
+  x.lineWidth = 14;
+  x.beginPath(); x.arc(128, 128, 112, 0, Math.PI * 2); x.stroke();
   x.textAlign = 'center';
   x.textBaseline = 'middle';
-  x.fillText(kind === 'any' ? '3:1' : '2:1', 64, 94);
+  if (kind === 'any') {
+    // a 3:1 harbor takes any three alike: show all five
+    const icons = ['wood', 'brick', 'wool', 'grain', 'ore'];
+    x.font = '40px sans-serif';
+    icons.forEach((r, i) => { const a = -Math.PI / 2 + (i - 2) * 0.55; x.fillText(RES_ICON[r], 128 + Math.cos(a) * 66, 112 + Math.sin(a) * 66 + 20); });
+  } else {
+    x.font = '96px sans-serif';
+    x.fillText(RES_ICON[kind], 128, 98);
+  }
+  x.fillStyle = '#3a2c1d';
+  x.font = 'bold 64px Georgia, serif';
+  x.fillText(kind === 'any' ? '3:1' : '2:1', 128, kind === 'any' ? 150 : 186);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
   return t;
 }
 
@@ -372,19 +459,44 @@ export function buildIsland(world, board, fx = null) {
     root.add(tile);
   }
 
-  // harbors: a little dock reaching out from the coast with its rate on a sign
+  // harbors: a round sign out in the water showing what it trades, with two little piers
+  // running to the two corners that can use it, each marked with a coloured disc
+  const pierGeo = keep(new THREE.BoxGeometry(0.07, 0.03, 1));
+  const markGeo = keep((() => { const t = new THREE.CylinderGeometry(0.11, 0.11, 0.02, 16); return t; })());
   g.harborSpots.forEach((spot, i) => {
     const kind = board.harbors[i];
     const e = g.edges[spot.edge];
     const out = new THREE.Vector2(e.x, e.y).normalize();
+    const at = toWorld(e.x + out.x * 0.72, e.y + out.y * 0.72, -0.02);
+    const color = kind === 'any' ? '#f2ead6' : RES_COLOR[kind];
+    for (const vid of e.v) {
+      const v = g.vertices[vid];
+      const to = toWorld(v.x, v.y, -0.02);
+      const len = at.distanceTo(to);
+      const pier = mesh(pierGeo, mat('#8a6239'));
+      pier.scale.z = len;
+      pier.position.copy(at).lerp(to, 0.5);
+      pier.position.y = -0.02;
+      pier.lookAt(to.x, pier.position.y, to.z);
+      root.add(pier);
+      for (const k of [0.25, 0.75]) {
+        const post = mesh(GEO.post, mat('#5b4026'));
+        post.position.copy(at).lerp(to, k); post.position.y = -0.08;
+        root.add(post);
+      }
+      // the corner's marker sits on the frame, under any settlement built there
+      const mark = mesh(markGeo, mat(color), false);
+      mark.position.copy(toWorld(v.x, v.y, PIECE_Y + 0.005));
+      root.add(mark);
+    }
     const dock = new THREE.Group();
-    dock.position.copy(toWorld(e.x + out.x * 0.42, e.y + out.y * 0.42, -0.03));
-    dock.rotation.y = Math.atan2(out.x, out.y);
-    dock.add(mesh(GEO.plank, mat('#8a6239')));
-    for (const sx of [-0.2, 0.2]) { const p = mesh(GEO.post, mat('#5b4026')); p.position.set(sx, -0.05, 0.08); dock.add(p); }
-    const sign = mesh(keep(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 20)), [mat('#5b4026'), keep(new THREE.MeshStandardMaterial({ map: keep(signTexture(kind)), roughness: 0.8 })), mat('#5b4026')]);
-    sign.position.set(0, 0.06, 0.02);
+    dock.position.copy(at);
+    const sign = mesh(keep(new THREE.CylinderGeometry(0.33, 0.33, 0.04, 24)), [mat('#5b4026'), keep(new THREE.MeshStandardMaterial({ map: keep(signTexture(kind)), roughness: 0.8 })), mat('#5b4026')]);
+    sign.position.set(0, 0.07, 0);
     dock.add(sign);
+    const pole = mesh(GEO.post, mat('#5b4026'));
+    pole.position.y = -0.02;
+    dock.add(pole);
     tokens.push(sign);
     root.add(dock);
   });
@@ -478,7 +590,7 @@ export function buildIsland(world, board, fx = null) {
   const off = world.onFrame((t, dt) => {
     for (const m of movers) {
       if (m.kind === 'sway') m.o.rotation.z = Math.sin(t * 1.3 + m.phase) * 0.05;
-      else if (m.kind === 'ripple') m.o.rotation.x = Math.sin(t * 1.6 + m.phase * 0.5) * 0.06;
+      else if (m.kind === 'ripple') { m.o.rotation.x = Math.sin(t * 1.3 + m.phase) * 0.012; m.o.rotation.z = Math.sin(t * 1.1 + m.phase * 2) * 0.012; }
       else if (m.kind === 'graze') {
         const a = m.phase + t * m.speed;
         m.o.position.x = Math.cos(a) * m.r;

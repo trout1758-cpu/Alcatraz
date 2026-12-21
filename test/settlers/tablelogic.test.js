@@ -169,6 +169,7 @@ test('robber: a 7 opens a hex placement after everyone discards', () => {
   r.T.message(padOf(r, 0), { t: 'throw', power: 0.5, angle: 0 });
   assert.equal(r.T.state.phase, 'discard');
   assert.equal(r.T.pending, null);
+  r.run(2500); // the phones hear about the 7 once the dice land
   assert.equal(r.last(padOf(r, 1), 'state').view.owe, 4);
   r.T.message(padOf(r, 1), { t: 'act', a: { t: 'discard', cards: { wood: 4 } } });
   assert.deepEqual([r.T.pending.seat, r.T.pending.kind], [0, 'robber']);
@@ -209,7 +210,7 @@ test('CPU answers an offer aimed at it', () => {
   r.T.message(padOf(r, 0), { t: 'act', a: { t: 'offer', give: { ore: 1 }, get: { wool: 1 }, to: [cpu] } });
   r.run(500);
   assert.equal(r.T.state.offers[0].answers[cpu], null); // thinks for a moment
-  r.run(1500);
+  r.run(2000); // CPU_ANSWER is 2 s
   assert.equal(r.T.state.offers[0].answers[cpu], 'accept');
 });
 
@@ -403,4 +404,35 @@ test('review I-5: again() drops away people, hands CPU-run seats back, forgets o
   r.T.again();
   assert.equal(r.T.seats.list.length, 2);
   assert.ok(r.T.seats.list.every((e) => !e.auto && (e.cpu || e.online)));
+});
+
+test('phones learn the roll only once the dice have landed on the tablet', () => {
+  const r = started();
+  while (r.T.state.phase === 'setup') setupStep(r);
+  const before = JSON.stringify(r.last(padOf(r, 1), 'state').view.hand);
+  rigDice(r.T.state, 6);
+  r.T.message(padOf(r, 0), { t: 'throw', power: 0.8, angle: 0 });
+  for (const k of [0, 1, 2]) {
+    const m = r.last(padOf(r, k), 'state');
+    assert.equal(m.rolling, true, `seat ${k} is told the dice are rolling`);
+    assert.equal(m.view.phase, 'roll');
+  }
+  assert.equal(JSON.stringify(r.last(padOf(r, 1), 'state').view.hand), before);
+  r.run(2500);
+  const after = r.last(padOf(r, 1), 'state');
+  assert.ok(!after.rolling);
+  assert.deepEqual(after.view.dice, r.T.state.dice);
+});
+
+test('a steal tells the thief and the victim which card it was', () => {
+  const r = started();
+  while (r.T.state.phase === 'setup') setupStep(r);
+  const s = r.T.state;
+  for (let k = 0; k < 3; k++) empty(s, k);
+  give(s, 1, { ore: 1 });
+  s.phase = 'steal'; s.victims = [1]; s.afterRobber = 'main';
+  r.T.message(padOf(r, 0), { t: 'act', a: { t: 'steal', victim: 1, pick: 0 } });
+  assert.match(r.last(padOf(r, 0), 'news').text, /ore/);
+  assert.match(r.last(padOf(r, 1), 'news').text, /ore/);
+  assert.equal(r.last(padOf(r, 2), 'news'), null);
 });
