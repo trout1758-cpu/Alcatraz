@@ -9,8 +9,8 @@
 // new browser, a private tab) is offered the seats whose phones are away.
 (function (root) {
   'use strict';
-  const MAX = 4;
-  const COLORS = ['#d94a3d', '#2f6fd6', '#f2efe6', '#e8902a'];
+  const MAX = 6; // the table's limit decides between 4 and 6 (the 5-6 player expansion)
+  const COLORS = ['#d94a3d', '#2f6fd6', '#f2efe6', '#e8902a', '#3f9a4b', '#8a5a34'];
 
   const create = () => ({ list: [], started: false, next: 0 });
   const bySeat = (t, seat) => t.list.find((e) => e.seat === seat) || null;

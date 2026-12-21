@@ -49,10 +49,10 @@ test('claiming an online seat or a CPU seat is refused', () => {
 });
 
 test('a phone that left in the lobby frees its seat', () => {
-  const t = lobby(4);
+  const t = lobby(6);
   assert.equal(SEATS.join(t, { phone: 'late', name: 'L' }).kind, 'watch');
   SEATS.leave(t, 'p3');
-  assert.equal(t.list.length, 3);
+  assert.equal(t.list.length, 5);
   assert.equal(SEATS.join(t, { phone: 'late', name: 'L' }).kind, 'new');
 });
 
@@ -79,13 +79,14 @@ test('a person can take back their seat from the CPU', () => {
   assert.equal(t.list.find((e) => e.seat === seat).auto, false);
 });
 
-test('CPU seats fill the lobby up to 4 and can be removed', () => {
+test('CPU seats fill the lobby up to 6 and can be removed', () => {
   const t = lobby(2);
-  SEATS.addCpu(t); SEATS.addCpu(t);
+  for (let i = 0; i < 4; i++) SEATS.addCpu(t);
   assert.equal(SEATS.addCpu(t), false);
-  assert.equal(t.list.filter((e) => e.cpu).length, 2);
+  assert.equal(t.list.filter((e) => e.cpu).length, 4);
+  assert.equal(new Set(t.list.map((e) => e.color)).size, 6);
   SEATS.drop(t, t.list.find((e) => e.cpu).seat);
-  assert.equal(t.list.length, 3);
+  assert.equal(t.list.length, 5);
 });
 
 // ---- review fixes ---------------------------------------------------------------

@@ -143,7 +143,7 @@
     if (document.activeElement !== $('rename')) $('rename').value = m.you.name;
     $('wait-seats').innerHTML = m.seats.map((p) => `<li><span class="dot" style="background:${esc(p.color)}"></span>${esc(p.name)}${p.cpu ? ' <small>CPU</small>' : ''}</li>`).join('');
     const need = m.seats.length < 3;
-    $('wait-text').textContent = need ? `Waiting for players. You need 3 or 4 (the tablet can add CPUs).` : m.host ? 'You’re the host. Start when everyone’s sitting where their tag is. The tablet can start it too.' : 'Waiting for the game to start.';
+    $('wait-text').textContent = need ? `Waiting for players. You need 3 to ${m.most || 4} (the tablet can add CPUs).` : m.host ? 'You’re the host. Start when everyone’s sitting where their tag is. The tablet can start it too.' : 'Waiting for the game to start.';
     $('wait-start').classList.toggle('hidden', !m.host);
     $('wait-start').disabled = !m.canStart;
   }
@@ -187,6 +187,7 @@
     if (v.owe) return `Give back ${v.owe} cards`;
     if (!v.mine) {
       if (v.phase === 'setup') return `${nameOf(v.actor)} is setting up`;
+      if (v.phase === 'special') return `${nameOf(v.actor)} may build`;
       return `${nameOf(v.turn)}’s turn`;
     }
     switch (v.phase) {
@@ -196,6 +197,7 @@
       case 'robber': return 'Move the robber';
       case 'steal': return 'Take a card';
       case 'roadBuilding': return `Build ${v.freeRoads} free road${v.freeRoads === 1 ? '' : 's'}`;
+      case 'special': return 'Your go to build';
       default: return 'Your turn: build, trade or end';
     }
   }
@@ -236,7 +238,8 @@
     }
     if (m().rolling) { p.innerHTML = '<div class="box quiet"><p>Watch the tablet: the dice are still rolling.</p></div>'; return; }
     if (S.sheet) { p.innerHTML = ''; p.appendChild(sheetBox(v)); return; }
-    if (v.mine && v.phase === 'main') p.innerHTML = '<div class="box quiet"><p>Build, trade or play a card below. Building: choose it here, tap a glowing spot on the tablet, then Confirm.</p></div>';
+    if (v.mine && v.phase === 'special') p.innerHTML = `<div class="box quiet"><p>${esc(nameOf(v.turn))}’s turn is over. Before the next one you may build or buy a development card (no trading or playing cards). Tap Done when you’re finished.</p></div>`;
+    else if (v.mine && v.phase === 'main') p.innerHTML = '<div class="box quiet"><p>Build, trade or play a card below. Building: choose it here, tap a glowing spot on the tablet, then Confirm.</p></div>';
     else if (v.mine && v.phase === 'discard') p.innerHTML = '<div class="box quiet"><p>Waiting for everyone with more than 7 cards to give back half.</p></div>';
     else if (v.mine && v.phase === 'setup') p.innerHTML = '<div class="box quiet"><p>Tap a glowing spot on the tablet.</p></div>';
     else p.innerHTML = '';
@@ -631,13 +634,15 @@
     const costs = (piece) => RES.filter((r) => COST[piece][r]).map((r) => `${COST[piece][r] > 1 ? COST[piece][r] : ''}${ICON[r]}`).join('');
     const busy = !!m().pending || v.owe || v.phase !== 'main' || !v.mine;
     const items = [
-      { id: 'road', label: 'Road', cost: costs('road'), on: o.buildable.road && v.phase === 'main', fn: () => send({ t: 'want', piece: 'road' }) },
+      { id: 'road', label: 'Road', cost: costs('road'), on: o.buildable.road && (v.phase === 'main' || v.phase === 'special'), fn: () => send({ t: 'want', piece: 'road' }) },
       { id: 'settlement', label: 'Settlement', cost: costs('settlement'), on: o.buildable.settlement, fn: () => send({ t: 'want', piece: 'settlement' }) },
       { id: 'city', label: 'City', cost: costs('city'), on: o.buildable.city, fn: () => send({ t: 'want', piece: 'city' }) },
       { id: 'dev', label: 'Dev card', cost: costs('dev'), on: o.buyDev, fn: () => { act({ t: 'buyDev' }); buzz(15); } },
       { id: 'trade', label: 'Trade', cost: '', on: o.trade && !busy, fn: () => { if (S.sheet === 'trade' || S.sheet === 'bank') { S.sheet = null; draw(); } else { S.bank.give = null; openTrade(); } } },
       { id: 'play', label: 'Play card', cost: '', on: o.playable.length > 0 && v.phase === 'main', fn: () => { S.sheet = S.sheet === 'play' ? null : 'play'; draw(); } },
-      { id: 'end', label: 'End turn', cost: '', on: o.endTurn && !m().pending, fn: () => { S.sheet = null; act({ t: 'endTurn' }); } },
+      v.phase === 'special'
+        ? { id: 'end', label: 'Done', cost: '', on: o.passBuild && !m().pending, fn: () => { S.sheet = null; act({ t: 'passBuild' }); } }
+        : { id: 'end', label: 'End turn', cost: '', on: o.endTurn && !m().pending, fn: () => { S.sheet = null; act({ t: 'endTurn' }); } },
     ];
     el.innerHTML = '';
     el.classList.toggle('idle', !v.mine || v.phase === 'over');
@@ -647,7 +652,7 @@
       b.className = `act act-${it.id}`;
       b.innerHTML = `<b>${it.label}</b>${it.cost ? `<small>${it.cost}</small>` : ''}`;
       // a build that can't happen still answers a tap, with the reason
-      const reason = !it.on && v.mine && v.phase === 'main' && why[it.id];
+      const reason = !it.on && v.mine && (v.phase === 'main' || v.phase === 'special') && why[it.id];
       b.disabled = !it.on && !reason;
       b.classList.toggle('off', !it.on);
       b.addEventListener('click', it.on ? it.fn : () => toast(reason));

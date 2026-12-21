@@ -2,15 +2,15 @@
 
 *Part of the [Harris Party Pack](../../README.md).*
 
-A tabletop island trading game for **3 or 4 players**, using the classic base rules for building on a hex-tile island. The tablet lies **flat in the middle of the table** and shows a 3D island everyone builds on. **Your phone is your hand of cards**: nobody else can see what you hold.
+A tabletop island trading game for **3 or 4 players** (or **5 or 6** with the 5–6 player expansion), using the classic base rules for building on a hex-tile island. The tablet lies **flat in the middle of the table** and shows a 3D island everyone builds on. **Your phone is your hand of cards**: nobody else can see what you hold.
 
 ## Setting up the table
 
 1. Lay the tablet flat where everyone can reach it, open the pack and pick **Settlers**, then press **Play**.
 2. Phones scan the QR code in the lobby, type a name and tap **Join**. Each person's name tag appears on an edge of the tablet.
 3. **Drag each name tag to where that person is sitting.** The order around the table is the turn order, the dice fly in from your side, and your badge faces you.
-4. Choose the options: **Board** (random, or the beginner layout), **Numbers** (random, or laid in a spiral) and **Turn timer** (off, 60, 90 or 120 seconds).
-5. **Add CPU** fills an empty seat (you need 3 or 4 players). CPUs play their own turns and answer trade offers, but never make offers.
+4. Choose the options: **Board** (random, or the beginner layout), **Numbers** (random, or laid in a spiral), **Expansions** (a dropdown of boxes to tick, see below) and **Turn timer** (off, 60, 90 or 120 seconds).
+5. **Add CPU** fills an empty seat (you need 3 or 4 players, or up to 6 with the 5–6 player expansion). CPUs play their own turns and answer trade offers, but never make offers.
 6. Press **Start** on the tablet. The first person who joined (the host) can also start from their phone.
 
 ## Playing
@@ -25,6 +25,14 @@ A tabletop island trading game for **3 or 4 players**, using the classic base ru
 - **Phones wait for the dice:** nobody's phone shows what was rolled (or the cards it earned) until the dice land on the tablet. After a steal, the thief and the victim are each told which card it was.
 - **A greyed-out build button** tells you why when you tap it (not enough cards, or no legal spot yet).
 - First to **10 points** on their own turn wins.
+
+## Expansions
+
+Expansions are boxes to tick in the lobby's **Expansions** dropdown. So far there is one:
+
+- **5–6 players.** Turns on by itself when a fifth player sits down (and can't be unticked while more than 4 are seated); it can also be ticked for 3 or 4 players who want the big island. The island has **30 tiles in rows of 3-4-5-6-5-4-3** with two deserts, 28 number tokens and **11 harbors**; the bank holds **24** of each card and there are **34** development cards (6 more knights, and one more road building, year of plenty and monopoly). After each turn there's a **special build**: every other player in turn order may build or buy a development card (no trading, no playing cards), then taps **Done** on their phone. The tablet shows "*name* may build" for people; CPUs build or pass by themselves. Nobody wins in a special build: you win as soon as your own turn comes round. The turn timer and the badge's **Skip** also work on a special builder.
+
+**Adding an expansion:** add it to `RULES.EXPANSIONS` in `js/rules.js` (id, name, blurb); the lobby dropdown lists it, `T.opts.expansions[id]` holds the tick, and `RULES.newGame` gets it in `opts.expansions`. The game remembers its expansions in `state.expansions`.
 
 ## The tablet
 
@@ -49,7 +57,7 @@ web/games/settlers/
   index.html, css/tablet.css   the tablet page
   js/tablet.js                 connects the referee to the 3D view and the phones
   js/table.js                  the referee: seats, turns, CPUs, timers, reconnects (no DOM)
-  js/rules.js, js/board.js     the rules and the island (no DOM; tested in test/settlers)
+  js/rules.js, js/board.js     the rules and the islands, 3-4 and 5-6 players (no DOM; tested in test/settlers)
   js/cpu.js, js/seats.js       the CPU player and who sits where
   js/rig.js, js/edges.js, js/dicepath.js   camera, edge layout and dice paths (tested)
   js/view/                     three.js island, pieces, camera, dice, overlay, sounds

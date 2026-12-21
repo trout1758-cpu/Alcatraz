@@ -91,5 +91,16 @@ export function createWorld(canvas) {
   }
   requestAnimationFrame(loop);
 
-  return { THREE, scene, camera, renderer, sun, sea, onFrame, wake, resize, canvas, get time() { return elapsed; } };
+  // a bigger island: the haze starts further out and the sun's shadows cover it all
+  function setScale(k) {
+    scene.fog.near = 14 * k;
+    scene.fog.far = 30 * k;
+    const r = 7 * Math.max(1, k);
+    Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r });
+    sun.shadow.camera.updateProjectionMatrix();
+    renderer.shadowMap.needsUpdate = true;
+    wake(0.2);
+  }
+
+  return { THREE, scene, camera, renderer, sun, sea, onFrame, wake, resize, setScale, canvas, get time() { return elapsed; } };
 }

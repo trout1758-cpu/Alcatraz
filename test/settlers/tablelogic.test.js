@@ -38,7 +38,7 @@ function setupStep(r) {
   r.T.message(padOf(r, p.seat), { t: 'confirm' });
 }
 
-test('lobby: phones join, CPUs fill, start needs 3-4', () => {
+test('lobby: phones join, CPUs fill, start needs 3-4 (or 5-6 with the expansion)', () => {
   const r = rig();
   r.T.join({ pad: 1, phone: 'ph1', name: 'Ann' });
   r.T.join({ pad: 2, phone: 'ph2', name: 'Bo' });
@@ -48,9 +48,33 @@ test('lobby: phones join, CPUs fill, start needs 3-4', () => {
   assert.equal(r.last(2, 'lobby').seats.length, 3);
   assert.equal(r.last(1, 'lobby').canStart, true);
   r.T.addCpu();
-  assert.equal(r.T.addCpu(), false);
+  assert.equal(r.T.opts.expansions.fiveSix, false);
+  assert.equal(r.last(1, 'lobby').most, 4);
+  // a fifth seat ticks the 5-6 player expansion, which then can't come off
   r.T.join({ pad: 3, phone: 'ph3', name: 'Cy' });
-  assert.equal(r.last(3, 'watch').t, 'watch');
+  assert.equal(r.T.opts.expansions.fiveSix, true);
+  assert.equal(r.last(3, 'lobby').most, 6);
+  assert.equal(r.T.setExpansion('fiveSix', false), false);
+  assert.equal(r.T.addCpu(), true);
+  assert.equal(r.T.addCpu(), false);
+  r.T.join({ pad: 4, phone: 'ph4', name: 'Di' });
+  assert.equal(r.last(4, 'watch').t, 'watch');
+  assert.equal(r.T.start(), true);
+  assert.equal(r.T.state.seats.length, 6);
+  assert.equal(r.T.state.board.size, 'big');
+});
+
+test('lobby: the 5-6 player box can be ticked for 3-4 players, and unticked again', () => {
+  const r = rig();
+  for (let i = 1; i <= 3; i++) r.T.join({ pad: i, phone: 'ph' + i, name: 'P' + i });
+  assert.equal(r.T.setOption('expansions', {}), false);
+  assert.equal(r.T.setExpansion('nope', true), false);
+  assert.equal(r.T.setExpansion('fiveSix', true), true);
+  assert.equal(r.T.setExpansion('fiveSix', false), true);
+  assert.equal(r.T.setExpansion('fiveSix', true), true);
+  assert.equal(r.T.start(), true);
+  assert.equal(r.T.state.board.terrain.length, 30);
+  assert.equal(r.T.setExpansion('fiveSix', false), false); // not mid-game
 });
 
 test('start renumbers seats by where they sit and deals the island from the options', () => {
@@ -477,4 +501,58 @@ test('a roll that pays out does not change the badges before the dice land', () 
   assert.equal(JSON.stringify(r.T.badges().map((b) => [b.seat, b.cards])), counts);
   r.run(2500);
   assert.notEqual(JSON.stringify(r.T.badges().map((b) => [b.seat, b.cards])), counts);
+});
+
+// ---- 5-6 players --------------------------------------------------------------------
+test('5-6 players: after a turn each phone gets a special build: want, tap, confirm, Done', () => {
+  const r = rig(6);
+  for (let i = 1; i <= 5; i++) r.T.join({ pad: i, phone: 'ph' + i, name: 'P' + i });
+  assert.equal(r.T.opts.expansions.fiveSix, true);
+  assert.equal(r.T.start(), true);
+  toMain(r);
+  assert.equal(r.T.state.board.size, 'big');
+  r.T.message(padOf(r, 0), { t: 'act', a: { t: 'endTurn' } });
+  assert.equal(r.T.state.phase, 'special');
+  assert.equal(r.T.state.special.seat, 1);
+  const pad = padOf(r, 1);
+  const view = r.last(pad, 'state').view;
+  assert.equal(view.mine, true);
+  assert.equal(view.options.passBuild, true);
+  // seat 0's turn is over: its phone can't build now
+  give(r.T.state, 0, { wood: 1, brick: 1 });
+  r.T.message(padOf(r, 0), { t: 'want', piece: 'road' });
+  assert.equal(r.T.pending, null);
+  // seat 1 builds a road in its special build
+  give(r.T.state, 1, { wood: 1, brick: 1 });
+  r.T.message(pad, { t: 'want', piece: 'road' });
+  assert.equal(r.T.pending.kind, 'road');
+  const e = r.T.pending.spots[0];
+  r.T.tap('edge', e);
+  r.T.message(pad, { t: 'confirm' });
+  assert.equal(r.T.state.roads[e], 1);
+  r.T.message(pad, { t: 'act', a: { t: 'passBuild' } });
+  assert.equal(r.T.state.special.seat, 2);
+  for (let k = 2; k <= 4; k++) r.T.message(padOf(r, k), { t: 'act', a: { t: 'passBuild' } });
+  assert.equal(r.T.state.phase, 'roll');
+  assert.equal(r.T.state.turn, 1);
+});
+
+test('5-6 players: six CPUs play a whole game on the big island via tick', () => {
+  const r = rig(12);
+  for (let i = 0; i < 6; i++) r.T.addCpu();
+  assert.equal(r.T.start(), true);
+  for (let i = 0; i < 8000 && r.T.state.phase !== 'over'; i++) r.run(1000);
+  assert.equal(r.T.state.phase, 'over');
+});
+
+test('5-6 players: the turn timer skips a slow special builder', () => {
+  const r = rig(6);
+  for (let i = 1; i <= 5; i++) r.T.join({ pad: i, phone: 'ph' + i, name: 'P' + i });
+  r.T.setOption('timer', 60);
+  r.T.start();
+  toMain(r);
+  r.T.message(padOf(r, 0), { t: 'act', a: { t: 'endTurn' } });
+  assert.equal(r.T.state.special.seat, 1);
+  r.run(61000);
+  assert.equal(r.T.state.special.seat, 2);
 });
