@@ -45,3 +45,12 @@ test('quaternions stay unit length all the way', () => {
   const p = DP.make({ edge: 2, power: 0.9, angle: -0.5, faces: [6, 5], seed: 11 });
   for (const k of p[0].keys) assert.ok(Math.abs(Math.hypot(...k.quat) - 1) < 1e-6);
 });
+
+test('dice can come in from any direction (the side of the screen the thrower sits on)', () => {
+  const from = [0.6, -0.8];
+  const p = DP.make({ edge: 0, from, power: 0.6, angle: 0, faces: [2, 5], seed: 3 });
+  for (const d of p) {
+    const s = d.keys[0].pos;
+    assert.ok(s[0] * from[0] + s[2] * from[1] > 5);
+  }
+});
