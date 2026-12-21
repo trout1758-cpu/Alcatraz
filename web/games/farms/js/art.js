@@ -1,4 +1,4 @@
-// Back Forty — little pictures for the board, the farms and the phones (inline SVG, no files).
+// Game of Farms — little pictures for the board, the farms and the phones (inline SVG, no files).
 (function (root) {
   'use strict';
   const svg = (body, vb = '0 0 48 48') => `<svg class="ico" viewBox="${vb}" aria-hidden="true">${body}</svg>`;

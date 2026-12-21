@@ -1,4 +1,4 @@
-// Back Forty — the rules. Plain JS with no screen in it: the TV runs it, the tests run
+// Game of Farms — the rules. Plain JS with no screen in it: the TV runs it, the tests run
 // it in Node. Every action returns a list of events (what happened, in order) for the
 // TV to play out: the die, the token's hops, each harvest, each card.
 (function (root) {

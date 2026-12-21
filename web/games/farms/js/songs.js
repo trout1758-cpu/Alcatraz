@@ -1,4 +1,4 @@
-// Back Forty — the music (original tunes, played by shared/music.js). Slow and easy.
+// Game of Farms — the music (original tunes, played by shared/music.js). Slow and easy.
 //   lobby  "Front Porch"   a lazy front-porch strum while everyone joins
 //   farm   "Long Furrow"   gentle and steady under the whole game
 //   stings: start, dice, step, land, turn, newyear, harvest, bumper, bill, almanac, coin, deal, buy, fanfare

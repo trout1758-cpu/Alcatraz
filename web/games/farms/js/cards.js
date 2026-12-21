@@ -1,4 +1,4 @@
-// Back Forty — the board and the three decks. All original text.
+// Game of Farms — the board and the three decks. All original text.
 //
 // A square or a card does what its fields say:
 //   cash: n               you get n (or pay it, when n < 0)

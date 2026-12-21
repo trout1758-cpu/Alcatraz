@@ -1,4 +1,4 @@
-// Back Forty — a farmer's phone: your farm, your Deal cards and the bank.
+// Game of Farms — a farmer's phone: your farm, your Deal cards and the bank.
 // Roll and End turn happen here; everything else plays out on the TV. The TV only
 // sends a result once it has finished showing it, so the phone never gets ahead of the board.
 (function () {
@@ -12,7 +12,7 @@
   // ---- connection ------------------------------------------------------------------
   function connect() {
     if (S.rejected) return;
-    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${PHONE.query('backforty')}`);
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${PHONE.query('farms')}`);
     ws.binaryType = 'arraybuffer';
     S.ws = ws;
     ws.onopen = () => { S.lastMsg = performance.now(); };

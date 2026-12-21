@@ -1,4 +1,4 @@
-// Back Forty — the CPU farmer. Plays a sensible, steady game: keeps a cushion of cash,
+// Game of Farms — the CPU farmer. Plays a sensible, steady game: keeps a cushion of cash,
 // pays the loan down when it's flush, and buys the deals that earn the most for their price.
 (function (root) {
   'use strict';

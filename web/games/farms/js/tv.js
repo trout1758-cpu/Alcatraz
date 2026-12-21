@@ -1,4 +1,4 @@
-// Back Forty — the TV. It runs the game (js/rules.js), draws the board and the farms,
+// Game of Farms — the TV. It runs the game (js/rules.js), draws the board and the farms,
 // and plays each turn out step by step: the die, the truck driving square by square,
 // every harvest and every card. Phones only hear about a result once the TV has shown it.
 (function () {
@@ -88,7 +88,7 @@
   }
 
   function join(m) {
-    const elsewhere = PACK.wrongGame(m, 'backforty');
+    const elsewhere = PACK.wrongGame(m, 'farms');
     if (elsewhere) { send({ num: m.pad }, elsewhere); return; }
     // the same phone coming back (by its id): same farm, whatever happened meanwhile
     let p = m.id && everyone().find((q) => q.id === m.id);
@@ -712,7 +712,7 @@
   PACK.bar($('lobby'), { music: true, rules: $('rules') });
 
   function drawJoin() {
-    const url = PACK.joinUrl(S.urls[0], 'backforty');
+    const url = PACK.joinUrl(S.urls[0], 'farms');
     $('join-url').textContent = url || 'No network found';
     $('join-warn').classList.toggle('hidden', !!url);
     const canvas = $('qr');

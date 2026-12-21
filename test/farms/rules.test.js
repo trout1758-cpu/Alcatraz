@@ -2,8 +2,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const BF = require('../../web/games/backforty/js/rules.js');
-const CPU = require('../../web/games/backforty/js/cpu.js');
+const BF = require('../../web/games/farms/js/rules.js');
+const CPU = require('../../web/games/farms/js/cpu.js');
 
 function seeded(seed) {
   let s = seed >>> 0;

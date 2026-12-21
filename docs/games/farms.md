@@ -1,4 +1,4 @@
-# Back Forty
+# Game of Farms
 
 *Part of the [Harris Party Pack](../../README.md).*
 
@@ -6,7 +6,7 @@ A roll-and-move farm game for the big screen, with **phones as your farm office*
 
 ## Joining
 
-Pick **Back Forty** on the home screen and press **Play**. Phones scan the QR code in the lobby, type a name and tap **Join**. **2 to 6 farmers**; **+ Add a CPU farmer** fills empty seats (at least one farmer has to be on a phone). The lobby also sets the **goal**: $100k (quick, about 25 minutes with 4 farmers), $200k (standard) or $300k (long).
+Pick **Game of Farms** on the home screen and press **Play**. Phones scan the QR code in the lobby, type a name and tap **Join**. **2 to 6 farmers**; **+ Add a CPU farmer** fills empty seats (at least one farmer has to be on a phone). The lobby also sets the **goal**: $100k (quick, about 25 minutes with 4 farmers), $200k (standard) or $300k (long).
 
 The first phone in the list is the host (the crown) and can start from their phone; the TV has a **Start** button too. A phone that joins a full lobby takes a CPU's seat.
 
@@ -49,19 +49,19 @@ The first phone in the list is the host (the crown) and can start from their pho
 
 ## Changing the game
 
-- `web/games/backforty/js/cards.js` has the board squares and all three decks (Bills, Almanac, Deals), with the card text. Each card's effect is a few fields (see the top of the file).
-- `web/games/backforty/js/rules.js` has the prices, harvest tables, wages, interest, loan limit and goals.
-- `test/backforty/` checks the rules and plays hundreds of CPU games to make sure every goal ends in a sensible number of years. Run `node --test test/*/*.test.js` after changing numbers.
+- `web/games/farms/js/cards.js` has the board squares and all three decks (Bills, Almanac, Deals), with the card text. Each card's effect is a few fields (see the top of the file).
+- `web/games/farms/js/rules.js` has the prices, harvest tables, wages, interest, loan limit and goals.
+- `test/farms/` checks the rules and plays hundreds of CPU games to make sure every goal ends in a sensible number of years. Run `node --test test/*/*.test.js` after changing numbers.
 
 Open the TV page with `?fast=10` to speed every animation up ten times.
 
 ## Files
 
 ```
-web/games/backforty/
+web/games/farms/
   index.html       the TV: lobby, board, farms, end screen
   js/cards.js      the board and the cards
-  js/rules.js      the rules (no screen; tested in test/backforty/)
+  js/rules.js      the rules (no screen; tested in test/farms/)
   js/cpu.js        the CPU farmer
   js/art.js        the little crop, cattle and machine pictures
   js/songs.js      the music
