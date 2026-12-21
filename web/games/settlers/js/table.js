@@ -414,6 +414,15 @@
       }
     };
 
+    // the tablet is showing a cutscene: CPUs wait, and so does the turn timer
+    let heldUntil = 0;
+    T.hold = (ms) => {
+      const t = now(), until = t + ms;
+      cpuAt = Math.max(cpuAt, until);
+      // the turn timer gets back only the time newly held
+      if (until > heldUntil) { turnAt += until - Math.max(heldUntil, t); heldUntil = until; }
+    };
+
     T.badges = () => (T.state ? RULES.badges(T.state) : []).map((b) => {
       const e = entry(b.seat);
       return Object.assign(b, { name: e.name, color: e.color, edge: e.edge, pos: e.pos, online: e.online, cpu: e.cpu, auto: e.auto });

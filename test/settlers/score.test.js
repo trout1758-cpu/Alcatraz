@@ -53,6 +53,34 @@ test('roadLength counts the longest trail', () => {
   assert.equal(RULES.roadLength(s, 1), 0);
 });
 
+test('longestPath lists the longest trail in order, and award events name who lost it', () => {
+  const s = clear();
+  const used = new Set();
+  const p = path(used, 6);
+  for (const e of p.es) s.roads[e] = 2;
+  s.roads[path(used, 2).es[0]] = 2; // a stray road elsewhere is not part of it
+  const got = RULES.longestPath(s, 2);
+  assert.equal(got.length, 6);
+  assert.deepEqual(new Set(got), new Set(p.es));
+  // neighbours in the list share a corner
+  for (let i = 1; i < got.length; i++) {
+    const a = G.edges[got[i - 1]].v, b = G.edges[got[i]].v;
+    assert.ok(a.some((v) => b.includes(v)));
+  }
+  assert.deepEqual(RULES.longestPath(s, 1), []);
+
+  const s5 = clear();
+  const u5 = new Set();
+  lay(s5, 0, path(u5, 5));
+  const p6 = path(u5, 6);
+  for (const e of p6.es.slice(0, -1)) s5.roads[e] = 1;
+  s5.turn = 1;
+  give(s5, 1, { wood: 1, brick: 1 });
+  const r = RULES.apply(s5, 1, { t: 'build', piece: 'road', at: p6.es[5] });
+  assert.ok(r.ok);
+  assert.deepEqual(r.events.find((e) => e.t === 'longest'), { t: 'longest', seat: 1, from: 0 });
+});
+
 test('longest road needs 5 and must be beaten, not tied', () => {
   const s = clear();
   const used = new Set();

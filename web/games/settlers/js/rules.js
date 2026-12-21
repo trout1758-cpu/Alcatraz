@@ -360,6 +360,30 @@
     return best;
   }
 
+  // the edges of a seat's longest trail, in order along it (for the longest-road cutscene)
+  function longestPath(s, seat) {
+    const mine = (e) => s.roads[e] === seat;
+    const blocked = (v) => { const b = buildingAt(s, v); return b && b.seat !== seat; };
+    const used = [];
+    let best = [];
+    const walk = (v) => {
+      if (used.length > best.length) best = used.slice();
+      if (used.length && blocked(v)) return;
+      const vx = G.vertices[v];
+      for (let i = 0; i < vx.edges.length; i++) {
+        const e = vx.edges[i];
+        if (!mine(e) || used.includes(e)) continue;
+        used.push(e);
+        walk(vx.adj[i]);
+        used.pop();
+      }
+    };
+    const starts = new Set();
+    for (const e of Object.keys(s.roads)) if (s.roads[e] === seat) for (const v of G.edges[e].v) starts.add(v);
+    for (const v of starts) walk(v);
+    return best;
+  }
+
   // who holds a badge: the holder keeps it on a tie; a lone leader at `min` or more
   // takes it; otherwise (nobody, or a tie for the lead) it is set aside
   function holder(cur, vals, min) {
@@ -373,13 +397,13 @@
     const lens = s.seats.map((p, k) => (p.removed ? 0 : roadLength(s, k)));
     const was = s.longest;
     s.longest = holder(was, lens, 5);
-    return s.longest === was ? [] : [{ t: 'longest', seat: s.longest }];
+    return s.longest === was ? [] : [{ t: 'longest', seat: s.longest, from: was }];
   }
 
   function armyChanged(s) {
     const was = s.army;
     s.army = holder(was, s.seats.map((p) => (p.removed ? 0 : p.knights)), 3);
-    return s.army === was ? [] : [{ t: 'army', seat: s.army }];
+    return s.army === was ? [] : [{ t: 'army', seat: s.army, from: was }];
   }
 
   function score(s, seat, opts) {
@@ -714,7 +738,7 @@
     return { ok: true, events: out };
   }
 
-  const RULES = { RES, BANK, WIN, PIECES, COST, DECK, newGame, apply, spots, setupSeat, rates, roadLength, score, view, badges };
+  const RULES = { RES, BANK, WIN, PIECES, COST, DECK, newGame, apply, spots, setupSeat, rates, roadLength, longestPath, score, view, badges };
   if (typeof module === 'object' && module.exports) module.exports = RULES;
   else root.RULES = RULES;
 })(this);

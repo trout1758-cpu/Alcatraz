@@ -106,12 +106,20 @@ export function createSfx() {
     start: () => { [392, 523, 659, 784].forEach((f, i) => tone('triangle', f, i * 0.1, 0.3, 0.12)); },
     fanfare: () => { [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, i * 0.08, 0.25, 0.12)); },
     win: () => { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone('triangle', f, i * 0.14, 0.4, 0.14)); },
+    // cutscenes
+    whoosh: () => { noise(0, 0.5, 500, 0.18, 0.7); noise(0.1, 0.4, 900, 0.12, 0.7); },
+    slam: () => { tone('sine', [140, 38], 0, 0.6, 0.5); noise(0, 0.3, 180, 0.9, 1.2); noise(0.02, 0.5, 90, 0.6, 1); },
+    lurk: () => { [196, 185, 156].forEach((f, i) => tone('sawtooth', f, i * 0.22, 0.5, 0.05)); tone('sine', 98, 0, 1.2, 0.12); },
+    chime: (n = 0) => { const f = 523 * Math.pow(2, [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24][Math.min(10, n)] / 12); tone('triangle', f, 0, 0.35, 0.1); tone('sine', f * 2, 0.01, 0.2, 0.04); },
+    drum: () => { tone('sine', [120, 60], 0, 0.18, 0.4); noise(0, 0.08, 400, 0.3, 1); },
+    pop: () => { noise(0, 0.12, 1500, 0.35, 0.6); tone('sine', [300, 120], 0, 0.15, 0.12); for (let i = 0; i < 6; i++) noise(0.15 + Math.random() * 0.5, 0.03, 4000 + Math.random() * 3000, 0.08, 3); },
+    award: () => { [392, 523, 659, 784, 659, 1047].forEach((f, i) => tone('triangle', f, i * 0.11 + (i > 3 ? 0.1 : 0), 0.35, 0.12)); },
   };
 
-  function play(name) {
+  function play(name, arg) {
     if (!ctx || ctx.state !== 'running' || !SOUNDS[name]) return;
     master.gain.value = vol();
-    try { SOUNDS[name](); } catch (e) { /* never let a sound stop the game */ }
+    try { SOUNDS[name](arg); } catch (e) { /* never let a sound stop the game */ }
   }
 
   // the first touch anywhere unlocks sound
