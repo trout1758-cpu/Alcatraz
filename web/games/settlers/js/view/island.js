@@ -144,8 +144,8 @@ function scenery(kind, rnd, top, movers, smoke) {
   if (kind === 'forest') {
     // dense mixed woods: tiered pines and cloud-crowned leafy trees, fallen logs, ferns
     const pines = ['#2f6a3a', '#2a5f3f', '#3a7440'], leafy = ['#5b9a3a', '#6aa843', '#7fae45'];
-    for (let i = 0; i < 14; i++) {
-      const [x, z] = spot(rnd, 0.38, 0.7); // clear of the number token
+    for (let i = 0; i < 30; i++) {
+      const [x, z] = spot(rnd, 0.42, 0.7); // clear of the number token
       const tree = new THREE.Group();
       const trunk = mesh(GEO.trunk, mat('#6b4a2b'));
       trunk.position.y = 0.06;
@@ -164,7 +164,7 @@ function scenery(kind, rnd, top, movers, smoke) {
           const b = mesh(GEO.blob, mat(shade)); b.position.set(bx, by, bz); b.scale.setScalar(bs); tree.add(b);
         }
       }
-      tree.scale.setScalar(0.7 + rnd() * 0.45);
+      tree.scale.setScalar(0.6 + rnd() * 0.4);
       tree.rotation.y = rnd() * 6;
       add(tree, x, z);
       movers.push({ kind: 'sway', o: tree, phase: rnd() * 6 });
@@ -174,11 +174,12 @@ function scenery(kind, rnd, top, movers, smoke) {
   } else if (kind === 'pasture') {
     for (let i = 0; i < 3; i++) {
       const sheep = new THREE.Group();
-      const wool = mesh(GEO.sheep, mat('#f4f1e8'));
-      wool.position.y = 0.05;
-      sheep.add(wool);
+      // a fluffy body of wool puffs
+      for (const [bx, by, bz, bs] of [[0, 0.06, -0.035, 0.75], [0, 0.065, 0.025, 0.8], [0.025, 0.08, 0, 0.55], [-0.025, 0.08, 0, 0.55]]) {
+        const puff = mesh(GEO.blob, mat('#f4f1e8')); puff.position.set(bx, by, bz); puff.scale.setScalar(bs); sheep.add(puff);
+      }
       const head = mesh(GEO.head, mat('#2e2a26'));
-      head.position.set(0, 0.07, 0.1);
+      head.position.set(0, 0.075, 0.085);
       sheep.add(head);
       for (const [lx, lz] of [[-0.035, -0.05], [0.035, -0.05], [-0.035, 0.05], [0.035, 0.05]]) {
         const leg = mesh(GEO.leg, mat('#2e2a26'), false); leg.position.set(lx, 0.012, lz); sheep.add(leg);

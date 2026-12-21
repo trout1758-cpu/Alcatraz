@@ -75,7 +75,7 @@ export function createCamera(world, island, { onTap, pieceAt = () => null }) {
     // like turning the board with your finger: drag right and the near side goes right;
     // drag down to look more from above
     view.twist += (dx / w) * Math.PI * 1.6;
-    view.tilt = RIG.clampTilt((view.tilt === undefined ? RIG.LEVELS[2].tilt : view.tilt) + dy * 0.25);
+    view.tilt = RIG.clampTilt((view.tilt === undefined ? RIG.LEVELS[2].tilt : view.tilt) - dy * 0.25);
     current = pose(); from = null; apply(current);
   }
 
