@@ -1,6 +1,7 @@
 /* Harris Party Pack — shared TV styles: fonts, Settings, toast, the remote's highlight. */
 @font-face { font-family: 'Bungee'; src: url('fonts/bungee.woff2') format('woff2'); font-display: swap; }
 @font-face { font-family: 'Black Ops One'; src: url('fonts/black-ops-one.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Lilita One'; src: url('fonts/lilita-one.woff2') format('woff2'); font-display: swap; }
 @font-face { font-family: 'Rubik'; src: url('fonts/rubik-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
 @font-face { font-family: 'Rubik'; src: url('fonts/rubik-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
 @font-face { font-family: 'Rubik'; src: url('fonts/rubik-800.woff2') format('woff2'); font-weight: 800; font-display: swap; }

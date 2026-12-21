@@ -36,4 +36,15 @@ window.PACK_GAMES = [
     cover: 'games/settlers/cover.svg',
     box: { bg: '#1d5f80', edge: '#14465f', ink: '#ffcf6b', font: 'Bungee, Rubik, sans-serif' },
   },
+  {
+    id: 'ricochet',
+    title: 'Ricochet Rumble',
+    kind: 'Tank battle arena',
+    players: [1, 4],
+    minutes: '5–20',
+    tagline: 'Little tanks, bouncing shells. Last tank rolling wins.',
+    about: 'Drive a tiny tank around the arena and fire shells that bounce off the walls. Up to four players on phones, Wii Remotes, gamepads or the keyboard, in free-for-all or teams. Short on players? Add Computer tanks, or team up against them in the co-op campaign.',
+    cover: 'games/ricochet/cover.svg',
+    box: { bg: '#2a2230', edge: '#1c1a22', ink: '#ffcd45', font: "'Lilita One', Bungee, Rubik, sans-serif" },
+  },
 ];
