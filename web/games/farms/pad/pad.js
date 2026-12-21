@@ -271,11 +271,12 @@
   };
   $('msg-retry').onclick = () => { $('msg').classList.add('hidden'); S.rejected = false; connect(); };
 
-  // ---- the die: drag it about, shake it, and flick it up off the top --------------------
+  // ---- the dice: drag them about, shake them, and flick them up off the top --------------------
   const tray = $('tray');
   const dieEl = $('die');
   const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
-  const face = (n) => { dieEl.innerHTML = Array.from({ length: 9 }, (_, i) => `<i class="${PIPS[n].includes(i) ? 'on' : ''}"></i>`).join(''); };
+  const pips = (n) => Array.from({ length: 9 }, (_, i) => `<i class="${PIPS[n].includes(i) ? 'on' : ''}"></i>`).join('');
+  const face = (n) => { const [a, b] = dieEl.children; a.innerHTML = pips(n); b.innerHTML = pips(1 + ((n * 3 + 2) % 6)); };
   const buzz = (ms) => { if (navigator.vibrate) navigator.vibrate(ms); };
   face(5);
   let grab = null, thrown = false;

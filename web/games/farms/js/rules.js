@@ -4,15 +4,15 @@
 (function (root) {
   'use strict';
   const CARDS = typeof module !== 'undefined' && module.exports ? require('./cards.js') : root.BF_CARDS;
-  const { SQUARES, BILLS, ALMANAC, DEALS } = CARDS;
+  const { SQUARES, SEASONS, BILLS, ALMANAC, DEALS } = CARDS;
 
   // What you can own. Fields come 10 acres at a time; cattle by the head.
   // value: what it's worth (net worth counts it at this). pay: harvest money for one die roll (1 to 6), per field or per head.
   const CROPS = {
-    hay: { name: 'Hay', unit: 'field', value: 10000, pay: [400, 700, 1000, 1300, 1700, 2200] },
+    hay: { name: 'Hay', unit: 'field', value: 10000, pay: [300, 500, 800, 1000, 1300, 1700] },
     wheat: { name: 'Wheat', unit: 'field', value: 15000, pay: [2000, 3000, 4000, 5000, 6500, 8000] },
     corn: { name: 'Corn', unit: 'field', value: 20000, pay: [2500, 4000, 5500, 7000, 8500, 10500] },
-    orchard: { name: 'Apples', unit: 'field', value: 25000, pay: [2000, 4000, 6500, 9000, 12000, 15000] },
+    orchard: { name: 'Orchard', unit: 'field', value: 25000, pay: [1000, 2000, 3300, 4500, 6000, 7500] },
     cattle: { name: 'Cattle', unit: 'head', value: 500, pay: [60, 100, 140, 180, 220, 300] },
   };
   const FIELDS = ['hay', 'wheat', 'corn', 'orchard'];
@@ -78,7 +78,7 @@
         seat: i, name: q.name, cpu: !!q.cpu,
         cash: START.cash, loan: START.loan, pos: 0, year: 1,
         own: Object.assign(emptyOwn(), START.own),
-        mods: {}, hand: [], skip: false,
+        mods: {}, hand: [], skip: false, done: {},
       }));
       this.decks = { bills: new Deck(BILLS.length, this.rng), almanac: new Deck(ALMANAC.length, this.rng), deals: new Deck(DEALS.length, this.rng) };
       this.turn = 0;
@@ -90,6 +90,7 @@
 
     get active() { return this.players[this.turn]; }
     die() { return 1 + Math.floor(this.rng() * 6); }
+  dice() { return [this.die(), this.die()]; }
 
     // ---- money ----------------------------------------------------------------------
     gain(p, n, ev, why) {
@@ -161,6 +162,24 @@
       }
       if (fx.skip) { p.skip = true; ev.push({ k: 'skipnext', seat: p.seat }); }
       if (fx.deal) this.takeDeal(p, ev);
+      if (fx.goto !== undefined) this.jump(p, fx.goto, ev);
+    }
+
+    // a square sends you ahead: no stops on the way, but New Year and the season you land in still count
+    jump(p, to, ev) {
+      const from = p.pos;
+      p.pos = to;
+      ev.push({ k: 'jump', seat: p.seat, from, pos: to });
+      if (to < from) this.newYear(p, ev);
+      this.enter(p, ev);
+    }
+
+    // moving onto a square: the first time each year you get into a harvest season, you harvest
+    enter(p, ev) {
+      const sq = SQUARES[p.pos];
+      if (sq.season === undefined || p.done[sq.season]) return;
+      p.done[sq.season] = true;
+      this.harvest(p, SEASONS[sq.season], ev);
     }
 
     takeDeal(p, ev) {
@@ -197,6 +216,7 @@
 
     newYear(p, ev) {
       p.year += 1;
+      p.done = {};
       const interest = round100((p.loan * INTEREST) / 100);
       ev.push({ k: 'newyear', seat: p.seat, year: p.year, wages: WAGES, interest });
       this.gain(p, WAGES, ev, 'wages');
@@ -206,24 +226,26 @@
     // ---- turns ----------------------------------------------------------------------------
     mine(seat) { return this.phase !== 'over' && seat === this.turn; }
 
-    roll(seat, die) {
+    // dice: [a, b] (the TV may pick them first so the throw can land on them)
+    roll(seat, dice) {
       if (!this.mine(seat) || this.phase !== 'office') return null;
       const p = this.active;
       const ev = [];
-      die = die || this.die();
-      ev.push({ k: 'roll', seat, die });
-      for (let s = 1; s <= die; s++) {
+      dice = dice && dice.length === 2 ? dice : this.dice();
+      const n = dice[0] + dice[1];
+      ev.push({ k: 'roll', seat, dice, n });
+      ev.push({ k: 'drive', seat, from: p.pos, n });
+      for (let s = 1; s <= n; s++) {
         p.pos = (p.pos + 1) % SQUARES.length;
-        const sq = SQUARES[p.pos];
-        ev.push({ k: 'step', seat, pos: p.pos, land: s === die });
+        ev.push({ k: 'step', seat, pos: p.pos, land: s === n });
         // New Year and harvests happen as you pass them, not just when you land
-        if (sq.kind === 'newyear') this.newYear(p, ev);
-        else if (sq.kind === 'harvest') this.harvest(p, sq, ev);
+        if (SQUARES[p.pos].kind === 'newyear') this.newYear(p, ev);
+        this.enter(p, ev);
       }
       const sq = SQUARES[p.pos];
       ev.push({ k: 'land', seat, pos: p.pos });
       if (sq.kind === 'almanac') this.draw('almanac', p, ev);
-      else if (sq.kind === 'deal' || sq.kind === 'event') this.apply(p, sq, ev, 'square');
+      else if (sq.kind !== 'newyear') this.apply(p, sq, ev, 'square');
       this.phase = 'after';
       this.checkWin(ev);
       return ev;
@@ -308,7 +330,7 @@
 
   const BF = {
     CROPS, FIELDS, GEAR, HIRE, HAY_FEEDS, START, WAGES, INTEREST, DOWN, LIMIT, TARGETS,
-    SQUARES, BILLS, ALMANAC, DEALS,
+    SQUARES, SEASONS, BILLS, ALMANAC, DEALS,
     Game, assets, netWorth, count, downPayment, cantBuy, shuffle,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = BF;

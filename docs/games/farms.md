@@ -14,11 +14,11 @@ The first phone in the list is the host (the crown) and can start from their pho
 
 ## The TV and your phone
 
-The TV shows the board in 3D: the 24 months around the edge, and every farmer's farm in the middle, fenced in their color. A farm grows as you buy: new fields drop in, apple trees, cattle in the pasture, a tractor and a harvester by the house. The camera follows the truck whose turn it is and flies over to a farm for each harvest, purchase and bit of weather; New Year gets fireworks.
+The TV shows the board in 3D: the 52 weeks around the edge (12 a side, with a corner between the seasons), and in the middle a valley laid out like a classic farm board: six farm parcels between a winding river and two dirt roads, timber down the west side, grazing ridges along the north and south, and the game's sign in the south-east corner. Each farmer gets a parcel, fenced in their color with their name on a sign. A farm grows as you buy: new fields drop in, apple trees, cattle in the pasture, a tractor and a harvester by the house. The camera follows the truck whose turn it is and flies over to a farm for each harvest, purchase and bit of weather; New Year gets fireworks.
 
 Your phone is the remote: your money, your farm, your Deal cards and the bank. Nothing on the phone shows the board.
 
-- **Roll** opens the dice tray. Shake the die, then **flick it up off the top of your phone**: it flies onto the TV and tumbles to a stop (how hard and which way you flick decides its flight; the number is decided fairly first). **Or tap to roll** does it for you.
+- **Roll** opens the dice tray. Shake the two dice, then **flick them up off the top of your phone**: they fly onto the TV and tumble to a stop (how hard and which way you flick decides its flight; the number is decided fairly first). **Or tap to roll** does it for you.
 - **👀 Look around** (on your turn, between moves) turns your phone into a touchpad for the TV's camera: drag left and right to turn the board, up and down to tilt it (within limits), pinch (or a mouse wheel) to zoom. **Done**, rolling or ending your turn hands the camera back.
 
 A screen that can't draw 3D (or the TV page opened with `?flat`) gets a flat board instead, with the same game.
@@ -26,8 +26,8 @@ A screen that can't draw 3D (or the TV page opened with `?flat`) gets a flat boa
 ## A turn
 
 1. **Before you roll** you can buy a Deal, borrow or pay back (on your phone).
-2. **Roll** on your phone. Your truck drives that many squares on the TV (one die, so 1 to 6). Each square is half a month.
-3. **Harvests happen as you pass them.** Every harvest square you pass or land on pays you, if you grow that crop: a die decides how good the harvest is, times every field (or head of cattle) you own, times any bonus from an Almanac card. Then you draw a **Bill**.
+2. **Roll** on your phone. Your truck drives along the road that many squares on the TV (two dice, so 2 to 12). Each square is one week; a lap is 52 weeks.
+3. **Harvests happen as you drive into them.** A harvest season is a run of weeks with a colored band. The first time each year you drive into one, it pays you, if you grow that crop (once per season, however many of its weeks you stop on): a die decides how good the harvest is, times every field (or head of cattle) you own, times any bonus from an Almanac card. Then you draw a **Bill**.
 4. **Where you land:** an **Almanac** square draws a luck card, a **Deal** square gives you a Deal card, and the other squares say what they do.
 5. **End turn** on your phone (you can still buy a Deal first).
 
@@ -38,7 +38,9 @@ A screen that can't draw 3D (or the TV page opened with `?flat`) gets a flat boa
 | New Year | Collect $5,000 from your winter job, pay 10% interest on your loan (on passing too) | |
 | Deal squares | Early January, Late February, Late April, Late June, Late November | Take a Deal card |
 | Almanac squares | Early February, Late March, Early May, Late July, Late September, Early December | Draw a luck card |
-| Harvests | Hay: Late May, Early August, Late October · Wheat: Early July · Apples: Early September · Corn: Early October · Cattle sale: Early November | |
+| Corners | New Year (wages, interest) · Spring Planting (next wheat and corn ×1½) · Fourth of July ($1,000) · Harvest Moon ($500 and a Deal card) | |
+| Harvest seasons | Hay: May wk 4 to June wk 2, July wk 1 to 3, September, October wk 3 to 4 · Cherries: June wk 3 to 4 · Wheat: July wk 4 to August · Cattle sale: October wk 1 to 2 · Apples: November wk 1 to 3 · Corn: November wk 4 to December wk 3 | |
+| Jumps | May wk 1 sends you ahead to the first hay cutting; November wk 2 sends you ahead to the corn harvest | |
 | Other squares | Cold snap (Late January), Spring seed (Early March), Calving (Early April), June rains (Early June), County fair (Late August) | |
 
 ## Money
@@ -48,14 +50,14 @@ A screen that can't draw 3D (or the TV page opened with `?flat`) gets a flat boa
 - **Net worth** = cash + land, cattle and machines at their value − loan. The richest farm past the goal wins as soon as it gets there.
 - **Can't pay a bill?** The bank lends what it can, then you sell to the bank at **half price** (cattle first, then hay, machines, wheat, corn, orchard). If there's nothing left, the bank carries the debt.
 - **Machines:** without a tractor you hire one for each hay cutting ($300 a field); without a harvester a crew brings in wheat and corn ($600 a field).
-- **Cattle** need hay: each 10 acres feeds 20 head through the Late January cold snap, and every extra head costs $100.
+- **Cattle** need hay: each 10 acres feeds 20 head when you get snowed in (January) or hit a heat wave (July), and every extra head costs $100.
 
 | Crop | Worth | Harvest per field (die 1 to 6) |
 |---|---|---|
-| Hay (3 cuttings) | $10,000 | $400 to $2,200 |
+| Hay (4 cuttings) | $10,000 | $300 to $1,700 |
 | Wheat | $15,000 | $2,000 to $8,000 |
 | Corn | $20,000 | $2,500 to $10,500 |
-| Apples | $25,000 | $2,000 to $15,000 |
+| Orchard (cherries and apples, each) | $25,000 | $1,000 to $7,500 |
 | Cattle (per head) | $500 | $60 to $300 |
 
 ## Changing the game
@@ -77,8 +79,8 @@ web/games/farms/
   js/art.js        the little crop, cattle and machine pictures
   js/songs.js      the music
   js/tv.js         the TV: runs the game and plays each turn out
-  js/view3d.js     the 3D board: farms, trucks, the die, effects and the camera
-  js/dicepath.js   the die's flight (shared idea with Settlers)
+  js/view3d.js     the 3D board: the valley, farms, trucks, the dice, effects and the camera
+  js/dicepath.js   the dice's flight (shared idea with Settlers)
   js/vendor/       three.js
   pad/             the phone page (dice tray, Look around touchpad)
 ```

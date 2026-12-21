@@ -1,36 +1,42 @@
-// Game of Farms — the 3D board on the TV: the ring of 24 months, every farmer's farm in the
-// middle (it grows as they buy), the trucks, the dice, and the camera that flies between
-// them for each moment of a turn. tv.js drives it through window.FARM3D.
+// Game of Farms — the 3D board on the TV: the ring of 52 weeks, the valley in the middle
+// (six farm parcels, a river, roads, the ridges and the timber), every farmer's farm growing
+// as they buy, the trucks driving round, the dice, and the camera that flies between them for
+// each moment of a turn. tv.js drives it through window.FARM3D_CREATE.
 import * as THREE from './vendor/three.module.min.js';
 
 const SQ = window.BF.SQUARES;
 const { ICONS, MARKS, SEASON } = window.BF_ART;
 const DP = window.DICEPATH;
-const T = 2;              // a board square, in world units
-const N = 7;              // squares along a side (7 x 4 - 4 = 24)
-const HALF = (N * T) / 2; // 7
+const T = 1.4;            // a board square, in world units
+const N = 14;             // squares along a side (14 x 4 - 4 = 52)
+const HALF = (N * T) / 2;
+const IN = (N - 2) * T;   // the valley inside the ring
 const TILE_Y = 0.32;      // the top of a square
 const SEASON_COL = { winter: '#e4edf3', spring: '#d4e8ad', summer: '#f4df92', fall: '#f1bf84' };
+const CROP_COL = { hay: '#e2b44a', orchard: '#d8342a', wheat: '#d9a73a', cattle: '#8a5a3a', corn: '#e0b81e' };
 
 // ---- where things are --------------------------------------------------------------------
 // squares go clockwise from the top left corner (New Year), seen from the south (+z)
 function cell(i) {
-  i = ((i % 24) + 24) % 24;
-  if (i <= 6) return [i, 0];
-  if (i <= 12) return [6, i - 6];
-  if (i <= 18) return [6 - (i - 12), 6];
-  return [0, 6 - (i - 18)];
+  i = ((i % 52) + 52) % 52;
+  if (i <= 13) return [i, 0];
+  if (i <= 26) return [13, i - 13];
+  if (i <= 39) return [13 - (i - 26), 13];
+  return [0, 13 - (i - 39)];
 }
 function squarePos(i) {
   const [c, r] = cell(i);
-  return new THREE.Vector3((c - 3) * T, TILE_Y, (r - 3) * T);
+  return new THREE.Vector3((c - (N - 1) / 2) * T, TILE_Y, (r - (N - 1) / 2) * T);
 }
 // the way out from the middle, for a square (corners point diagonally)
 function outward(i) {
   const p = squarePos(i);
-  const v = new THREE.Vector3(Math.abs(p.x) > 5.9 ? Math.sign(p.x) : 0, 0, Math.abs(p.z) > 5.9 ? Math.sign(p.z) : 0);
+  const edge = HALF - T;
+  const v = new THREE.Vector3(Math.abs(p.x) > edge ? Math.sign(p.x) : 0, 0, Math.abs(p.z) > edge ? Math.sign(p.z) : 0);
   return v.normalize();
 }
+// the valley, in map units: u across (0 west, 1 east), v down (0 north, 1 south)
+const uv = (u, v, y = 0) => new THREE.Vector3(-IN / 2 + u * IN, y, -IN / 2 + v * IN);
 
 // ---- textures drawn on a canvas -----------------------------------------------------------
 const svgImages = {};
@@ -53,28 +59,37 @@ function tileTexture(i) {
   tex.anisotropy = 4;
   const draw = () => {
     const nightly = sq.kind === 'newyear';
-    const bg = nightly ? '#22305a' : SEASON_COL[SEASON(i)];
-    x.fillStyle = bg;
+    const corner = sq.kind === 'newyear' || sq.kind === 'corner';
+    const inSeason = sq.season !== undefined;
+    x.fillStyle = nightly ? '#22305a' : SEASON_COL[SEASON(i)];
     x.fillRect(0, 0, 256, 256);
-    x.strokeStyle = sq.kind === 'harvest' ? '#e8b23e' : nightly ? '#121830' : '#00000022';
-    x.lineWidth = sq.kind === 'harvest' ? 14 : 6;
-    x.strokeRect(7, 7, 242, 242);
     x.textAlign = 'center';
-    x.fillStyle = nightly ? '#e8b23e' : '#3c2d20';
-    x.font = '800 28px Rubik, sans-serif';
-    x.fillText((sq.kind === 'newyear' ? 'NEW YEAR' : sq.name.toUpperCase()), 128, 46, 230);
-    const label = sq.kind === 'harvest' ? sq.label : sq.kind === 'almanac' ? 'Almanac' : sq.kind === 'deal' ? 'Deal card' : sq.kind === 'newyear' ? '+$5k · pay interest' : ({ 'Late January': 'Cold snap', 'Early March': 'Spring seed', 'Early April': 'Calving', 'Early June': 'June rains', 'Late August': 'County fair' })[sq.name];
-    x.font = (sq.kind === 'harvest' ? '800 ' : '600 ') + '25px Rubik, sans-serif';
-    x.fillStyle = nightly ? '#dfe6ff' : sq.kind === 'harvest' ? '#7a4c06' : sq.kind === 'deal' ? '#2f6b25' : sq.kind === 'almanac' ? '#1f3a5c' : '#4a3a2b';
-    x.fillText(label, 128, 228, 236);
-    if (sq.kind === 'harvest') {
-      const img = svgImage(sq.crop);
-      if (img.complete && img.naturalWidth) x.drawImage(img, 68, 64, 120, 120);
-      else img.addEventListener('load', () => { draw(); tex.needsUpdate = true; }, { once: true });
-    } else {
-      x.font = '92px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
-      x.fillText(MARKS[sq.name] || MARKS[sq.kind] || '', 128, 160);
+    if (inSeason) {
+      // the harvest season runs along the tiles as a colored band with its name
+      x.fillStyle = CROP_COL[sq.crop];
+      x.fillRect(0, 0, 256, 50);
+      x.fillStyle = '#fff';
+      x.font = '800 23px Rubik, sans-serif';
+      x.fillText(sq.label.toUpperCase(), 128, 34, 240);
     }
+    x.strokeStyle = nightly ? '#121830' : inSeason ? CROP_COL[sq.crop] : '#00000022';
+    x.lineWidth = inSeason ? 10 : 6;
+    x.strokeRect(5, 5, 246, 246);
+    x.fillStyle = nightly ? '#e8b23e' : '#3c2d20';
+    if (corner) {
+      x.font = '800 34px Rubik, sans-serif';
+      x.fillText(sq.name.toUpperCase(), 128, 48, 236);
+    } else {
+      x.font = '800 26px Rubik, sans-serif';
+      x.fillText(sq.month.toUpperCase(), 128, inSeason ? 80 : 42, 230);
+      x.font = '600 20px Rubik, sans-serif';
+      x.fillText(sq.name.replace(/^.*, /, ''), 128, inSeason ? 102 : 66, 230);
+    }
+    x.font = '700 25px Rubik, sans-serif';
+    x.fillStyle = nightly ? '#dfe6ff' : sq.kind === 'deal' ? '#2f6b25' : sq.kind === 'almanac' ? '#1f3a5c' : '#4a3a2b';
+    x.fillText(sq.short, 128, 236, 236);
+    x.font = (inSeason ? 72 : 90) + 'px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+    x.fillText(sq.icon || MARKS[sq.kind] || '', 128, inSeason ? 186 : 170);
     tex.needsUpdate = true;
   };
   draw();
@@ -85,6 +100,7 @@ function tileTexture(i) {
 // ---- small models ------------------------------------------------------------------------
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.85 }, o));
 const M = {
+  pine: mat('#2e6b35'), sage: mat('#8aa070'),
   wood: mat('#7a4a2a'), dirt: mat('#8a6a3e'), grass: mat('#6f9a43'), white: mat('#f7f4ee'), black: mat('#2e2622'),
   hay: mat('#e2b44a'), wheat: mat('#e8c25a'), stalk: mat('#5f9a3c'), cob: mat('#f4cd3d'), leaf: mat('#4f8a34'), trunk: mat('#6b4423'),
   apple: mat('#d8342a', { roughness: 0.5 }), barn: mat('#a8322a'), roof: mat('#5b5f66'), trim: mat('#f7eed6'), glass: mat('#bfe3ff', { roughness: 0.2 }),
@@ -111,7 +127,7 @@ function truck(color) {
   const bale = cyl(0.12, 0.3, M.hay);
   bale.rotation.x = Math.PI / 2;
   g.add(at(bale, -0.26, 0.5, 0));
-  g.scale.setScalar(1.15);
+  g.scale.setScalar(0.95);
   return g;
 }
 
@@ -182,6 +198,203 @@ function patch(kind, size) {
   return g;
 }
 
+// ---- the valley in the middle of the board --------------------------------------------------
+// Laid out like a classic farm board: six farm parcels between a winding river and two dirt
+// roads, timber down the west side, grazing ridges along the north and south, and the game's
+// sign in the south-east corner. Map units: u across, v down, both 0 to 1.
+const PARCELS = [
+  { name: 'west', poly: [[0.17, 0.13], [0.41, 0.13], [0.41, 0.555], [0.17, 0.555]], yard: { u: 0.29, v: 0.345, w: 0.22, d: 0.39 } },
+  { name: 'southwest', poly: [[0.17, 0.595], [0.53, 0.595], [0.6, 0.86], [0.17, 0.86]], yard: { u: 0.365, v: 0.73, w: 0.33, d: 0.24 } },
+  { name: 'southeast', poly: [[0.63, 0.595], [0.97, 0.595], [0.97, 0.74], [0.85, 0.86], [0.66, 0.86]], yard: { u: 0.79, v: 0.69, w: 0.28, d: 0.16 } },
+  { name: 'east', poly: [[0.6, 0.13], [0.66, 0.13], [0.79, 0.305], [0.97, 0.305], [0.97, 0.555], [0.75, 0.555]], yard: { u: 0.845, v: 0.43, w: 0.21, d: 0.2 } },
+  { name: 'northeast', poly: [[0.7, 0.13], [0.97, 0.13], [0.97, 0.265], [0.8, 0.265]], yard: { u: 0.865, v: 0.197, w: 0.18, d: 0.12 } },
+  { name: 'middle', poly: [[0.44, 0.13], [0.5, 0.13], [0.7, 0.555], [0.44, 0.555]], yard: { u: 0.535, v: 0.41, w: 0.15, d: 0.24 } },
+];
+const PARCEL_ORDER = [0, 1, 2, 3, 5, 4];   // seat -> parcel: the roomiest first
+const RIVER = [[0.5, -0.02], [0.53, 0.1], [0.58, 0.22], [0.66, 0.36], [0.73, 0.5], [0.8, 0.575], [0.9, 0.57], [1.02, 0.55]];
+const CANAL = [[0.73, 0.52], [0.62, 0.6], [0.6, 0.72], [0.63, 0.86], [0.66, 1.02]];
+const ROADS = [
+  [[0.14, 0.575], [1.0, 0.575]],     // across the valley
+  [[0.425, 0.12], [0.425, 0.575]],   // north from the crossroads
+  [[0.77, 0.285], [1.0, 0.285]],     // out to the east road
+];
+
+// words lying on the ground (or on a sign)
+function textPlane(text, w, h, o = {}) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = Math.round(512 * h / w);
+  const x = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const draw = () => {
+    x.clearRect(0, 0, c.width, c.height);
+    if (o.bg) { x.fillStyle = o.bg; x.fillRect(0, 0, c.width, c.height); }
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillStyle = o.color || '#3c2d20';
+    const lines = String(text).split('\n');
+    const fs = o.size || Math.min(c.height / lines.length * 0.7, 90);
+    x.font = `${o.weight || 800} ${fs}px ${o.font || 'Rubik, sans-serif'}`;
+    lines.forEach((l, k) => x.fillText(l, 256, (c.height / lines.length) * (k + 0.5), 490));
+    tex.needsUpdate = true;
+  };
+  draw();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, transparent: !o.bg, roughness: 0.9 }));
+  if (!o.upright) m.rotation.x = -Math.PI / 2;
+  return m;
+}
+
+// a flat shape on the ground from a map polygon
+function ground(poly, color, y) {
+  const sh = new THREE.Shape(poly.map(([u, v]) => { const p = uv(u, v); return new THREE.Vector2(p.x, -p.z); }));
+  const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), mat(color));
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = y;
+  m.receiveShadow = true;
+  return m;
+}
+
+// a ribbon along a smooth line through map points (the river, the canal, the roads)
+function ribbon(points, width, color, y, smooth = true) {
+  const pts = points.map(([u, v]) => uv(u, v, y));
+  const curve = smooth ? new THREE.CatmullRomCurve3(pts) : null;
+  const along = smooth ? curve.getSpacedPoints(90) : pts;
+  const pos = [];
+  for (let k = 0; k < along.length; k++) {
+    const a = along[Math.max(0, k - 1)], b = along[Math.min(along.length - 1, k + 1)];
+    const dir = b.clone().sub(a).setY(0).normalize();
+    const side = new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(width / 2);
+    const p = along[k];
+    pos.push(p.x + side.x, y, p.z + side.z, p.x - side.x, y, p.z - side.z);
+  }
+  const idx = [];
+  for (let k = 0; k < along.length - 1; k++) { const q = k * 2; idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat(color, { roughness: 0.5, side: THREE.DoubleSide }));
+  m.receiveShadow = true;
+  return m;
+}
+
+function pine(s = 1) {
+  const g = new THREE.Group();
+  g.add(at(cyl(0.05 * s, 0.2 * s, M.trunk, 5), 0, 0.1 * s, 0));
+  const c1 = new THREE.Mesh(new THREE.ConeGeometry(0.3 * s, 0.55 * s, 7), M.pine);
+  const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.22 * s, 0.45 * s, 7), M.pine);
+  c1.castShadow = c2.castShadow = true;
+  g.add(at(c1, 0, 0.42 * s, 0), at(c2, 0, 0.72 * s, 0));
+  return g;
+}
+function hill(w, h, d, color) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat(color));
+  m.scale.set(w, h, d);
+  m.castShadow = m.receiveShadow = true;
+  return m;
+}
+
+function buildValley(scene) {
+  const group = new THREE.Group();
+  scene.add(group);
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  // dry grass under everything, then the parcels
+  const base = box(IN - 0.06, 0.26, IN - 0.06, mat('#d9c46e'));
+  base.position.y = 0.13;
+  base.receiveShadow = true;
+  group.add(base);
+  for (const p of PARCELS) {
+    group.add(ground(p.poly, '#3f7a2e', 0.262));
+    const inset = shrink(p.poly, 0.006);
+    group.add(ground(inset, '#9cc95a', 0.266));
+  }
+  // the river, the canal and the roads
+  group.add(ribbon(RIVER, 0.62, '#2f6e3a', 0.268), ribbon(RIVER, 0.42, '#3d8fd0', 0.272));
+  group.add(ribbon(CANAL, 0.4, '#2f6e3a', 0.268), ribbon(CANAL, 0.24, '#3d8fd0', 0.272));
+  for (const r of ROADS) group.add(ribbon(r, 0.2, '#b5533c', 0.27, false));
+  // bridges where the roads cross the water
+  for (const [u, v, rot] of [[0.775, 0.575, 0], [0.6, 0.575, 0], [0.743, 0.285, 0]]) {
+    const b = at(box(0.6, 0.06, 0.34, M.wood), uv(u, v).x, 0.3, uv(u, v).z);
+    b.rotation.y = rot;
+    group.add(b);
+  }
+  // timber all down the west side, with a knob of pines in the north-west corner
+  group.add(ground([[0, 0], [0.22, 0], [0.22, 0.1], [0.15, 0.12], [0.15, 0.92], [0, 0.92]], '#2f6b2a', 0.264));
+  for (let k = 0; k < 70; k++) {
+    const u = 0.02 + rnd() * 0.11, v = 0.03 + rnd() * 0.86;
+    const pnt = uv(u, v);
+    group.add(at(pine(0.9 + rnd() * 0.6), pnt.x, 0.26, pnt.z));
+  }
+  for (let k = 0; k < 10; k++) { const pnt = uv(0.13 + rnd() * 0.08, 0.02 + rnd() * 0.07); group.add(at(pine(0.8 + rnd() * 0.4), pnt.x, 0.26, pnt.z)); }
+  // the grazing ridges: low hills and sagebrush along the north and the south
+  for (const [u0, u1, v0, v1, n] of [[0.26, 0.98, 0.015, 0.1, 9], [0.17, 0.78, 0.89, 0.985, 8]]) {
+    for (let k = 0; k < n; k++) {
+      const u = u0 + ((k + 0.5) / n) * (u1 - u0), v = (v0 + v1) / 2 + (rnd() - 0.5) * 0.02;
+      const h = hill(0.9 + rnd() * 0.5, 0.35 + rnd() * 0.3, 0.55 + rnd() * 0.2, k % 2 ? '#c9b064' : '#bba257');
+      const pnt = uv(u, v);
+      h.position.set(pnt.x, 0.26, pnt.z);
+      group.add(h);
+    }
+    for (let k = 0; k < 26; k++) {
+      const pnt = uv(u0 + rnd() * (u1 - u0), v0 + rnd() * (v1 - v0));
+      group.add(at(ball(0.08 + rnd() * 0.05, M.sage, 6), pnt.x, 0.3, pnt.z));
+    }
+  }
+  // each label reads the right way up from its own edge of the board
+  const label = (text, u, v, w, color, rot = 0) => { const t = textPlane(text, w, w / 6, { color, weight: 800 }); const pnt = uv(u, v); t.position.set(pnt.x, 0.95, pnt.z); t.rotation.z = rot; group.add(t); };
+  label('North Ridge', 0.62, 0.06, 3.6, '#6a4f1c', Math.PI);
+  label('South Ridge', 0.46, 0.935, 3.6, '#6a4f1c');
+  label('Timberline', 0.07, 0.5, 3.6, '#eaf3d2', -Math.PI / 2);
+  // the game's sign in the south-east corner
+  const sign = new THREE.Group();
+  sign.add(at(box(0.08, 1.2, 0.08, M.wood), -0.9, 0.6, 0), at(box(0.08, 1.2, 0.08, M.wood), 0.9, 0.6, 0));
+  sign.add(at(box(2.3, 1.0, 0.08, M.barn), 0, 1.15, 0));
+  const words = textPlane('Game of\nFarms', 2.1, 0.86, { upright: true, color: '#fff3d6', font: '"Abril Fatface", Georgia, serif', weight: 400 });
+  words.position.set(0, 1.15, 0.05);
+  sign.add(words);
+  const sp = uv(0.89, 0.93);
+  sign.position.set(sp.x, 0.26, sp.z);
+  sign.rotation.y = -0.35;
+  group.add(sign);
+  return { group };
+}
+
+// a polygon pulled in toward its middle (for the parcels' dark green edges)
+function shrink(poly, by) {
+  const cu = poly.reduce((a, p) => a + p[0], 0) / poly.length, cv = poly.reduce((a, p) => a + p[1], 0) / poly.length;
+  return poly.map(([u, v]) => { const du = u - cu, dv = v - cv, l = Math.hypot(du, dv) || 1; return [u - (du / l) * by * 1.4, v - (dv / l) * by * 1.4]; });
+}
+
+// a fence of posts and rails round a parcel, in the farmer's color
+function fenceAround(poly, paint) {
+  const g = new THREE.Group();
+  const pts = shrink(poly, 0.01).map(([u, v]) => uv(u, v, 0.27));
+  for (let k = 0; k < pts.length; k++) {
+    const a = pts[k], b = pts[(k + 1) % pts.length];
+    const len = a.distanceTo(b);
+    const rail = box(len, 0.06, 0.05, paint);
+    rail.position.copy(a.clone().lerp(b, 0.5)).setY(0.45);
+    rail.rotation.y = Math.atan2(-(b.z - a.z), b.x - a.x);
+    g.add(rail);
+    const posts = Math.max(1, Math.round(len / 0.9));
+    for (let q = 0; q < posts; q++) g.add(at(box(0.08, 0.32, 0.08, M.wood), a.x + (b.x - a.x) * q / posts, 0.42, a.z + (b.z - a.z) * q / posts));
+  }
+  return g;
+}
+
+// the farmer's name on a little sign by the house
+function nameSign(name, color) {
+  const g = new THREE.Group();
+  g.add(at(box(0.05, 0.5, 0.05, M.wood), -0.45, 0.25, 0), at(box(0.05, 0.5, 0.05, M.wood), 0.45, 0.25, 0));
+  g.add(at(box(1.1, 0.34, 0.05, mat(color)), 0, 0.5, 0));
+  const t = textPlane(name, 1.04, 0.3, { upright: true, color: '#fff', bg: color });
+  t.position.set(0, 0.5, 0.03);
+  g.add(t);
+  return g;
+}
+
 // ---- the world ---------------------------------------------------------------------------
 export function createFarm3D(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -193,15 +406,15 @@ export function createFarm3D(canvas) {
   renderer.toneMappingExposure = 1.08;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#a9d6ee');
-  scene.fog = new THREE.Fog('#cfe8f2', 30, 70);
+  scene.fog = new THREE.Fog('#cfe8f2', 40, 95);
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
 
   scene.add(new THREE.HemisphereLight('#dff1ff', '#56703a', 1.0));
   const sun = new THREE.DirectionalLight('#fff1d6', 2.3);
-  sun.position.set(-10, 18, 6);
+  sun.position.set(-12, 22, 8);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 50 });
+  Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 60 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.02;
   scene.add(sun);
@@ -213,7 +426,7 @@ export function createFarm3D(canvas) {
   scene.add(land);
   const patchCols = ['#8fb85a', '#c9b25a', '#6a9440', '#a8c070', '#d8c27a'];
   for (let k = 0; k < 60; k++) {
-    const a = (k / 60) * Math.PI * 2 + (k % 3) * 0.2, d = 14 + (k % 5) * 6;
+    const a = (k / 60) * Math.PI * 2 + (k % 3) * 0.2, d = 18 + (k % 5) * 6;
     const p = new THREE.Mesh(new THREE.PlaneGeometry(5 + (k % 4), 4 + (k % 3)), mat(patchCols[k % patchCols.length]));
     p.rotation.x = -Math.PI / 2;
     p.rotation.z = a;
@@ -223,7 +436,7 @@ export function createFarm3D(canvas) {
   }
   // trees and a windmill out past the board
   for (let k = 0; k < 26; k++) {
-    const a = (k / 26) * Math.PI * 2 + 0.13, d = 11.5 + (k % 4) * 1.4;
+    const a = (k / 26) * Math.PI * 2 + 0.13, d = 15 + (k % 4) * 1.4;
     const t = tree();
     t.scale.setScalar(2.2 + (k % 3) * 0.5);
     t.position.set(Math.cos(a) * d, 0, Math.sin(a) * d);
@@ -235,7 +448,7 @@ export function createFarm3D(canvas) {
   for (let k = 0; k < 8; k++) { const b = box(0.12, 1.2, 0.02, M.trim); b.position.y = 0.6; const arm = new THREE.Group(); arm.add(b); arm.rotation.z = (k / 8) * Math.PI * 2; blades.add(arm); }
   blades.position.set(0, 4, 0.12);
   mill.add(blades);
-  mill.position.set(-10.5, 0, -9.5);
+  mill.position.set(-14, 0, -13);
   scene.add(mill);
   const barnBig = new THREE.Group();
   barnBig.add(at(box(2.4, 1.6, 1.8, M.barn), 0, 0.8, 0));
@@ -248,57 +461,51 @@ export function createFarm3D(canvas) {
   barnBig.add(roof);
   barnBig.add(at(box(0.8, 1, 0.05, M.trim), 0, 0.5, 0.92));
   barnBig.add(at(cyl(0.5, 3.2, mat('#cfd6d9'), 14), 1.8, 1.6, 0));
-  barnBig.position.set(10.5, 0, -9.5);
+  barnBig.position.set(14, 0, -13);
   barnBig.rotation.y = -0.6;
   scene.add(barnBig);
 
-  // the board: a wooden frame with the 24 squares on it
+  // the board: a wooden frame with the 52 weeks on it
   const rim = box(N * T + 0.6, 0.2, N * T + 0.6, mat('#6a3f22'));
   rim.position.y = 0.1;
   scene.add(rim);
-  const inner = box((N - 2) * T - 0.1, 0.24, (N - 2) * T - 0.1, mat('#86b052'));
-  inner.position.y = 0.12;
-  scene.add(inner);
   const tiles = [];
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < 52; i++) {
     const top = new THREE.MeshStandardMaterial({ map: tileTexture(i), roughness: 0.8 });
-    const side = mat(SQ[i].kind === 'harvest' ? '#b8892a' : '#e6d6ae');
+    const side = mat(SQ[i].season !== undefined ? CROP_COL[SQ[i].crop] : '#e6d6ae');
     const t = new THREE.Mesh(new THREE.BoxGeometry(T * 0.95, 0.16, T * 0.95), [side, side, top, side, side, side]);
     const p = squarePos(i);
     t.position.set(p.x, TILE_Y - 0.08, p.z);
     // the words read the right way up from outside the board, where the camera follows the trucks
-    t.rotation.y = i < 6 ? Math.PI : i < 12 ? Math.PI / 2 : i < 18 ? 0 : -Math.PI / 2;
+    t.rotation.y = i < 13 ? Math.PI : i < 26 ? Math.PI / 2 : i < 39 ? 0 : -Math.PI / 2;
     t.receiveShadow = true;
     t.castShadow = true;
     scene.add(t);
     tiles.push(t);
   }
+  const valley = buildValley(scene);
 
   // ---- the farms in the middle -----------------------------------------------------------
   const farms = [];   // per seat: { group, plot: {x, z, w, d}, own, items }
-  function layoutPlots(n) {
-    const cols = n <= 2 ? n : n <= 4 ? 2 : 3, rows = Math.ceil(n / cols);
-    const W = (N - 2) * T - 0.6, D = (N - 2) * T - 0.6;
-    const w = W / cols, d = D / rows;
-    return Array.from({ length: n }, (_, i) => ({ x: -W / 2 + w * ((i % cols) + 0.5), z: -D / 2 + d * (Math.floor(i / cols) + 0.5), w: w - 0.3, d: d - 0.3 }));
-  }
-
   function setPlayers(list) {
-    for (const f of farms) scene.remove(f.group);
+    for (const f of farms) { scene.remove(f.group); if (f.fence) valley.group.remove(f.fence); }
     farms.length = 0;
     for (const t of trucks) scene.remove(t.obj);
     trucks.length = 0;
-    const plots = layoutPlots(list.length);
     list.forEach((p, i) => {
-      const plot = plots[i];
+      const parcel = PARCELS[PARCEL_ORDER[i]];
+      const y = parcel.yard;
+      const c = uv(y.u, y.v);
+      const plot = { x: c.x, z: c.z, w: y.w * IN, d: y.d * IN };
       const group = new THREE.Group();
-      group.position.set(plot.x, 0.24, plot.z);
-      // fence posts and rails in the farmer's color
+      group.position.set(plot.x, 0.3, plot.z);
+      group.rotation.y = y.rot || 0;
       const paint = mat(p.color);
       const fx = plot.w / 2, fz = plot.d / 2;
-      for (const [x, z, w, d] of [[0, -fz, plot.w, 0.05], [0, fz, plot.w, 0.05], [-fx, 0, 0.05, plot.d], [fx, 0, 0.05, plot.d]]) group.add(at(box(w, 0.08, d, paint), x, 0.2, z));
-      for (const [x, z] of [[-fx, -fz], [fx, -fz], [-fx, fz], [fx, fz]]) group.add(at(box(0.1, 0.34, 0.1, M.wood), x, 0.17, z));
-      // the farmhouse and a flag
+      // the farmer's fence goes all the way round the parcel, in their color
+      const fence = fenceAround(parcel.poly, paint);
+      valley.group.add(fence);
+      // the farmhouse, a flag and a sign with the farmer's name
       const house = new THREE.Group();
       house.add(at(box(0.7, 0.5, 0.55, M.trim), 0, 0.25, 0));
       const hr = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.36, 4), paint);
@@ -310,12 +517,15 @@ export function createFarm3D(canvas) {
       group.add(house);
       group.add(at(cyl(0.025, 0.9, M.wood, 6), fx - 0.25, 0.45, -fz + 0.25));
       group.add(at(box(0.36, 0.22, 0.02, paint), fx - 0.07, 0.78, -fz + 0.25));
+      const sign = nameSign(p.name, p.color);
+      sign.position.set(-fx + 1.5, 0, -fz + 0.35);
+      group.add(sign);
       scene.add(group);
-      farms.push({ group, plot, own: null, items: new THREE.Group(), color: p.color });
+      farms.push({ group, plot, own: null, items: new THREE.Group(), color: p.color, fence });
       group.add(farms[i].items);
       const tk = truck(p.color);
       scene.add(tk);
-      trucks.push({ obj: tk, pos: 0, hop: null });
+      trucks.push({ obj: tk, pos: 0, drive: null });
     });
     placeTrucks(true);
   }
@@ -335,7 +545,7 @@ export function createFarm3D(canvas) {
     // fields fill a grid to the right of the house; cattle get the bottom strip
     const cows = Math.min(own.cattle, 14);
     const pasture = cows ? Math.min(1.1, d * 0.3) : 0;
-    const areaW = w - 0.3, areaD = d - 1.1 - pasture;
+    const areaW = w - 0.3, areaD = Math.max(0.7, d - 1.1 - pasture);
     const n = Math.max(1, list.length);
     let cols = Math.ceil(Math.sqrt(n * areaW / Math.max(0.5, areaD)));
     cols = Math.max(1, Math.min(n, cols));
@@ -382,26 +592,33 @@ export function createFarm3D(canvas) {
   }
   function placeTrucks(instant) {
     trucks.forEach((t, i) => {
-      if (t.hop) return;
+      if (t.drive) return;
       const p = squarePos(t.pos).add(slotOffset(i, t.pos));
       if (instant) { t.obj.position.copy(p); t.obj.rotation.y = heading(t.pos); }
       else t.rest = p;
     });
   }
-  // one hop to the next square (ms)
-  function hop(seat, to, ms) {
+  // drive along the road to square `to` (one square or many), in ms.
+  // ease: 'in' pulls away, 'out' pulls up, 'both' does both, 'none' keeps rolling at speed.
+  // Speeding up and slowing down take twice as long as cruising one square, so a run of
+  // steps (in, none, none, ..., out) is one smooth drive.
+  function drive(seat, to, ms, ease = 'both') {
     const t = trucks[seat];
     if (!t) return;
-    const from = t.obj.position.clone();
+    const pts = [t.obj.position.clone()];
+    let i = t.pos;
+    for (let guard = 0; i !== to && guard < 60; guard++) { i = (i + 1) % 52; if (i !== to) pts.push(squarePos(i)); }
     t.pos = to;
-    const end = squarePos(to).add(slotOffset(seat, to));
-    t.hop = { from, end, t0: now(), dur: ms / 1000, yaw0: t.obj.rotation.y, yaw1: heading(to) };
-    wake(ms / 1000 + 0.3);
+    pts.push(squarePos(to).add(slotOffset(seat, to)));
+    const lens = [0];
+    for (let k = 1; k < pts.length; k++) lens.push(lens[k - 1] + pts[k].distanceTo(pts[k - 1]));
+    t.drive = { pts, lens, total: lens[lens.length - 1] || 1e-6, t0: now(), dur: ms / 1000, ease, yaw: heading(to) };
+    wake(ms / 1000 + 0.6);
   }
-  function setPos(seat, pos) { if (trucks[seat]) { trucks[seat].pos = pos; trucks[seat].hop = null; placeTrucks(true); } }
+  function setPos(seat, pos) { if (trucks[seat]) { trucks[seat].pos = pos; trucks[seat].drive = null; placeTrucks(true); } }
 
   // ---- dice ---------------------------------------------------------------------------------
-  const DIE = 0.62;
+  const DIE = 0.75;
   function dieFace(n) {
     const c = document.createElement('canvas');
     c.width = c.height = 128;
@@ -416,24 +633,27 @@ export function createFarm3D(canvas) {
     return t;
   }
   const dieMats = [2, 5, 1, 6, 3, 4].map((n) => new THREE.MeshStandardMaterial({ map: dieFace(n), roughness: 0.35 }));
-  const die = new THREE.Mesh(new THREE.BoxGeometry(DIE, DIE, DIE), dieMats);
-  die.castShadow = true;
-  die.visible = false;
-  scene.add(die);
-  const DK = 1.5; // dice paths are planned on a smaller table: scale them up to the board
-  let diePath = null, dieStart = 0, dieCenter = new THREE.Vector3();
+  const dice = [0, 1].map(() => {
+    const d = new THREE.Mesh(new THREE.BoxGeometry(DIE, DIE, DIE), dieMats);
+    d.castShadow = true;
+    d.visible = false;
+    scene.add(d);
+    return d;
+  });
+  const DK = 2.1; // dice paths are planned on a smaller table: scale them up to the board
+  let diePaths = null, dieStart = 0, dieCenter = new THREE.Vector3();
   function roll(o) {
     // the dice come in from the bottom of the screen, whichever way the camera faces
     camera.updateMatrixWorld();
     const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1).setY(0).normalize();
     const from = [-up.x, -up.z];
     dieCenter = o.center ? o.center.clone().setY(0) : new THREE.Vector3();
-    diePath = DP.make({ from, power: o.power, angle: o.angle, faces: [o.die], seed: (o.die * 977 + Math.floor(performance.now())) >>> 0 })[0];
+    diePaths = DP.make({ from, power: o.power, angle: o.angle, faces: o.dice, seed: (o.dice[0] * 977 + o.dice[1] * 131 + Math.floor(performance.now())) >>> 0 });
     dieStart = now();
-    die.visible = true;
+    dice.forEach((d, i) => { d.visible = i < diePaths.length; });
     wake(DP.DUR + 0.5);
   }
-  function hideDie() { die.visible = false; }
+  function hideDie() { for (const d of dice) d.visible = false; }
 
   // ---- effects: coins, crops, fireworks, weather --------------------------------------------
   const parts = [];
@@ -499,11 +719,11 @@ export function createFarm3D(canvas) {
   }
 
   // ---- the camera: it glides toward wherever the current moment wants it --------------------
-  const cam = { pos: new THREE.Vector3(0, 19, 17), look: new THREE.Vector3(0, 0, 1), tPos: new THREE.Vector3(0, 19, 17), tLook: new THREE.Vector3(0, 0, 1), speed: 2.2 };
+  const cam = { pos: new THREE.Vector3(0, 25, 22), look: new THREE.Vector3(0, 0, 1), tPos: new THREE.Vector3(0, 25, 22), tLook: new THREE.Vector3(0, 0, 1), speed: 2.2 };
   const look = { on: false, yaw: 0, pitch: 0.85, dist: 22 };
   let follow = null; // a seat whose truck the camera keeps up with
   function aim(pos, lookAt, speed = 2.2) { cam.tPos.copy(pos); cam.tLook.copy(lookAt); cam.speed = speed; follow = null; wake(2.5); }
-  function wide() { if (look.on) return; aim(new THREE.Vector3(0, 19, 17), new THREE.Vector3(0, 0, 0.8), 1.6); }
+  function wide() { if (look.on) return; aim(new THREE.Vector3(3.2, 25, 21), new THREE.Vector3(3.2, 0, 1.2), 1.6); }
   function followTruck(seat) { if (look.on) return; follow = seat; wake(2); }
   function truckPose(seat) {
     const t = trucks[seat];
@@ -527,7 +747,7 @@ export function createFarm3D(canvas) {
     if (on) {
       // start from where the camera is now
       const v = cam.pos.clone();
-      look.dist = Math.max(10, Math.min(32, v.length()));
+      look.dist = Math.max(10, Math.min(40, v.length()));
       look.yaw = Math.atan2(v.x, v.z);
       look.pitch = Math.max(0.35, Math.min(1.3, Math.asin(Math.min(1, v.y / look.dist))));
     }
@@ -538,7 +758,7 @@ export function createFarm3D(canvas) {
     if (!look.on) return;
     look.yaw -= dx * 0.006;
     look.pitch = Math.max(0.35, Math.min(1.3, look.pitch + dy * 0.004));
-    if (zoom) look.dist = Math.max(8, Math.min(32, look.dist / zoom));
+    if (zoom) look.dist = Math.max(8, Math.min(40, look.dist / zoom));
     wake(1.5);
   }
 
@@ -570,20 +790,30 @@ export function createFarm3D(canvas) {
     last = t;
 
     blades.rotation.z += dt * 0.8;
-    // trucks hopping square to square
+    // trucks driving round the road
     for (const tk of trucks) {
-      if (!tk.hop) continue;
-      const h = tk.hop;
-      const u = Math.min(1, (t - h.t0) / h.dur);
-      const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
-      tk.obj.position.lerpVectors(h.from, h.end, e);
-      tk.obj.position.y = h.end.y + Math.sin(u * Math.PI) * 0.55;
-      let dy = h.yaw1 - h.yaw0;
+      const d = tk.drive;
+      if (!d) continue;
+      const u = Math.min(1, (t - d.t0) / d.dur);
+      const e = d.ease === 'in' ? u * u : d.ease === 'out' ? 1 - (1 - u) * (1 - u) : d.ease === 'both' ? u * u * (3 - 2 * u) : u;
+      const s = e * d.total;
+      let k = 1;
+      while (k < d.lens.length - 1 && d.lens[k] < s) k++;
+      const a = d.pts[k - 1], b = d.pts[k];
+      const f = Math.max(0, Math.min(1, (s - d.lens[k - 1]) / Math.max(1e-6, d.lens[k] - d.lens[k - 1])));
+      tk.obj.position.lerpVectors(a, b, f);
+      // a little rumble from the road while it's moving
+      const moving = u < 1 && d.ease !== 'out' ? 1 : 1 - u;
+      tk.obj.position.y = TILE_Y + Math.abs(Math.sin(t * 38)) * 0.018 * moving;
+      // turn smoothly toward the way it's going (it swings round the corners)
+      let want = b.distanceToSquared(a) > 1e-6 && u < 1 ? Math.atan2(-(b.z - a.z), b.x - a.x) : d.yaw;
+      let dy = want - tk.obj.rotation.y;
       while (dy > Math.PI) dy -= Math.PI * 2;
       while (dy < -Math.PI) dy += Math.PI * 2;
-      tk.obj.rotation.y = h.yaw0 + dy * Math.min(1, u * 1.6);
-      tk.obj.rotation.z = Math.sin(u * Math.PI * 2) * 0.12;
-      if (u >= 1) { tk.hop = null; tk.obj.rotation.z = 0; }
+      tk.obj.rotation.y += dy * (1 - Math.exp(-dt * 9));
+      tk.obj.rotation.x = Math.max(-0.12, Math.min(0.12, -dy * 0.25)); // leans into the turn
+      if (u >= 1 && Math.abs(dy) < 0.01) { tk.drive = null; tk.obj.rotation.x = 0; tk.obj.rotation.y = d.yaw; }
+      else if (u >= 1) wake(0.2);
     }
     // cows graze about
     for (const f of farms) for (const o of f.items.children) if (o.userData.wander !== undefined) o.rotation.y += Math.sin(t * 0.5 + o.userData.wander) * dt * 0.3;
@@ -595,16 +825,19 @@ export function createFarm3D(canvas) {
       p.o.scale.setScalar(Math.max(0.01, 1 + 2.7 * b * b * b + 1.7 * b * b)); // overshoots, then settles
       if (u >= 1) { p.o.scale.setScalar(1); pops.splice(i, 1); }
     }
-    // the die
-    if (diePath) {
-      const k = diePath.keys, el = t - dieStart;
-      let j = 0;
-      while (j < k.length - 2 && k[j + 1].t < el) j++;
-      const a = k[j], b = k[j + 1];
-      const f = Math.max(0, Math.min(1, (el - a.t) / (b.t - a.t)));
-      die.position.set(dieCenter.x + (a.pos[0] + (b.pos[0] - a.pos[0]) * f) * DK, 0.32 + (a.pos[1] + (b.pos[1] - a.pos[1]) * f) * DK - 0.4 * DK + DIE / 2, dieCenter.z + (a.pos[2] + (b.pos[2] - a.pos[2]) * f) * DK);
-      die.quaternion.set(...a.quat).slerp(new THREE.Quaternion(...b.quat), f);
-      if (el >= DP.DUR) diePath = null;
+    // the dice
+    if (diePaths) {
+      const el = t - dieStart;
+      diePaths.forEach((path, i) => {
+        const k = path.keys, die = dice[i];
+        let j = 0;
+        while (j < k.length - 2 && k[j + 1].t < el) j++;
+        const a = k[j], b = k[j + 1];
+        const f = Math.max(0, Math.min(1, (el - a.t) / (b.t - a.t)));
+        die.position.set(dieCenter.x + (a.pos[0] + (b.pos[0] - a.pos[0]) * f) * DK, 0.32 + (a.pos[1] + (b.pos[1] - a.pos[1]) * f) * DK - 0.4 * DK + DIE / 2, dieCenter.z + (a.pos[2] + (b.pos[2] - a.pos[2]) * f) * DK);
+        die.quaternion.set(...a.quat).slerp(new THREE.Quaternion(...b.quat), f);
+      });
+      if (el >= DP.DUR) diePaths = null;
     }
     // particles
     for (let i = parts.length - 1; i >= 0; i--) {
@@ -643,7 +876,7 @@ export function createFarm3D(canvas) {
   // for screenshots and tests: show the camera's target straight away
   function settle() { cam.pos.copy(cam.tPos); cam.look.copy(cam.tLook); wake(0.5); }
 
-  return { setPlayers, setFarm, setPos, hop, roll, hideDie, harvest, coins, fireworks, weather, wide, followTruck, plot, lookAround, lookMove, settle, wake, squarePos, renderer };
+  return { setPlayers, setFarm, setPos, drive, roll, hideDie, harvest, coins, fireworks, weather, wide, followTruck, plot, lookAround, lookMove, settle, wake, squarePos, renderer };
 }
 
 window.FARM3D_CREATE = createFarm3D;

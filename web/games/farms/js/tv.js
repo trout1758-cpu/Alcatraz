@@ -14,6 +14,7 @@
     roll: 1300, step: 260, land: 420, newyear: 2600, harvest: 2900, card: 1900, cash: 700, sold: 1400, loan: 500,
     herd: 600, mod: 300, deal: 1500, skipnext: 500, skipped: 1900, turn: 500, buy: 2400, repay: 400, none: 700, square: 2300,
   };
+  const STEP = 230;           // a truck cruising one square, in 3D (pulling away or up takes twice that)
   const CPU_THINK = 1100;     // a CPU's pause before each move
   const AWAY_GRACE = 12000;   // a farmer whose phone is gone for this long gets their turn played for them
   const enc = new TextEncoder(), dec = new TextDecoder();
@@ -300,9 +301,16 @@
     const v = S.view[e.seat];
     switch (e.k) {
       case 'roll':
-        stage({ k: 'roll', seat: e.seat, die: e.die });
+        stage({ k: 'roll', seat: e.seat, dice: e.dice });
         MUSIC.sting('dice');
         return D.roll;
+      case 'drive':
+        return 0;
+      case 'jump':
+        v.pos = e.pos;
+        placeTokens();
+        MUSIC.sting('land');
+        return D.land * 2;
       case 'step':
         v.pos = e.pos;
         placeTokens();
@@ -310,7 +318,7 @@
         return e.land ? D.land : D.step;
       case 'land': {
         const sq = SQ[e.pos];
-        if (sq.kind === 'event' || sq.kind === 'deal') { stage({ k: 'square', seat: e.seat, pos: e.pos }); return D.square; }
+        if (sq.text && sq.kind !== 'newyear') { stage({ k: 'square', seat: e.seat, pos: e.pos }); return D.square; }
         return 100;
       }
       case 'newyear':
@@ -534,27 +542,27 @@
     placeTokens();
   }
 
-  // the board: 24 squares around the edge, January at the top left, going clockwise
+  // the board: 52 weeks around the edge, 14 squares a side, New Year at the top left, going clockwise
   let rects = [];
   let lastBoard = '';
   function layout() {
     const W = innerWidth, H = innerHeight;
     const m = Math.round(Math.min(W, H) * 0.012);
-    const sw = (W - 2 * m) / 8;
-    const rh = Math.min(sw * 0.8, H * 0.19);
-    const sh = (H - 2 * m - 2 * rh) / 4;
+    const sw = (W - 2 * m) / 14;
+    const rh = Math.min(sw * 0.9, H * 0.13);
+    const sh = (H - 2 * m - 2 * rh) / 12;
     rects = SQ.map((_, i) => {
-      if (i <= 7) return { x: m + i * sw, y: m, w: sw, h: rh };
-      if (i <= 11) return { x: W - m - sw, y: m + rh + (i - 8) * sh, w: sw, h: sh };
-      if (i <= 19) return { x: W - m - sw - (i - 12) * sw, y: H - m - rh, w: sw, h: rh };
-      return { x: m, y: H - m - rh - (i - 19) * sh, w: sw, h: sh };
+      if (i <= 13) return { x: m + i * sw, y: m, w: sw, h: rh };
+      if (i <= 25) return { x: W - m - sw, y: m + rh + (i - 14) * sh, w: sw, h: sh, side: true };
+      if (i <= 39) return { x: W - m - sw - (i - 26) * sw, y: H - m - rh, w: sw, h: rh };
+      return { x: m, y: H - m - rh - (i - 39) * sh, w: sw, h: sh, side: true };
     });
     const mid = $('middle');
     Object.assign(mid.style, { left: `${m + sw}px`, top: `${m + rh}px`, width: `${W - 2 * m - 2 * sw}px`, height: `${H - 2 * m - 2 * rh}px` });
     document.documentElement.style.setProperty('--sq', `${Math.min(sw, rh)}px`);
+    document.documentElement.style.setProperty('--sqh', `${sh}px`);
   }
 
-  const SHORT = { 'Late January': 'Cold snap', 'Early March': 'Spring seed', 'Early April': 'Calving', 'Early June': 'June rains', 'Late August': 'County fair' };
   function drawBoard() {
     const key = `${innerWidth}x${innerHeight}`;
     if (key === lastBoard) return;
@@ -562,11 +570,11 @@
     layout();
     $('board').innerHTML = SQ.map((sq, i) => {
       const r = rects[i];
-      const icon = sq.kind === 'harvest' ? ICONS[sq.crop] : `<span class="emo">${MARKS[sq.name] || MARKS[sq.kind] || ''}</span>`;
-      const label = sq.kind === 'harvest' ? sq.label : sq.kind === 'almanac' ? 'Almanac' : sq.kind === 'deal' ? 'Deal card' : sq.kind === 'newyear' ? '+$5k, pay interest' : SHORT[sq.name] || '';
-      const month = sq.kind === 'newyear' ? 'New Year' : sq.name.replace('Early ', 'Early ').replace('Late ', 'Late ');
-      return `<div class="sq ${SEASON(i)} k-${sq.kind}" data-i="${i}" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px">` +
-        `<div class="mo">${esc(month)}</div><div class="pic">${icon}</div><div class="lb">${esc(label)}</div></div>`;
+      const icon = `<span class="emo">${sq.icon || MARKS[sq.kind] || ''}</span>`;
+      const month = sq.kind === 'newyear' || sq.kind === 'corner' ? sq.name : `${sq.month.slice(0, 3)} ${sq.name.slice(-1)}`;
+      const band = sq.season !== undefined ? `<div class="band c-${sq.crop}">${esc(sq.label)}</div>` : '';
+      return `<div class="sq ${SEASON(i)} k-${sq.kind}${r.side ? ' side' : ''}${band ? ' in-season' : ''}" data-i="${i}" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px">` +
+        `${band}<div class="words"><div class="mo">${esc(month)}</div><div class="lb">${esc(sq.short)}</div></div><div class="pic">${icon}</div></div>`;
     }).join('');
   }
 
@@ -672,11 +680,11 @@
         break;
       }
       case 'roll':
-        html = `<div class="card roll">${who}<div class="die-wrap rolling" data-n="${s.die}">${dieFace(1 + Math.floor(Math.random() * 6))}</div></div>`;
+        html = `<div class="card roll">${who}${s.dice.map((n) => `<div class="die-wrap rolling" data-n="${n}">${dieFace(1 + Math.floor(Math.random() * 6))}</div>`).join('')}</div>`;
         break;
       case 'square': {
         const sq = SQ[s.pos];
-        html = `<div class="card square ${SEASON(s.pos)}">${who}<div class="sq-head"><span class="emo">${MARKS[sq.name] || MARKS[sq.kind]}</span>${esc(sq.name)}</div><p class="txt">${esc(sq.text)}</p></div>`;
+        html = `<div class="card square ${SEASON(s.pos)}">${who}<div class="sq-head"><span class="emo">${sq.icon || MARKS[sq.kind] || ''}</span>${esc(sq.name)}</div><p class="txt">${esc(sq.text)}</p></div>`;
         break;
       }
       case 'newyear':
@@ -711,8 +719,7 @@
         break;
     }
     el.innerHTML = html;
-    const d = el.querySelector('.die-wrap.rolling');
-    if (d) {
+    for (const d of el.querySelectorAll('.die-wrap.rolling')) {
       // the die tumbles, then settles on the number the game already rolled
       let n = 0;
       const spin = setInterval(() => {
@@ -740,7 +747,7 @@
     for (const id of ['board', 'tokens']) $(id).classList.toggle('hidden', !!V3);
     if (!V3) return;
     $('middle').removeAttribute('style');
-    V3.setPlayers(S.players.map((p) => ({ color: p.color })));
+    V3.setPlayers(S.players.map((p) => ({ color: p.color, name: p.name })));
     own3 = [];
     sync3d();
     V3.followTruck(S.g.turn);
@@ -766,7 +773,7 @@
     const p = S.players[seat];
     const b = $('banner');
     if (seat === null || !p) { b.classList.add('hidden'); return; }
-    b.innerHTML = `<span class="dot" style="background:${p.color}"></span><b>${esc(p.name)}</b> ${p.cpu ? 'is thinking…' : '· flick the die on your phone'}`;
+    b.innerHTML = `<span class="dot" style="background:${p.color}"></span><b>${esc(p.name)}</b> ${p.cpu ? 'is thinking…' : '· flick the dice on your phone'}`;
     b.classList.remove('hidden');
   }
 
@@ -786,16 +793,32 @@
         banner(null);
         const t = S.throw || { power: 0.6, angle: 0 };
         S.throw = null;
-        V3.roll({ die: e.die, power: t.power, angle: t.angle });
-        after(DICEPATH.DUR * 1000, () => { $('stage').innerHTML = `<div class="rolled">${dieFace(e.die)}<b>${e.die}</b></div>`; MUSIC.sting('land'); });
+        V3.roll({ dice: e.dice, power: t.power, angle: t.angle });
+        after(DICEPATH.DUR * 1000, () => { $('stage').innerHTML = `<div class="rolled">${e.dice.map(dieFace).join('')}<b>${e.n}</b></div>`; MUSIC.sting('land'); });
         return DICEPATH.DUR * 1000 + 900;
       }
-      case 'step':
+      case 'drive':
+        S.rolling = false;
+        return 0;
+      case 'jump':
+        // a square sends the truck ahead: it puts its foot down and drives straight there
+        V3.followTruck(e.seat);
+        V3.drive(e.seat, e.pos, 1700 / FAST, 'both');
+        return 1900;
+      case 'step': {
         if ($('stage').querySelector('.rolled') || $('stage').querySelector('.card')) $('stage').innerHTML = '';
         V3.hideDie();
         V3.followTruck(e.seat);
-        V3.hop(e.seat, e.pos, 330 / FAST);
-        return e.land ? 620 : 400;
+        // one smooth drive: pull away on the first square, cruise, and pull up where it stops
+        // (or where a harvest stops it for a moment)
+        const next = S.queue[0];
+        const goesOn = next && next.k === 'step';
+        const ease = !S.rolling ? (goesOn ? 'in' : 'both') : goesOn ? 'none' : 'out';
+        S.rolling = goesOn;
+        const ms = (ease === 'none' ? STEP : ease === 'both' ? STEP * 2.5 : STEP * 2);
+        V3.drive(e.seat, e.pos, ms / FAST, ease);
+        return ms + (goesOn ? 0 : 150);
+      }
       case 'newyear':
         V3.wide();
         after(500, () => V3.fireworks());
@@ -884,6 +907,7 @@
 
   // for automated tests and debugging
   window.BF_TV = S;
+  window.BF_TV_V3 = () => V3;
   window.BF_TV_DO = { start, addCpu, backToLobby, playAgain, act, render, broadcast };
 
   drawJoin();

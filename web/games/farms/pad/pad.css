@@ -140,13 +140,15 @@ input { font: inherit; font-size: 18px; padding: 14px; border-radius: 10px; bord
 .tray-hint { position: absolute; top: 22px; left: 0; right: 0; text-align: center; font: 400 26px/1.2 'Abril Fatface', serif; color: #fff3c4; text-shadow: 0 2px 0 #0006; padding: 0 20px; }
 .tray-hint::before { content: '⇡'; display: block; font: 700 38px/1 Rubik, sans-serif; animation: bob 1.2s ease-in-out infinite; }
 @keyframes bob { 50% { transform: translateY(-8px); } }
+.dice { position: absolute; left: 50%; top: 52%; width: 200px; height: 92px; margin: -46px 0 0 -100px; display: flex; gap: 16px; pointer-events: none; }
+.dice .die:last-child { transform: rotate(14deg) translateY(10px); }
 .die {
-  position: absolute; left: 50%; top: 52%; width: 92px; height: 92px; margin: -46px 0 0 -46px; border-radius: 18px; background: #fffdf6;
+  position: relative; flex: 0 0 92px; width: 92px; height: 92px; border-radius: 18px; background: #fffdf6;
   box-shadow: inset 0 -7px 0 #e6dcc4, 0 14px 22px #0008; display: grid; grid-template-columns: repeat(3, 1fr); padding: 12px; gap: 2px; pointer-events: none;
 }
 .die i { display: block; border-radius: 50%; margin: 4px; }
 .die i.on { background: var(--barn); }
-.tray.flying .die { transition: transform .55s cubic-bezier(.3, .6, .4, 1); }
+.tray.flying .dice { transition: transform .55s cubic-bezier(.3, .6, .4, 1); }
 .tray-foot { position: absolute; left: 0; right: 0; bottom: calc(18px + env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 12px; }
 
 /* ---- Look around: the phone becomes a touchpad for the TV's camera ---- */

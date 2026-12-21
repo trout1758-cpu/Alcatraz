@@ -30,17 +30,15 @@
       '<circle cx="32" cy="36" r="8" fill="#2a2a2a"/><circle cx="32" cy="36" r="3.5" fill="#ddd"/><circle cx="18" cy="38" r="5" fill="#2a2a2a"/><circle cx="18" cy="38" r="2" fill="#ddd"/>'),
   };
   // the board's other squares
-  const MARKS = {
-    newyear: '🎉', almanac: '📖', deal: '🤝',
-    'Late January': '❄️', 'Early March': '🌱', 'Early April': '🐮', 'Early June': '🌧️', 'Late August': '🎡',
-  };
-  // which season a square is in (by its place on the board)
-  const SEASON = (i) => (i <= 4 || i === 23 ? 'winter' : i <= 10 ? 'spring' : i <= 16 ? 'summer' : 'fall');
+  const MARKS = { newyear: '🎉', almanac: '📖', deal: '🤝' };
+  // which time of year a square is in (by its place on the board: 13 weeks to a side)
+  const SEASON = (i) => (i <= 8 || i >= 48 ? 'winter' : i <= 21 ? 'spring' : i <= 34 ? 'summer' : 'fall');
   const money = (n) => `${n < 0 ? '−' : ''}$${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
   const kmoney = (n) => (Math.abs(n) >= 1000 ? `${n < 0 ? '−' : ''}$${(Math.abs(n) / 1000).toFixed(Math.abs(n) % 1000 ? 1 : 0)}k` : money(n));
 
   // a harvest bonus: ×2, ×½, ×¼
-  const times = (x) => `×${x === 0.5 ? '½' : x === 0.25 ? '¼' : x === 0.125 ? '⅛' : x}`;
+  const FRAC = { 0.5: '½', 0.25: '¼', 0.125: '⅛', 0.75: '¾', 1.5: '1½', 2.25: '2¼', 3: '3', 0.375: '⅜' };
+  const times = (x) => `×${FRAC[x] || x}`;
 
   const BF_ART = { ICONS, MARKS, SEASON, money, kmoney, times };
   if (typeof module !== 'undefined' && module.exports) module.exports = BF_ART;

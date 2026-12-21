@@ -13,37 +13,102 @@
 //   skip: true            you miss your next turn
 //   others: n             every other farmer pays you n (n < 0: you pay each of them)
 //   deal: true            take a Deal card
+//   goto: i               jump ahead to square i (squares only)
 (function (root) {
   'use strict';
 
-  // One lap of the board is one farm year, two squares a month.
-  // kind: 'newyear' | 'harvest' | 'almanac' | 'deal' | 'event'
-  const SQUARES = [
-    { kind: 'newyear', name: 'New Year', text: 'Pass or land here: collect $5,000 from your winter job, then pay 10% interest on your loan.' },
-    { kind: 'deal', name: 'Early January', text: 'Seed catalogs in the mailbox. Take a Deal card.', deal: true },
-    { kind: 'event', name: 'Late January', text: 'Cold snap! Pay $100 for every cow your hay can’t feed (each 10 acres of hay feeds 20 head).', overfeed: 100 },
-    { kind: 'almanac', name: 'Early February' },
-    { kind: 'deal', name: 'Late February', text: 'Farm show in town. Take a Deal card.', deal: true },
-    { kind: 'event', name: 'Early March', text: 'Spring seed and fertilizer. Pay $500 for each field of wheat and corn.', per: 'grain', each: -500 },
-    { kind: 'almanac', name: 'Late March' },
-    { kind: 'event', name: 'Early April', text: 'Calving season! One new calf for every 5 cows you have.', calves: 5 },
-    { kind: 'deal', name: 'Late April', text: 'The feed store has a bulletin board. Take a Deal card.', deal: true },
-    { kind: 'almanac', name: 'Early May' },
-    { kind: 'harvest', name: 'Late May', crop: 'hay', label: 'First hay cutting' },
-    { kind: 'event', name: 'Early June', text: 'Soaking June rains. Collect $200 for each field of hay, wheat and corn.', per: 'crops', each: 200 },
-    { kind: 'deal', name: 'Late June', text: 'Coffee at the diner, and a tip about land. Take a Deal card.', deal: true },
-    { kind: 'harvest', name: 'Early July', crop: 'wheat', label: 'Wheat harvest' },
-    { kind: 'almanac', name: 'Late July' },
-    { kind: 'harvest', name: 'Early August', crop: 'hay', label: 'Second hay cutting' },
-    { kind: 'event', name: 'Late August', text: 'County fair! Collect $1,000. Your cattle win a ribbon: another $1,000 if you have any.', cash: 1000, fair: 1000 },
-    { kind: 'harvest', name: 'Early September', crop: 'orchard', label: 'Apple picking' },
-    { kind: 'almanac', name: 'Late September' },
-    { kind: 'harvest', name: 'Early October', crop: 'corn', label: 'Corn harvest' },
-    { kind: 'harvest', name: 'Late October', crop: 'hay', label: 'Last hay cutting' },
-    { kind: 'harvest', name: 'Early November', crop: 'cattle', label: 'Fall cattle sale' },
-    { kind: 'deal', name: 'Late November', text: 'The harvest is in. Time to plan next year: take a Deal card.', deal: true },
-    { kind: 'almanac', name: 'Early December' },
+  // One lap of the board is one farm year: 52 weeks, 12 down each side and a corner
+  // between the seasons. Harvest seasons cover a run of weeks: the first time you move
+  // into one each year, you bring in that crop (see SEASONS).
+  // kind: 'newyear' | 'corner' | 'almanac' | 'deal' | 'event'
+  // short: the few words on the tile. icon: an emoji, or a crop picture by name.
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const deal = (text) => ({ kind: 'deal', short: 'Deal card', icon: '🤝', text: text + ' Take a Deal card.', deal: true });
+  const almanac = () => ({ kind: 'almanac', short: 'Almanac', icon: '📖' });
+  const ev = (short, icon, text, fx) => Object.assign({ kind: 'event', short, icon, text }, fx);
+  const WEEKS = [
+    { kind: 'newyear', name: 'New Year', short: '+$5k, pay interest', icon: '🎉', text: 'Pass or land here: collect $5,000 from your winter job, then pay 10% interest on your loan.' },
+    deal('Seed catalogs in the mailbox.'),
+    ev('Snowed in', '❄️', 'Snowed in! Pay $100 for every cow your hay can’t feed (each 10 acres of hay feeds 20 head).', { overfeed: 100 }),
+    almanac(),
+    deal('Farm show in town.'),
+    ev('Ice storm', '🧊', 'An ice storm takes down the power line to the barn. Pay $1,000.', { cash: -1000 }),
+    almanac(),
+    deal('Lunch with the banker.'),
+    ev('Tax refund', '📬', 'Tax refund in the mail! Collect $1,000.', { cash: 1000 }),
+    almanac(),
+    ev('Seed & fertilizer', '🌱', 'Seed and fertilizer: pay $500 for each field of wheat and corn.', { per: 'grain', each: -500 }),
+    ev('Mud season', '🛻', 'Mud season. The truck is stuck to the axles: miss your next turn.', { skip: true }),
+    deal('The feed store has a bulletin board.'),
+    { kind: 'corner', name: 'Spring Planting', short: 'Wheat & corn ×1½', icon: '🌷', text: 'You get the seed in early. Your next wheat and corn harvests pay 1½ times.', mod: { wheat: 1.5, corn: 1.5 } },
+    ev('Calving', '🐮', 'Calving season! One new calf for every 5 cows you have.', { calves: 5 }),
+    almanac(),
+    ev('April showers', '🌧️', 'Gentle April showers. Collect $200 for each field of hay, wheat and corn.', { per: 'crops', each: 200 }),
+    deal('A neighbor wants to talk over the fence.'),
+    ev('Early spring', '☀️', 'A warm spring and the hay is up early. Go ahead to the first hay cutting.', { goto: 21 }),
+    ev('Windstorm', '🌪️', 'A windstorm strips shingles off the barn. Pay $1,000.', { cash: -1000 }),
+    deal('A cookout, and a tip about land.'),
+    ev('Thick hay', '🌾', 'The hay is thick this year. Collect $500 for each field of hay.', { per: 'hay', each: 500 }),
+    almanac(),
+    ev('Rained on', '☔', 'Rain on the hay you just cut. Pay $300 for each field of hay.', { per: 'hay', each: -300 }),
+    ev('Birds!', '🐦', 'Birds in the cherry trees! Pay $500 for each orchard.', { per: 'orchard', each: -500 }),
+    almanac(),
+    { kind: 'corner', name: 'Fourth of July', short: 'Collect $1,000', icon: '🎆', text: 'Parade, fireworks and your pie at the bake sale. Collect $1,000.', cash: 1000 },
+    ev('Drying weather', '🌤️', 'Perfect drying weather. Your next hay cutting pays double.', { mod: { hay: 2 } }),
+    deal('The co-op newsletter has listings.'),
+    ev('Heat wave', '🥵', 'A heat wave. Pay $100 for every cow your hay can’t feed.', { overfeed: 100 }),
+    ev('Grain premium', '💰', 'The grain elevator pays a premium. Collect $500 for each field of wheat.', { per: 'wheat', each: 500 }),
+    almanac(),
+    ev('Custom combining', '🚜', 'You combine a neighbor’s wheat. Collect $1,000 if you have a harvester.', { need: 'harvester', cash: 1000 }),
+    deal('Harvest crews swap stories at the elevator.'),
+    ev('Hail', '🌨️', 'Hail on the late wheat. Pay $500 for each field of wheat.', { per: 'wheat', each: -500 }),
+    ev('Custom baling', '🚜', 'You bale hay for the neighbors. Collect $1,000 if you have a tractor.', { need: 'tractor', cash: 1000 }),
+    deal('Back-to-school sale at the farm store.'),
+    almanac(),
+    ev('County fair', '🎡', 'County fair! Your steer wins a ribbon. Collect $1,000 if you have cattle.', { need: 'cattle', cash: 1000 }),
+    { kind: 'corner', name: 'Harvest Moon', short: '$500 + Deal card', icon: '🌕', text: 'Harvest Moon dance at the grange hall. Collect $500 and take a Deal card.', cash: 500, deal: true },
+    ev('Strong prices', '🐄', 'Cattle prices are strong. Collect $50 a head.', { per: 'cattle', each: 50 }),
+    almanac(),
+    ev('Early frost', '🥶', 'An early frost on the last cutting. Pay $200 for each field of hay.', { per: 'hay', each: -200 }),
+    deal('The auction barn posts its fall sales.'),
+    ev('Cider press', '🍎', 'Fresh cider at the roadside stand. Collect $500 for each orchard.', { per: 'orchard', each: 500 }),
+    ev('Apples in early', '🧺', 'The apples are in early. Go ahead to the corn harvest.', { goto: 47 }),
+    almanac(),
+    ev('Dryer propane', '🔥', 'Propane for the corn dryer. Pay $1,500 if you grow corn.', { need: 'corn', cash: -1500 }),
+    almanac(),
+    ev('Ethanol bonus', '⛽', 'The ethanol plant pays a bonus. Collect $500 for each field of corn.', { per: 'corn', each: 500 }),
+    deal('Year-end land listings.'),
+    ev('Holiday shopping', '🎁', 'Holiday shopping. Pay $1,000.', { cash: -1000 }),
   ];
+
+  // Harvest seasons: the weeks each crop comes in. Hay is cut four times, the orchard
+  // gives cherries and then apples.
+  const SEASONS = [
+    { crop: 'hay', label: 'First hay cutting', from: 21, to: 23 },
+    { crop: 'orchard', label: 'Cherry picking', from: 24, to: 25 },
+    { crop: 'hay', label: 'Second hay cutting', from: 27, to: 29 },
+    { crop: 'wheat', label: 'Wheat harvest', from: 30, to: 34 },
+    { crop: 'hay', label: 'Third hay cutting', from: 35, to: 38 },
+    { crop: 'cattle', label: 'Fall cattle sale', from: 40, to: 41 },
+    { crop: 'hay', label: 'Last hay cutting', from: 42, to: 43 },
+    { crop: 'orchard', label: 'Apple picking', from: 44, to: 46 },
+    { crop: 'corn', label: 'Corn harvest', from: 47, to: 50 },
+  ];
+
+  // every square: its week's name ("March, week 2"), and its harvest season if it has one
+  const CORNERS = { 0: 0, 13: 1, 26: 2, 39: 3 };
+  const SQUARES = WEEKS.map((sq, i) => {
+    sq = Object.assign({}, sq);
+    if (!(i in CORNERS)) {
+      const side = Math.floor(i / 13), k = (i % 13) - 1;   // 12 weeks a side, 4 a month
+      const m = side * 3 + Math.floor(k / 4);
+      sq.name = `${MONTHS[m]}, week ${(k % 4) + 1}`;
+      sq.month = MONTHS[m];
+    } else sq.month = sq.name;
+    const s = SEASONS.findIndex((h) => i >= h.from && i <= h.to);
+    if (s >= 0) { sq.season = s; sq.crop = SEASONS[s].crop; sq.label = SEASONS[s].label; }
+    return sq;
+  });
 
   // Bills: one after every harvest you bring in.
   const BILLS = [
@@ -78,11 +143,11 @@
     { text: 'Early spring rain. Your next hay cutting pays double.', mod: { hay: 2 } },
     { text: 'Perfect wheat weather. Your next wheat harvest pays double.', mod: { wheat: 2 } },
     { text: 'Knee-high by the Fourth of July! Your next corn harvest pays double.', mod: { corn: 2 } },
-    { text: 'The bees love your orchard. Your next apple picking pays double.', mod: { orchard: 2 } },
+    { text: 'The bees love your orchard. Your next fruit harvest pays double.', mod: { orchard: 2 } },
     { text: 'Beef prices climb. Your next cattle sale pays double.', mod: { cattle: 2 } },
     { text: 'Hailstorm! Your next wheat harvest pays half.', mod: { wheat: 0.5 } },
     { text: 'Grasshoppers in the hayfield. Your next hay cutting pays half.', mod: { hay: 0.5 } },
-    { text: 'A late frost nips the blossoms. Your next apple picking pays half.', mod: { orchard: 0.5 } },
+    { text: 'A late frost nips the blossoms. Your next fruit harvest pays half.', mod: { orchard: 0.5 } },
     { text: 'Rootworm in the corn. Your next corn harvest pays half.', mod: { corn: 0.5 } },
     { text: 'The cattle market slumps. Your next cattle sale pays half.', mod: { cattle: 0.5 } },
     { text: 'Drought across the county: everyone’s next hay cutting pays half.', mod: { hay: 0.5 }, all: true },
@@ -131,7 +196,7 @@
   add(1, { title: 'Bank sale: 10 acres of corn', text: 'The bank wants it off its books.', price: 15000, gets: { corn: 1 } });
   add(1, { title: 'Ranch sale', text: '20 head of cattle and 10 acres of hay to feed them.', price: 18000, gets: { cattle: 20, hay: 1 } });
 
-  const BF_CARDS = { SQUARES, BILLS, ALMANAC, DEALS };
+  const BF_CARDS = { SQUARES, SEASONS, BILLS, ALMANAC, DEALS };
   if (typeof module !== 'undefined' && module.exports) module.exports = BF_CARDS;
   else root.BF_CARDS = BF_CARDS;
 })(this);
