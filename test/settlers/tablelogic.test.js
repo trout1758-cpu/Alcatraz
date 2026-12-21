@@ -125,6 +125,7 @@ function toMain(r) {
   while (r.T.state.phase === 'setup') setupStep(r);
   rigDice(r.T.state, 5);
   r.T.message(padOf(r, 0), { t: 'throw', power: 0.6, angle: 0 });
+  r.run(2500); // the dice land
   assert.equal(r.T.state.phase, 'main');
 }
 
@@ -311,6 +312,7 @@ test('simultaneous discards and confirm', () => {
   rigDice(r.T.state, 7);
   r.T.message(padOf(r, 0), { t: 'throw', power: 0.5, angle: 0 });
   r.T.message(padOf(r, 0), { t: 'confirm' }); // too early, ignored
+  r.run(2500); // the dice land
   r.T.message(padOf(r, 2), { t: 'act', a: { t: 'discard', cards: { ore: 4 } } });
   r.T.message(padOf(r, 1), { t: 'act', a: { t: 'discard', cards: { wood: 4 } } });
   assert.equal(r.T.state.seats[1].hand.wood, 4);
@@ -435,4 +437,32 @@ test('a steal tells the thief and the victim which card it was', () => {
   assert.match(r.last(padOf(r, 0), 'news').text, /ore/);
   assert.match(r.last(padOf(r, 1), 'news').text, /ore/);
   assert.equal(r.last(padOf(r, 2), 'news'), null);
+});
+
+test('a seven gives nothing away on the tablet before the dice land', () => {
+  const r = started();
+  while (r.T.state.phase === 'setup') setupStep(r);
+  const counts = JSON.stringify(r.T.badges().map((b) => [b.seat, b.cards]));
+  rigDice(r.T.state, 7);
+  r.T.message(padOf(r, r.T.state.turn), { t: 'throw', power: 0.8, angle: 0 });
+  assert.equal(r.T.state.phase, 'robber');
+  assert.equal(r.T.pending, null, 'no robber spots glow while the dice tumble');
+  assert.equal(JSON.stringify(r.T.badges().map((b) => [b.seat, b.cards])), counts);
+  r.run(2500);
+  assert.equal(r.T.pending && r.T.pending.kind, 'robber');
+});
+
+test('a roll that pays out does not change the badges before the dice land', () => {
+  const r = started();
+  while (r.T.state.phase === 'setup') setupStep(r);
+  const counts = JSON.stringify(r.T.badges().map((b) => [b.seat, b.cards]));
+  // a number on a hex next to a settlement, so somebody is paid
+  const s = r.T.state;
+  const built = Object.keys(s.buildings).map(Number);
+  const hex = G.hexes.find((h) => s.board.tokens[h.id] && h.vertices.some((v) => built.includes(v)));
+  rigDice(s, s.board.tokens[hex.id]);
+  r.T.message(padOf(r, s.turn), { t: 'throw', power: 0.8, angle: 0 });
+  assert.equal(JSON.stringify(r.T.badges().map((b) => [b.seat, b.cards])), counts);
+  r.run(2500);
+  assert.notEqual(JSON.stringify(r.T.badges().map((b) => [b.seat, b.cards])), counts);
 });

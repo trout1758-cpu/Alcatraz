@@ -70,7 +70,8 @@
       const s = T.state;
       const old = T.pending;
       let next = null;
-      if (s && s.phase !== 'over') {
+      // nothing glows while the dice are still tumbling: a robber to move would give a seven away
+      if (s && s.phase !== 'over' && !T.veil) {
         const seat = actor();
         // setup: the settlement and its road are chosen together, then confirmed once
         if (s.phase === 'setup') next = { seat, kind: s.setup.step === 'settlement' ? 'setup' : 'road', auto: true };
@@ -159,9 +160,10 @@
 
     function roll(seat, power, angle) {
       const before = new Map(T.state.seats.map((_, k) => [k, RULES.view(T.state, k)]));
+      const badges = RULES.badges(T.state);
       const r = RULES.apply(T.state, seat, { t: 'roll' });
       if (!r.ok) return r;
-      T.veil = { until: now() + DICE_HIDE, before };
+      T.veil = { until: now() + DICE_HIDE, before, badges };
       deps.emit({ t: 'throw', seat, edge: entry(seat).edge, power, angle, dice: T.state.dice.slice() });
       deps.emit({ t: 'rules', events: r.events });
       changed();
@@ -367,7 +369,8 @@
     // ---- the clock ---------------------------------------------------------------------
     T.tick = () => {
       const s = T.state;
-      if (T.veil && now() >= T.veil.until) { T.veil = null; broadcast(); }
+      if (T.veil && now() >= T.veil.until) { T.veil = null; refreshPending(); broadcast(); deps.emit({ t: 'unveil' }); }
+      if (T.veil) return; // nothing moves on (timers, CPUs, away discards) until the dice land
       if (!s || s.phase === 'over') return;
       const t = now();
 
@@ -414,7 +417,8 @@
       }
     };
 
-    T.badges = () => (T.state ? RULES.badges(T.state) : []).map((b) => {
+    // the badges keep their old card counts while the dice tumble
+    T.badges = () => (T.state ? (T.veil ? T.veil.badges.map((b) => Object.assign({}, b)) : RULES.badges(T.state)) : []).map((b) => {
       const e = entry(b.seat);
       return Object.assign(b, { name: e.name, color: e.color, edge: e.edge, pos: e.pos, online: e.online, cpu: e.cpu, auto: e.auto });
     });
