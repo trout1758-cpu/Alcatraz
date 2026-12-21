@@ -1,17 +1,19 @@
 // Settlers — the camera on the tablet: three snap levels (table, board, close-up),
 // glides between them, and turns touches into navigation or taps.
-//   pinch in   -> one level closer         pinch out -> one level back
-//   one finger -> pan (board and close-up)  two-finger turn -> look from another side
-//   double tap -> close-up on that hex (from close-up: back to the board)
+//   pinch in   -> one level closer         pinch out -> one level back (the only way out)
+//   one finger -> table view: drag round the island to turn it
+//                 board view: pan           close-up: orbit the focus (sideways turns, up/down tilts)
+//   two-finger turn -> look from another side
+//   double tap -> on a piece or a tile: close-up orbiting it. On the sea: nothing.
 //   tap        -> handed to onTap(x, y) unless the camera is still flying
 import * as THREE from '../vendor/three.module.min.js';
 
 const RIG = window.RIG;
 const FLY = 0.65; // seconds for a glide
 
-export function createCamera(world, island, { onTap }) {
+export function createCamera(world, island, { onTap, pieceAt = () => null }) {
   const cam = world.camera;
-  const view = { level: 0, edge: 0, pan: [0, 0], twist: 0 };
+  const view = { level: 0, edge: 0, pan: [0, 0], twist: 0, lookY: 0, tilt: undefined };
   let from = null, to = null, start = 0, flyingUntil = 0;
   let pinch = 1;
 
@@ -35,6 +37,7 @@ export function createCamera(world, island, { onTap }) {
     to = next;
     start = performance.now() / 1000;
     flyingUntil = performance.now() + FLY * 1000;
+    world.wake(FLY + 0.2);
   }
 
   world.onFrame(() => {
@@ -53,6 +56,7 @@ export function createCamera(world, island, { onTap }) {
   // a pan follows the finger: screen pixels to board units at this distance
   function panBy(dx, dy) {
     if (view.level === 0) return;
+    world.wake(0.4);
     const h = world.canvas.clientHeight || 800;
     const dist = current.pos.distanceTo(current.look);
     const k = (2 * dist * Math.tan((cam.fov * Math.PI) / 360)) / h;
@@ -64,12 +68,33 @@ export function createCamera(world, island, { onTap }) {
     current = next; from = null; apply(next);
   }
 
-  function setLevel(level, at) {
+  // a drag in the close-up orbits the focus
+  function orbitBy(dx, dy) {
+    world.wake(0.4);
+    const w = world.canvas.clientWidth || 1200;
+    view.twist -= (dx / w) * Math.PI * 1.6;
+    view.tilt = RIG.clampTilt((view.tilt === undefined ? RIG.LEVELS[2].tilt : view.tilt) - dy * 0.25);
+    current = pose(); from = null; apply(current);
+  }
+
+  // a drag round the middle of the table view turns the island with the finger
+  function spinBy(a) {
+    const r = world.canvas.getBoundingClientRect();
+    const da = RIG.ringAngle(r.left + r.width / 2, r.top + r.height / 2, a.x - a.dx, a.y - a.dy, a.x, a.y);
+    if (!da) return;
+    world.wake(0.4);
+    view.twist += RIG.ringTwist(da);
+    current = pose(); from = null; apply(current);
+  }
+
+  // at: [x, z] to look at, y: its height (a piece's middle)
+  function setLevel(level, at, y = 0) {
     level = Math.max(0, Math.min(2, level));
     if (level === view.level && !at) return;
     view.level = level;
-    if (at) view.pan = at.slice();
-    if (level === 0) { view.pan = [0, 0]; view.twist = 0; }
+    if (at) { view.pan = at.slice(); view.lookY = y; view.tilt = undefined; }
+    if (level === 0) view.pan = [0, 0];
+    if (level < 2) { view.lookY = 0; view.tilt = undefined; }
     if (level === 1 && !at) view.pan = [0, 0.4];
     fly();
   }
@@ -80,6 +105,8 @@ export function createCamera(world, island, { onTap }) {
     view.twist = 0;
     view.level = 0;
     view.pan = [0, 0];
+    view.lookY = 0;
+    view.tilt = undefined;
     island.faceEdge(edge);
     fly();
   }
@@ -88,22 +115,27 @@ export function createCamera(world, island, { onTap }) {
   const el = world.canvas;
   const handle = (actions) => {
     for (const a of actions) {
-      if (a.t === 'pan') panBy(a.dx, a.dy);
+      if (a.t === 'pan') {
+        if (view.level === 0) spinBy(a);
+        else if (view.level === 2) orbitBy(a.dx, a.dy);
+        else panBy(a.dx, a.dy);
+      }
       else if (a.t === 'zoom') {
         pinch *= a.scale;
         if (pinch > 1.35) { pinch = 1; setLevel(view.level + 1); }
         else if (pinch < 0.74) { pinch = 1; setLevel(view.level - 1); }
-      } else if (a.t === 'twist' && view.level > 0) {
+      } else if (a.t === 'twist') {
         view.twist += a.angle;
+        world.wake(0.4);
         current = pose(); from = null; apply(current);
       } else if (a.t === 'tap') {
         if (!RIG.busy(flyingUntil, performance.now())) onTap(a.x, a.y);
       } else if (a.t === 'doubletap') {
-        if (view.level === 2) setLevel(1);
+        const p = pieceAt(a.x, a.y);
+        if (p) setLevel(2, [p.x, p.z], p.y);
         else {
           const h = island.hexAt(a.x, a.y);
-          if (h === null) setLevel(view.level + 1);
-          else { const p = island.hexPos(h); setLevel(2, [p.x, p.z]); }
+          if (h !== null) { const q = island.hexPos(h); setLevel(2, [q.x, q.z]); }
         }
       }
     }

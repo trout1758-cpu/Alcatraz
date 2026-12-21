@@ -200,5 +200,13 @@ export function createOverlay(hud, on) {
 
   window.addEventListener('resize', () => on.relayout());
 
-  return { seats, float, offer, banner, closeMenu };
+  // the middle of a seat's badge on screen (where earned cards fly to)
+  function badgePoint(seat) {
+    const a = anchors.get(seat);
+    if (!a) return null;
+    const r = a.tag.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+
+  return { seats, float, offer, banner, closeMenu, badgePoint };
 }

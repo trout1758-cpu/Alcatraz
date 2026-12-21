@@ -1,16 +1,43 @@
 // Settlers — the wooden pieces on the board: roads, settlements, cities, the robber,
 // and the see-through "ghost" that shows where a piece is about to go.
+// New pieces drop onto the board with a little bounce and a puff of dust; built
+// houses smoke from their chimneys; the robber hops, lands with a thump and
+// casts a shadow over the tile he sits on.
 import * as THREE from '../vendor/three.module.min.js';
 import { TILE_H } from './island.js';
 
+const roofGeo = (w, d, h) => {
+  // a pitched roof: a triangular prism
+  const s = new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(0, h)]);
+  const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false });
+  g.translate(0, 0, -d / 2);
+  return g;
+};
+const bevelBox = (w, h, d, r = 0.012) => {
+  const s = new THREE.Shape();
+  const x = -w / 2, y = -h / 2;
+  s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r);
+  s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r);
+  s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
+  const g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * r, bevelEnabled: true, bevelThickness: r, bevelSize: r * 0.6, bevelSegments: 2, curveSegments: 3 });
+  g.translate(0, 0, -(d - 2 * r) / 2);
+  return g;
+};
+
 const GEO = {
-  road: new THREE.BoxGeometry(0.09, 0.09, 0.62),
-  house: new THREE.BoxGeometry(0.2, 0.15, 0.24),
-  roof: (() => { const g = new THREE.CylinderGeometry(0.0, 0.17, 0.12, 4, 1); g.rotateY(Math.PI / 4); g.scale(1, 1, 1.3); return g; })(),
-  hall: new THREE.BoxGeometry(0.34, 0.16, 0.24),
-  tower: new THREE.BoxGeometry(0.16, 0.32, 0.16),
-  pawnBody: new THREE.LatheGeometry([[0, 0], [0.16, 0], [0.15, 0.05], [0.09, 0.12], [0.11, 0.3], [0.07, 0.42], [0, 0.46]].map(([x, y]) => new THREE.Vector2(x, y)), 14),
-  pawnHead: new THREE.SphereGeometry(0.09, 12, 8),
+  road: bevelBox(0.09, 0.075, 0.6),
+  house: bevelBox(0.2, 0.15, 0.22),
+  roof: roofGeo(0.25, 0.27, 0.13),
+  chimney: new THREE.BoxGeometry(0.04, 0.09, 0.04),
+  hall: bevelBox(0.34, 0.16, 0.24),
+  hallRoof: roofGeo(0.38, 0.28, 0.12),
+  tower: bevelBox(0.15, 0.3, 0.15),
+  towerRoof: new THREE.ConeGeometry(0.12, 0.14, 4),
+  door: new THREE.BoxGeometry(0.05, 0.07, 0.01),
+  pawnBody: new THREE.LatheGeometry([[0, 0], [0.16, 0], [0.15, 0.05], [0.09, 0.12], [0.11, 0.3], [0.07, 0.42], [0, 0.46]].map(([x, y]) => new THREE.Vector2(x, y)), 18),
+  pawnHead: new THREE.SphereGeometry(0.09, 14, 10),
+  shade: (() => { const g = new THREE.CircleGeometry(0.93, 6); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI / 6); return g; })(),
 };
 
 const woods = new Map();
@@ -18,65 +45,101 @@ function wood(color, ghost) {
   const key = color + (ghost ? 'g' : '');
   if (!woods.has(key)) {
     woods.set(key, new THREE.MeshStandardMaterial({
-      color, roughness: 0.62, metalness: 0.02,
+      color, roughness: 0.6, metalness: 0.02,
       transparent: !!ghost, opacity: ghost ? 0.5 : 1, depthWrite: !ghost,
     }));
   }
   return woods.get(key);
 }
+const DOOR = new THREE.MeshStandardMaterial({ color: '#3a2a1c', roughness: 0.8 });
+const GHOST_ROBBER = new THREE.MeshStandardMaterial({ color: '#2b2b30', transparent: true, opacity: 0.45, depthWrite: false });
 
+// returns the group and, for buildings, where the chimney top is (for smoke)
 function shape(kind, color, ghost) {
   const m = wood(color, ghost);
   const g = new THREE.Group();
-  const add = (geo, y, x = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, 0); o.castShadow = !ghost; o.receiveShadow = true; g.add(o); return o; };
-  if (kind === 'road') add(GEO.road, 0.045);
-  else if (kind === 'settlement') { add(GEO.house, 0.075); add(GEO.roof, 0.21); }
-  else if (kind === 'city') { add(GEO.hall, 0.08, 0.05); add(GEO.tower, 0.16, -0.1); add(GEO.roof, 0.38, -0.1).scale.set(0.9, 0.9, 0.7); }
+  const add = (geo, x, y, z = 0, mm = m) => { const o = new THREE.Mesh(geo, mm); o.position.set(x, y, z); o.castShadow = !ghost; o.receiveShadow = true; g.add(o); return o; };
+  let chimney = null;
+  if (kind === 'road') add(GEO.road, 0, 0.0375);
+  else if (kind === 'settlement') {
+    add(GEO.house, 0, 0.075);
+    add(GEO.roof, 0, 0.15).rotation.y = Math.PI / 2;
+    add(GEO.chimney, 0.06, 0.24, -0.05);
+    if (!ghost) add(GEO.door, 0, 0.035, 0.111, DOOR);
+    chimney = new THREE.Vector3(0.06, 0.3, -0.05);
+  } else if (kind === 'city') {
+    add(GEO.hall, 0.05, 0.08);
+    add(GEO.hallRoof, 0.05, 0.16).rotation.y = Math.PI / 2;
+    add(GEO.tower, -0.12, 0.15);
+    add(GEO.towerRoof, -0.12, 0.37).rotation.y = Math.PI / 4;
+    add(GEO.chimney, 0.14, 0.26, -0.06);
+    if (!ghost) { add(GEO.door, 0.05, 0.035, 0.121, DOOR); add(GEO.door, -0.12, 0.2, 0.076, DOOR).scale.set(0.6, 0.5, 1); }
+    chimney = new THREE.Vector3(0.14, 0.32, -0.06);
+  }
+  g.userData.chimney = chimney;
   return g;
 }
 
-const GHOST_ROBBER = new THREE.MeshStandardMaterial({ color: '#2b2b30', transparent: true, opacity: 0.45, depthWrite: false });
-
-export function createPieces(world, island) {
+export function createPieces(world, island, fx) {
   const root = new THREE.Group();
   world.scene.add(root);
-  const placed = new Map(); // key -> { obj, born }
+  const placed = new Map(); // key -> { obj, born, kind, base, landed, nextSmoke }
   const ghosts = [{ obj: null, key: '' }, { obj: null, key: '' }]; // setup shows a settlement and a road
 
   const robber = new THREE.Group();
-  const dark = new THREE.MeshStandardMaterial({ color: '#2b2b30', roughness: 0.5 });
+  const dark = new THREE.MeshStandardMaterial({ color: '#2b2b30', roughness: 0.45 });
   const body = new THREE.Mesh(GEO.pawnBody, dark); body.castShadow = true;
   const head = new THREE.Mesh(GEO.pawnHead, dark); head.position.y = 0.5; head.castShadow = true;
   robber.add(body, head);
   root.add(robber);
-  const hop = { from: null, to: null, start: 0, dur: 0.7 };
+  const hop = { from: null, to: null, start: 0, dur: 0.75 };
+  // the robber's tile goes a little dark
+  const shade = new THREE.Mesh(GEO.shade, new THREE.MeshBasicMaterial({ color: '#10141c', transparent: true, opacity: 0.28, depthWrite: false }));
+  shade.renderOrder = 1;
+  root.add(shade);
+  let shadeHex = -1, shadeFrom = 0;
 
   function put(obj, kind, at) {
     if (kind === 'road') { obj.position.copy(island.edgePos(at, TILE_H - 0.05)); obj.rotation.y = island.edgeAngle(at); }
     else obj.position.copy(island.vertexPos(at, TILE_H - 0.05));
   }
 
-  // draw the state's buildings and roads; new ones pop in
-  function sync(state, colors) {
+  // draw the state's buildings and roads. New ones drop in, unless instant (a resumed game).
+  function sync(state, colors, instant = false) {
     const want = new Map();
     for (const [e, seat] of Object.entries(state.roads)) want.set(`road:${e}:${seat}`, { kind: 'road', at: +e, seat });
     for (const [v, b] of Object.entries(state.buildings)) want.set(`${b.kind}:${v}:${b.seat}`, { kind: b.kind, at: +v, seat: b.seat });
     for (const [k, p] of placed) if (!want.has(k)) { root.remove(p.obj); placed.delete(k); }
     const fresh = [];
+    const now = world.time;
+    let i = 0;
     for (const [k, w] of want) {
       if (placed.has(k)) continue;
       const obj = shape(w.kind, colors[w.seat] || '#999', false);
       put(obj, w.kind, w.at);
-      obj.scale.setScalar(0.001);
+      const base = obj.position.y;
+      // a few new at once (setup's pair) land one after the other
+      const born = instant ? now - 10 : now + 0.12 * i++;
+      if (!instant) obj.position.y = base + 1.4;
       root.add(obj);
-      placed.set(k, { obj, born: performance.now() / 1000 });
+      placed.set(k, { obj, born, kind: w.kind, base, landed: instant, nextSmoke: now + Math.random() * 2 });
       fresh.push(w);
     }
+    if (fresh.length) world.wake(1.2);
     const target = island.hexPos(state.board.robber, TILE_H - 0.05);
     target.x += 0.45; // beside the token so its number still shows
-    if (!hop.to) { robber.position.copy(target); hop.to = target.clone(); }
-    else if (!hop.to.equals(target)) { hop.from = robber.position.clone(); hop.to = target.clone(); hop.start = performance.now() / 1000; }
+    if (!hop.to || instant) { robber.position.copy(target); hop.to = target.clone(); hop.from = null; setShade(state.board.robber, true); }
+    else if (!hop.to.equals(target)) {
+      hop.from = robber.position.clone(); hop.to = target.clone(); hop.start = now; hop.hex = state.board.robber;
+      world.wake(hop.dur + 0.5);
+    }
     return fresh;
+  }
+
+  function setShade(hex, instant) {
+    shadeHex = hex;
+    shade.position.copy(island.hexPos(hex, TILE_H - 0.045));
+    shadeFrom = instant ? -10 : world.time;
   }
 
   function showGhost(kind, at, color, slot = 0) {
@@ -89,8 +152,7 @@ export function createPieces(world, island) {
     if (!kind || at === null || at === undefined) return;
     if (kind === 'robber') {
       const g = new THREE.Group();
-      const m = GHOST_ROBBER;
-      const b = new THREE.Mesh(GEO.pawnBody, m), h = new THREE.Mesh(GEO.pawnHead, m);
+      const b = new THREE.Mesh(GEO.pawnBody, GHOST_ROBBER), h = new THREE.Mesh(GEO.pawnHead, GHOST_ROBBER);
       h.position.y = 0.5;
       g.add(b, h);
       g.position.copy(island.hexPos(at, TILE_H - 0.05));
@@ -100,26 +162,73 @@ export function createPieces(world, island) {
       ghost.obj = shape(kind, color, true);
       put(ghost.obj, kind, at);
     }
+    ghost.base = ghost.obj.position.y;
     root.add(ghost.obj);
+    world.wake(0.3);
   }
 
+  const smokeAt = new THREE.Vector3();
   const off = world.onFrame((t) => {
-    const now = performance.now() / 1000;
     for (const p of placed.values()) {
-      const a = Math.min(1, (now - p.born) / 0.35);
-      if (a < 1) p.obj.scale.setScalar(a < 0.7 ? (a / 0.7) * 1.15 : 1.15 - ((a - 0.7) / 0.3) * 0.15);
-      else if (p.obj.scale.x !== 1) p.obj.scale.setScalar(1);
+      if (!p.landed) {
+        // fall, land, squash and settle
+        const a = (t - p.born) / 0.42;
+        if (a < 0) continue;
+        if (a < 1) { p.obj.position.y = p.base + 1.4 * (1 - a * a); continue; }
+        const b = (t - p.born - 0.42) / 0.25;
+        if (b < 1) {
+          p.obj.position.y = p.base;
+          const sq = Math.sin(b * Math.PI) * 0.18;
+          p.obj.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
+          if (!p.thumped) { p.thumped = true; if (fx) fx.dust(p.obj.position, p.kind === 'road' ? 5 : 8); }
+          continue;
+        }
+        p.obj.scale.set(1, 1, 1);
+        p.landed = true;
+      }
+      // chimney smoke from settlements and cities
+      const c = p.obj.userData.chimney;
+      if (c && fx && t >= p.nextSmoke) {
+        p.nextSmoke = t + (p.kind === 'city' ? 0.9 : 1.4) + Math.random() * 0.6;
+        smokeAt.copy(c).applyMatrix4(p.obj.matrixWorld);
+        fx.puff(smokeAt, { vx: 0.04, vz: -0.02, vy: 0.16, life: 2.6, from: 0.04, to: 0.2, alpha: 0.45 });
+      }
     }
-    for (const ghost of ghosts) if (ghost.obj) ghost.obj.position.y = TILE_H - 0.05 + 0.04 + Math.sin(t * 4) * 0.03;
+    for (const ghost of ghosts) if (ghost.obj) ghost.obj.position.y = ghost.base + 0.04 + Math.sin(t * 4) * 0.03;
     if (hop.from) {
-      const a = Math.min(1, (now - hop.start) / hop.dur);
+      const a = Math.min(1, (t - hop.start) / hop.dur);
       robber.position.lerpVectors(hop.from, hop.to, a);
       robber.position.y += Math.sin(a * Math.PI) * 0.9;
-      if (a >= 1) hop.from = null;
+      robber.rotation.y = a * Math.PI * 2;
+      if (a >= 1) {
+        hop.from = null;
+        robber.rotation.y = 0;
+        if (fx) fx.dust(robber.position, 10, '#cfc6b4');
+        setShade(hop.hex, false);
+      }
     }
+    // the shade fades in on the robber's tile
+    shade.material.opacity = 0.28 * Math.min(1, (t - shadeFrom) / 0.5);
+    shade.visible = shadeHex >= 0;
   });
 
   function dispose() { off(); world.scene.remove(root); }
 
-  return { sync, ghost: showGhost, robber, dispose };
+  // the piece under a screen point (for double-tap orbit), as its world position
+  const ray = new THREE.Raycaster();
+  function pieceAt(px, py) {
+    const r = world.canvas.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((px - r.left) / r.width) * 2 - 1, -((py - r.top) / r.height) * 2 + 1), world.camera);
+    const objs = [robber];
+    for (const p of placed.values()) objs.push(p.obj);
+    const hit = ray.intersectObjects(objs, true)[0];
+    if (!hit) return null;
+    let o = hit.object;
+    while (o.parent && o.parent !== root) o = o.parent;
+    const b = new THREE.Box3().setFromObject(o);
+    const c = new THREE.Vector3(); b.getCenter(c);
+    return c;
+  }
+
+  return { sync, ghost: showGhost, robber, pieceAt, dispose };
 }

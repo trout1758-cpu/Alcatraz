@@ -38,51 +38,58 @@ export function createWorld(canvas) {
   sun.shadow.normalBias = 0.02;
   scene.add(sun);
 
-  // the sea: a big plane with gentle moving waves
-  const seaGeo = new THREE.PlaneGeometry(60, 60, 96, 96);
+  // the sea: a big plane whose waves are moved on the graphics chip (cheap on the tablet)
+  const seaGeo = new THREE.PlaneGeometry(60, 60, 120, 120);
   seaGeo.rotateX(-Math.PI / 2);
-  const seaMat = new THREE.MeshStandardMaterial({ color: '#2a86a8', roughness: 0.6, metalness: 0.05, flatShading: true });
+  const seaMat = new THREE.MeshStandardMaterial({ color: '#2a86a8', roughness: 0.55, metalness: 0.05, flatShading: true });
+  const time = { value: 0 };
+  seaMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = time;
+    sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      float x = position.x, z = position.z;
+      transformed.y += 0.045 * sin(x * 0.9 + uTime * 0.8) + 0.035 * cos(z * 1.1 + uTime * 0.6) + 0.02 * sin((x + z) * 2.1 + uTime * 1.7);`);
+  };
   const sea = new THREE.Mesh(seaGeo, seaMat);
   sea.position.y = SEA_Y;
   sea.receiveShadow = true;
   scene.add(sea);
-  const seaPos = seaGeo.attributes.position;
-  const seaBase = Float32Array.from(seaPos.array);
 
-  function waves(t) {
-    const a = seaPos.array;
-    for (let i = 0; i < a.length; i += 3) {
-      const x = seaBase[i], z = seaBase[i + 2];
-      a[i + 1] = 0.045 * Math.sin(x * 0.9 + t * 0.8) + 0.035 * Math.cos(z * 1.1 + t * 0.6) + 0.02 * Math.sin((x + z) * 2.1 + t * 1.7);
-    }
-    seaPos.needsUpdate = true;
-  }
-
+  // the frame loop. Something moving (the camera, dice, a build) asks for full speed with
+  // wake(); otherwise the gentle ambient motion runs at half rate to keep the tablet cool.
   const frames = [];
-  let last = performance.now(), elapsed = 0;
+  let last = performance.now(), elapsed = 0, awakeUntil = 0, tick = 0;
   function onFrame(fn) { frames.push(fn); return () => { const i = frames.indexOf(fn); if (i >= 0) frames.splice(i, 1); }; }
+  function wake(seconds = 1) { awakeUntil = Math.max(awakeUntil, performance.now() + seconds * 1000); }
 
   function resize() {
     const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    wake(0.5);
   }
   window.addEventListener('resize', resize);
   resize();
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
 
   function loop() {
+    requestAnimationFrame(loop);
     const now = performance.now();
+    const awake = now < awakeUntil;
+    tick++;
+    if (!awake && tick % 2) return; // idle: every other frame
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
     elapsed += dt;
     const t = elapsed;
-    waves(t);
+    time.value = t;
     for (const fn of frames) fn(t, dt);
+    // shadows follow moving things, but don't need redrawing every frame
+    if (awake || tick % 6 === 0) renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera);
-    requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
 
-  return { THREE, scene, camera, renderer, sun, sea, onFrame, resize, canvas };
+  return { THREE, scene, camera, renderer, sun, sea, onFrame, wake, resize, canvas, get time() { return elapsed; } };
 }
