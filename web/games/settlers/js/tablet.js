@@ -201,7 +201,7 @@ function draw() {
     lastActor = a;
     const e = entry(a);
     camera.newTurn(e.edge);
-    overlay.banner(s.phase === 'setup' ? `${e.name}: place a settlement and a road` : `${e.name}'s turn`, e.edge, e.color);
+    overlay.banner(s.phase === 'setup' ? `${e.name}'s setup turn` : `${e.name}'s turn`, e.edge, e.color);
     sfx.play('turn');
   }
 

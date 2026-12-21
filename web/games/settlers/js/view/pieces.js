@@ -4,7 +4,7 @@
 // houses smoke from their chimneys; the robber hops, lands with a thump and
 // casts a shadow over the tile he sits on.
 import * as THREE from '../vendor/three.module.min.js';
-import { TILE_H } from './island.js';
+import { TILE_H, PIECE_Y } from './island.js';
 
 const roofGeo = (w, d, h) => {
   // a pitched roof: a triangular prism
@@ -37,7 +37,7 @@ const GEO = {
   door: new THREE.BoxGeometry(0.05, 0.07, 0.01),
   pawnBody: new THREE.LatheGeometry([[0, 0], [0.16, 0], [0.15, 0.05], [0.09, 0.12], [0.11, 0.3], [0.07, 0.42], [0, 0.46]].map(([x, y]) => new THREE.Vector2(x, y)), 18),
   pawnHead: new THREE.SphereGeometry(0.09, 14, 10),
-  shade: (() => { const g = new THREE.CircleGeometry(0.93, 6); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI / 6); return g; })(),
+  shade: (() => { const g = new THREE.CircleGeometry(0.84, 6); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI / 6); return g; })(),
 };
 
 const woods = new Map();
@@ -100,8 +100,8 @@ export function createPieces(world, island, fx) {
   let shadeHex = -1, shadeFrom = 0;
 
   function put(obj, kind, at) {
-    if (kind === 'road') { obj.position.copy(island.edgePos(at, TILE_H - 0.05)); obj.rotation.y = island.edgeAngle(at); }
-    else obj.position.copy(island.vertexPos(at, TILE_H - 0.05));
+    if (kind === 'road') { obj.position.copy(island.edgePos(at, PIECE_Y)); obj.rotation.y = island.edgeAngle(at); }
+    else obj.position.copy(island.vertexPos(at, PIECE_Y));
   }
 
   // draw the state's buildings and roads. New ones drop in, unless instant (a resumed game).

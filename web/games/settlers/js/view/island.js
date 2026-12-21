@@ -5,7 +5,10 @@ import { toWorld } from './world.js';
 
 const G = () => window.BOARD.GRAPH;
 export const TILE_H = 0.22;   // how tall a tile stands
-const R = 0.965;              // tile radius (a hair under 1 so seams show)
+const R = 0.985;              // the cream frame's radius (frames meet their neighbours)
+const SLAB = 0.86;            // the terrain slab inside the frame
+const FRAME_H = 0.17;         // the frame stands a little lower than the slab; pieces stand on it
+export const PIECE_Y = FRAME_H - 0.05;
 
 const TERRAIN = {
   forest: { top: '#3f7d3a', side: '#5b4630' },
@@ -13,8 +16,59 @@ const TERRAIN = {
   fields: { top: '#e3c14d', side: '#6a5232' },
   hills: { top: '#c2683f', side: '#6a4331' },
   mountains: { top: '#8d939b', side: '#545a62' },
-  desert: { top: '#e6cf98', side: '#a88f5d' },
+  desert: { top: '#e6a75a', side: '#b77a3e' },
 };
+// painted ground for each terrain: a base colour with soft blotches and, for sand, swirling
+// dune streaks. Drawn once per terrain and shared.
+const PAINT = {
+  forest: { base: '#4e7f34', spots: ['#5d8f3c', '#40702c', '#7a8a3e', '#6b5a35'], n: 90 },
+  pasture: { base: '#8cc65a', spots: ['#9ad466', '#7cb94f', '#a6d873'], n: 70 },
+  fields: { base: '#d9b54a', spots: ['#e6c45a', '#c9a23c', '#a8913f'], n: 50 },
+  hills: { base: '#b9653c', spots: ['#c97447', '#a65532', '#8f4a2c'], n: 60 },
+  mountains: { base: '#8a8f94', spots: ['#9aa0a6', '#7a7f85', '#6d7a5c'], n: 60 },
+  desert: { base: '#e6a75a', spots: ['#f0bd72', '#d8924a'], n: 20, swirl: true },
+};
+const paintCache = new Map();
+function groundTexture(kind) {
+  if (paintCache.has(kind)) return paintCache.get(kind);
+  const P = PAINT[kind];
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const x = c.getContext('2d');
+  x.fillStyle = P.base;
+  x.fillRect(0, 0, 256, 256);
+  const rnd = rand(kind.length * 31 + 7);
+  for (let i = 0; i < P.n; i++) {
+    x.globalAlpha = 0.25 + rnd() * 0.35;
+    x.fillStyle = P.spots[i % P.spots.length];
+    x.beginPath();
+    x.ellipse(rnd() * 256, rnd() * 256, 6 + rnd() * 22, 4 + rnd() * 14, rnd() * 3, 0, Math.PI * 2);
+    x.fill();
+  }
+  if (P.swirl) {
+    // dune ridges: light crests with a darker lee side
+    for (let i = 0; i < 9; i++) {
+      const y0 = 10 + i * 28 + rnd() * 10, amp = 10 + rnd() * 14, f = 0.02 + rnd() * 0.02, ph = rnd() * 6;
+      for (const [dy, col, w, a] of [[0, '#fbd28c', 7, 0.7], [6, '#c9813f', 4, 0.35]]) {
+        x.globalAlpha = a; x.strokeStyle = col; x.lineWidth = w;
+        x.beginPath();
+        for (let px = 0; px <= 256; px += 4) { const py = y0 + dy + Math.sin(px * f + ph) * amp; if (px) x.lineTo(px, py); else x.moveTo(px, py); }
+        x.stroke();
+      }
+    }
+  }
+  x.globalAlpha = 1;
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  paintCache.set(kind, t);
+  return t;
+}
+const groundMats = new Map();
+function groundMat(kind) {
+  if (!groundMats.has(kind)) groundMats.set(kind, new THREE.MeshStandardMaterial({ map: groundTexture(kind), roughness: 0.95 }));
+  return groundMats.get(kind);
+}
+
 const RES_COLOR = { wood: '#2f6b2c', brick: '#b5532e', wool: '#e9f3d8', grain: '#e7bf3a', ore: '#7c8592', any: '#ffffff' };
 const PIPS = { 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1 };
 
@@ -38,7 +92,16 @@ function mesh(geo, m, shadow = true) {
 }
 
 const GEO = {
-  tile: new THREE.CylinderGeometry(R, R, TILE_H, 6),
+  frame: new THREE.CylinderGeometry(R, R, FRAME_H, 6),
+  groove: (() => { const t = new THREE.TorusGeometry(R - 0.06, 0.008, 3, 6); t.rotateX(Math.PI / 2); t.rotateY(Math.PI / 2); return t; })(),
+  slab: new THREE.CylinderGeometry(SLAB, SLAB, TILE_H, 6),
+  tier: new THREE.ConeGeometry(0.1, 0.17, 7),
+  blob: new THREE.IcosahedronGeometry(0.075, 1),
+  log: (() => { const l = new THREE.CylinderGeometry(0.025, 0.028, 0.3, 7); l.rotateZ(Math.PI / 2); return l; })(),
+  fern: new THREE.ConeGeometry(0.05, 0.03, 5),
+  stone: new THREE.DodecahedronGeometry(0.06, 0),
+  block: new THREE.CylinderGeometry(0.075, 0.09, 0.09, 6),
+  tuft: new THREE.ConeGeometry(0.018, 0.05, 4),
   trunk: new THREE.CylinderGeometry(0.025, 0.035, 0.12, 5),
   cone: new THREE.ConeGeometry(0.11, 0.3, 6),
   sheep: new THREE.BoxGeometry(0.11, 0.08, 0.16),
@@ -70,6 +133,7 @@ const GEO = {
 
 // a point inside the hex, away from the middle (the token) and the corners
 function spot(rnd, minR = 0.4, maxR = 0.68) {
+  maxR = Math.min(maxR, 0.68); minR = Math.min(minR, maxR);
   const a = rnd() * Math.PI * 2, r = minR + rnd() * (maxR - minR);
   return [Math.cos(a) * r, Math.sin(a) * r];
 }
@@ -78,30 +142,35 @@ function scenery(kind, rnd, top, movers, smoke) {
   const g = new THREE.Group();
   const add = (o, x, z, y = 0) => { o.position.set(x, top + y, z); g.add(o); return o; };
   if (kind === 'forest') {
-    // a mix of tall pines and round leafy trees, a few bushes between them
-    for (let i = 0; i < 9; i++) {
-      const [x, z] = spot(rnd, 0.34, 0.74);
+    // dense mixed woods: tiered pines and cloud-crowned leafy trees, fallen logs, ferns
+    const pines = ['#2f6a3a', '#2a5f3f', '#3a7440'], leafy = ['#5b9a3a', '#6aa843', '#7fae45'];
+    for (let i = 0; i < 14; i++) {
+      const [x, z] = spot(rnd, 0.38, 0.7); // clear of the number token
       const tree = new THREE.Group();
       const trunk = mesh(GEO.trunk, mat('#6b4a2b'));
       trunk.position.y = 0.06;
       tree.add(trunk);
       if (rnd() < 0.6) {
-        const shade = rnd() < 0.5 ? '#2c6b2f' : '#356f2c';
-        const low = mesh(GEO.cone, mat(shade)); low.position.y = 0.22;
-        const high = mesh(GEO.cone2, mat(shade === '#2c6b2f' ? '#3c8a3a' : '#468e37')); high.position.y = 0.36;
-        tree.add(low, high);
+        const shade = pines[(rnd() * 3) | 0];
+        for (let k = 0; k < 3; k++) {
+          const tier = mesh(GEO.tier, mat(shade));
+          tier.position.y = 0.15 + k * 0.09;
+          tier.scale.setScalar(1 - k * 0.24);
+          tree.add(tier);
+        }
       } else {
-        const crown = mesh(GEO.round, mat(rnd() < 0.5 ? '#4f9a3c' : '#5fa743'));
-        crown.position.y = 0.21;
-        crown.scale.set(1, 1.15, 1);
-        tree.add(crown);
+        const shade = leafy[(rnd() * 3) | 0];
+        for (const [bx, by, bz, bs] of [[0, 0.21, 0, 1.25], [0.05, 0.17, 0.02, 0.9], [-0.045, 0.18, -0.02, 0.9], [0, 0.27, 0.01, 0.85]]) {
+          const b = mesh(GEO.blob, mat(shade)); b.position.set(bx, by, bz); b.scale.setScalar(bs); tree.add(b);
+        }
       }
-      tree.scale.setScalar(0.75 + rnd() * 0.5);
+      tree.scale.setScalar(0.7 + rnd() * 0.45);
       tree.rotation.y = rnd() * 6;
       add(tree, x, z);
       movers.push({ kind: 'sway', o: tree, phase: rnd() * 6 });
     }
-    for (let i = 0; i < 4; i++) { const [x, z] = spot(rnd, 0.32, 0.7); add(mesh(GEO.bush, mat('#3d7f35')), x, z, 0.03).scale.set(1, 0.7, 1); }
+    for (let i = 0; i < 2; i++) { const [x, z] = spot(rnd, 0.35, 0.6); const l = add(mesh(GEO.log, mat('#6f5a32')), x, z, 0.025); l.rotation.y = rnd() * 6; }
+    for (let i = 0; i < 6; i++) { const [x, z] = spot(rnd, 0.3, 0.7); add(mesh(GEO.fern, mat('#4d8a3a'), false), x, z, 0.015).rotation.y = rnd() * 6; }
   } else if (kind === 'pasture') {
     for (let i = 0; i < 3; i++) {
       const sheep = new THREE.Group();
@@ -165,18 +234,38 @@ function scenery(kind, rnd, top, movers, smoke) {
     mine.rotation.y = Math.atan2(mx, mz);
     add(mine, mx, mz, 0.05);
   } else if (kind === 'desert') {
-    for (let i = 0; i < 3; i++) { const [x, z] = spot(rnd, 0.3, 0.65); add(mesh(GEO.dune, mat('#d9bd7f')), x, z, -0.1).scale.set(1.2, 0.4, 0.8); }
-    const [x, z] = spot(rnd, 0.45, 0.6);
-    const cactus = new THREE.Group();
-    cactus.add(mesh(GEO.cactus, mat('#4f8a46')));
-    for (const side of [-1, 1]) {
-      const arm = mesh(GEO.arm, mat('#4f8a46'));
-      arm.position.set(side * 0.04, side > 0 ? 0.01 : 0.03, 0);
-      cactus.add(arm);
-      const elbow = mesh(GEO.arm, mat('#4f8a46')); elbow.rotation.z = Math.PI / 2; elbow.scale.y = 0.6; elbow.position.set(side * 0.025, side > 0 ? -0.025 : -0.005, 0);
-      cactus.add(elbow);
+    // red sandstone: stacked pillars and an arch on one side, scattered stones and grass tufts
+    const sand = ['#c9683c', '#b95c34', '#d47a48'];
+    const stack = (x, z, n, w) => {
+      const grp = new THREE.Group();
+      let y = 0;
+      for (let k = 0; k < n; k++) {
+        const b = mesh(GEO.block, mat(sand[k % 3]));
+        const sc = w * (1 - k * 0.12) * (0.9 + rnd() * 0.2);
+        b.scale.set(sc, 0.9 + rnd() * 0.5, sc);
+        b.rotation.y = rnd() * 3;
+        y += 0.045 * b.scale.y; b.position.y = y; y += 0.045 * b.scale.y;
+        grp.add(b);
+      }
+      add(grp, x, z);
+      return y;
+    };
+    const side = rnd() * Math.PI * 2;
+    const ax = Math.cos(side) * 0.45, az = Math.sin(side) * 0.45;
+    const tx = -Math.sin(side), tz = Math.cos(side); // along the edge
+    const hA = stack(ax - tx * 0.16, az - tz * 0.16, 3, 0.8);
+    const hB = stack(ax + tx * 0.16, az + tz * 0.16, 3, 0.8);
+    const lintel = mesh(GEO.block, mat('#c06238'));
+    lintel.scale.set(2.6, 0.7, 1.0);
+    lintel.rotation.y = -side;
+    add(lintel, ax, az, Math.max(hA, hB) + 0.02);
+    stack(ax + tx * 0.42, az + tz * 0.42, 5, 1.1);
+    stack(ax - tx * 0.4 + Math.cos(side) * 0.12, az - tz * 0.4 + Math.sin(side) * 0.12, 2, 0.7);
+    for (let i = 0; i < 5; i++) {
+      const [x, z] = spot(rnd, 0.35, 0.68);
+      const st = add(mesh(GEO.stone, mat(sand[i % 3])), x, z, 0.02); st.scale.set(1, 0.7, 1);
+      add(mesh(GEO.tuft, mat('#7d9a45'), false), x + 0.05, z + 0.03, 0.02);
     }
-    add(cactus, x, z, 0.08);
     // a tumbleweed rolling across
     const weed = mesh(GEO.weed, mat('#9c7a45', { wireframe: true }), false);
     weed.position.y = top + 0.045;
@@ -251,7 +340,14 @@ export function buildIsland(world, board, fx = null) {
     const kind = board.terrain[h.id];
     const tile = new THREE.Group();
     tile.position.copy(toWorld(h.x, h.y));
-    const body = mesh(GEO.tile, [mat(TERRAIN[kind].side), mat(TERRAIN[kind].top), mat(TERRAIN[kind].side)]);
+    // a cream board frame with an engraved line, and the terrain slab standing in it
+    const frame = mesh(GEO.frame, [mat('#cdb287'), mat('#ead6ad'), mat('#cdb287')]);
+    frame.position.y = FRAME_H / 2 - 0.05;
+    tile.add(frame);
+    const groove = mesh(GEO.groove, mat('#a8845a'), false);
+    groove.position.y = FRAME_H - 0.05;
+    tile.add(groove);
+    const body = mesh(GEO.slab, [mat(TERRAIN[kind].side), groundMat(kind), mat(TERRAIN[kind].side)]);
     body.position.y = TILE_H / 2 - 0.05;
     tile.add(body);
     const foot = mesh(footGeo, mat('#d9c48e'), false);
