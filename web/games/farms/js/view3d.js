@@ -295,6 +295,14 @@ function hill(w, h, d, color) {
   return m;
 }
 
+// where each ridge's renter puts up a flag and grazes cattle: [u, v] spots, the first for the flag
+const RIDGE_SPOTS = [
+  [[0.2, 0.03], [0.06, 0.04], [0.1, 0.02], [0.17, 0.07], [0.04, 0.08]],
+  [[0.36, 0.03], [0.45, 0.04], [0.55, 0.025], [0.72, 0.035], [0.83, 0.03], [0.92, 0.04], [0.5, 0.085], [0.77, 0.085]],
+  [[0.03, 0.3], [0.03, 0.42], [0.12, 0.6], [0.04, 0.7], [0.11, 0.78], [0.03, 0.85], [0.12, 0.36], [0.05, 0.57]],
+  [[0.2, 0.965], [0.26, 0.97], [0.34, 0.905], [0.4, 0.975], [0.55, 0.9], [0.6, 0.97], [0.68, 0.91], [0.72, 0.97], [0.3, 0.92], [0.5, 0.97]],
+];
+
 function buildValley(scene) {
   const group = new THREE.Group();
   scene.add(group);
@@ -343,10 +351,12 @@ function buildValley(scene) {
     }
   }
   // each label reads the right way up from its own edge of the board
-  const label = (text, u, v, w, color, rot = 0) => { const t = textPlane(text, w, w / 6, { color, weight: 800 }); const pnt = uv(u, v); t.position.set(pnt.x, 0.95, pnt.z); t.rotation.z = rot; group.add(t); };
-  label('North Ridge', 0.62, 0.06, 3.6, '#6a4f1c', Math.PI);
-  label('South Ridge', 0.46, 0.935, 3.6, '#6a4f1c');
-  label('Timberline', 0.07, 0.5, 3.6, '#eaf3d2', -Math.PI / 2);
+  const label = (text, u, v, w, color, rot = 0, y = 0.95) => { const t = textPlane(text, w, w / 6, { color, weight: 800 }); const pnt = uv(u, v); t.position.set(pnt.x, y, pnt.z); t.rotation.z = rot; group.add(t); };
+  // the four ridges you can rent for grazing (rules.js RIDGES, in the same order)
+  label('North Ridge · 30 head', 0.62, 0.06, 4.6, '#6a4f1c', Math.PI);
+  label('South Ridge · 50 head', 0.46, 0.935, 4.6, '#6a4f1c');
+  label('Timberline · 40 head', 0.07, 0.5, 4.6, '#eaf3d2', -Math.PI / 2);
+  label('Pine Knob · 20 head', 0.11, 0.105, 2.6, '#eaf3d2', Math.PI, 1.7);
   // the game's sign in the south-east corner
   const sign = new THREE.Group();
   sign.add(at(box(0.08, 1.2, 0.08, M.wood), -0.9, 0.6, 0), at(box(0.08, 1.2, 0.08, M.wood), 0.9, 0.6, 0));
@@ -575,6 +585,54 @@ export function createFarm3D(canvas) {
   // something new drops onto the farm with a bounce and a puff of dust
   const pops = [];
   function pop(o) { o.scale.setScalar(0.01); pops.push({ o, t0: now() }); }
+
+  // ---- the ridges: a flag and grazing cattle for whoever rents each one -------------------------
+  const ridgeGroups = RIDGE_SPOTS.map(() => { const g = new THREE.Group(); scene.add(g); return g; });
+  const ridgeKey = [];
+  // the height of the ground (hills included) at a spot in the valley
+  const ray = new THREE.Raycaster();
+  function groundAt(p) {
+    ray.set(new THREE.Vector3(p.x, 20, p.z), new THREE.Vector3(0, -1, 0));
+    const hit = ray.intersectObjects(valley.group.children, true).find((h) => !(h.object.geometry instanceof THREE.ConeGeometry));
+    return hit ? hit.point.y : 0.27;
+  }
+  function setRidges(list, grow) {
+    list.forEach((who, r) => {
+      const key = who ? who.color : '';
+      if (ridgeKey[r] === key) return;
+      ridgeKey[r] = key;
+      const g = ridgeGroups[r];
+      while (g.children.length) g.remove(g.children[0]);
+      if (!who) return;
+      const spots = RIDGE_SPOTS[r];
+      const [fu, fv] = spots[0];
+      const fp = uv(fu, fv);
+      const flag = new THREE.Group();
+      flag.add(at(cyl(0.03, 1.3, M.wood, 6), 0, 0.65, 0));
+      flag.add(at(box(0.5, 0.3, 0.02, mat(who.color)), 0.26, 1.12, 0));
+      flag.position.set(fp.x, groundAt(fp) - 0.05, fp.z);
+      g.add(flag);
+      if (grow) pop(flag);
+      spots.slice(1).forEach(([u, v], k) => {
+        const c = cow();
+        const p = uv(u, v);
+        c.position.set(p.x, groundAt(p) - 0.04, p.z);
+        c.rotation.y = (k * 2.3) % (Math.PI * 2);
+        c.userData.wander = k * 0.9;
+        g.add(c);
+        if (grow) pop(c);
+      });
+    });
+    renderer.shadowMap.needsUpdate = true;
+  }
+  function ridge(r) {
+    if (look.on) return;
+    const spots = RIDGE_SPOTS[r];
+    const c = spots.reduce((a, [u, v]) => a.add(uv(u, v)), new THREE.Vector3()).multiplyScalar(1 / spots.length);
+    const out = new THREE.Vector3(Math.abs(c.x) > Math.abs(c.z) ? Math.sign(c.x) : 0, 0, Math.abs(c.z) >= Math.abs(c.x) ? Math.sign(c.z) : 0);
+    // from outside the board, looking in over the ridge (its name reads the right way up from there)
+    aim(c.clone().addScaledVector(out, 6).setY(7), c.clone().addScaledVector(out, -2).setY(0.4), 2.4);
+  }
 
   // ---- trucks --------------------------------------------------------------------------------
   const trucks = [];
@@ -817,6 +875,7 @@ export function createFarm3D(canvas) {
     }
     // cows graze about
     for (const f of farms) for (const o of f.items.children) if (o.userData.wander !== undefined) o.rotation.y += Math.sin(t * 0.5 + o.userData.wander) * dt * 0.3;
+    for (const g of ridgeGroups) for (const o of g.children) if (o.userData.wander !== undefined) o.rotation.y += Math.sin(t * 0.5 + o.userData.wander) * dt * 0.3;
     // pops
     for (let i = pops.length - 1; i >= 0; i--) {
       const p = pops[i];
@@ -876,7 +935,7 @@ export function createFarm3D(canvas) {
   // for screenshots and tests: show the camera's target straight away
   function settle() { cam.pos.copy(cam.tPos); cam.look.copy(cam.tLook); wake(0.5); }
 
-  return { setPlayers, setFarm, setPos, drive, roll, hideDie, harvest, coins, fireworks, weather, wide, followTruck, plot, lookAround, lookMove, settle, wake, squarePos, renderer };
+  return { setPlayers, setFarm, setRidges, ridge, setPos, drive, roll, hideDie, harvest, coins, fireworks, weather, wide, followTruck, plot, lookAround, lookMove, settle, wake, squarePos, renderer };
 }
 
 window.FARM3D_CREATE = createFarm3D;

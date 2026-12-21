@@ -159,6 +159,47 @@ test('a square that sends you ahead jumps there and harvests the season you land
   assert.equal(p.done[0], true);
 });
 
+test('a natural roll is one die', () => {
+  const g = game();
+  for (let i = 0; i < 40; i++) {
+    const s = g.turn;
+    const r = g.roll(s).find((e) => e.k === 'roll');
+    assert.equal(r.dice.length, 1);
+    assert.ok(r.n >= 1 && r.n <= 6);
+    g.end(s);
+  }
+});
+
+test('ridges: rent one for grazing, one farmer each, rent again every New Year', () => {
+  const g = game();
+  const [p, q] = g.players;
+  p.cash = 10000;
+  p.own.cattle = 40;
+  assert.equal(BF.feeds(p), 20);
+  const ev = g.rent(0, 1); // North Ridge, 30 head
+  assert.deepEqual(ev[0], { k: 'rent', seat: 0, ridge: 1, cost: 3000 });
+  assert.equal(p.cash, 7000);
+  assert.equal(BF.feeds(p), 50);
+  assert.equal(g.rent(0, 1), null);                 // already yours
+  g.roll(0, [1, 1]); g.end(0);
+  assert.equal(g.rent(1, 1), null);                 // somebody else has it
+  q.cash = 1000;
+  assert.equal(g.rent(1, 0), null);                 // can't afford it
+  g.roll(1, [1, 1]); g.end(1);
+  // no overfeed charge while the ridge feeds them
+  const before = p.cash;
+  g.apply(p, { overfeed: 100 }, []);
+  assert.equal(p.cash, before);
+  // New Year: wages, interest, then the rent
+  p.pos = 51;
+  const ny = g.roll(0, [1]);
+  assert.ok(ny.some((e) => e.k === 'cash' && e.why === 'rent' && e.n === -3000));
+  g.end(0); g.roll(1, [1, 1]); g.end(1);
+  assert.ok(g.unrent(0, 1));
+  assert.deepEqual(p.ridges, []);
+  assert.equal(g.whoRents(1), -1);
+});
+
 test('buying a deal: 20% down, the rest on the loan, and the bank has a limit', () => {
   const g = game();
   const p = g.players[0];
@@ -287,7 +328,7 @@ test('decks reshuffle when they run out', () => {
 // a whole game of CPU farmers
 function cpuGame(n, target, seed) {
   const g = new BF.Game({ players: Array.from({ length: n }, (_, i) => ({ name: 'C' + i, cpu: true })), target, rng: seeded(seed) });
-  const office = (s) => { let m; while (g.phase !== 'over' && (m = CPU.nextMove(g, s))) { const r = m.t === 'buy' ? g.buy(s, m.card) : m.t === 'repay' ? g.repay(s, m.n) : g.pass(s, m.card); if (!r) break; } };
+  const office = (s) => { let m; while (g.phase !== 'over' && (m = CPU.nextMove(g, s))) { const r = m.t === 'buy' ? g.buy(s, m.card) : m.t === 'repay' ? g.repay(s, m.n) : m.t === 'rent' ? g.rent(s, m.ridge) : m.t === 'unrent' ? g.unrent(s, m.ridge) : g.pass(s, m.card); if (!r) break; } };
   for (let guard = 0; guard < 5000 && g.phase !== 'over'; guard++) {
     const s = g.turn;
     office(s);
@@ -311,7 +352,7 @@ test('CPU games finish in a sensible number of years for every goal and table si
       }
       years.sort((a, b) => a - b);
       const median = years[15];
-      const [lo, hi] = { quick: [2, 6], standard: [4, 9], long: [6, 12] }[k];
+      const [lo, hi] = { quick: [2, 5], standard: [3, 7], long: [4, 10] }[k];
       assert.ok(median >= lo && median <= hi, `${n} players, ${k}: median year ${median}`);
     }
   }

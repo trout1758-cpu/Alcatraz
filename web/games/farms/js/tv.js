@@ -206,7 +206,7 @@
     drive();
   }
 
-  const snap = (p) => ({ cash: p.cash, loan: p.loan, own: Object.assign({}, p.own), pos: p.pos, year: p.year, hand: p.hand.slice(), mods: Object.assign({}, p.mods), skip: p.skip });
+  const snap = (p) => ({ cash: p.cash, loan: p.loan, own: Object.assign({}, p.own), pos: p.pos, year: p.year, hand: p.hand.slice(), mods: Object.assign({}, p.mods), skip: p.skip, ridges: p.ridges.slice() });
 
   function playAgain() { backToLobby(); start(); }
 
@@ -261,6 +261,8 @@
       case 'pass': ev = g.pass(seat, m.card); break;
       case 'borrow': ev = g.borrow(seat, +m.n || 0); break;
       case 'repay': ev = g.repay(seat, +m.n || 0); break;
+      case 'rent': ev = g.rent(seat, +m.ridge); break;
+      case 'unrent': ev = g.unrent(seat, +m.ridge); break;
     }
     if (ev) play(ev);
     return !!ev;
@@ -362,6 +364,18 @@
         renderFarms();
         return D.sold;
       }
+      case 'rent':
+        v.cash -= e.cost;
+        v.ridges.push(e.ridge);
+        stage({ k: 'rent', seat: e.seat, ridge: e.ridge, cost: e.cost });
+        MUSIC.sting('coin');
+        renderFarms();
+        return D.buy;
+      case 'unrent':
+        v.ridges = v.ridges.filter((r) => r !== e.ridge);
+        floatOn(e.seat, `Gave back ${BF.RIDGES[e.ridge].name}`, 'loan');
+        renderFarms();
+        return D.repay * 2;
       case 'herd':
         v.own.cattle += e.n;
         floatOn(e.seat, `${e.n > 0 ? '+' : '−'}${Math.abs(e.n)} cattle`, e.n > 0 ? 'good' : 'bad');
@@ -459,9 +473,12 @@
   function farmFor(i) {
     const v = S.view[i];
     const p = S.players[i];
-    return { name: p.name, color: p.color, cpu: p.cpu, online: p.cpu || p.online, cash: v.cash, loan: v.loan, own: v.own, pos: v.pos, year: v.year, worth: worth(v), deals: v.hand.length, mods: v.mods, skip: v.skip };
+    return { name: p.name, color: p.color, cpu: p.cpu, online: p.cpu || p.online, cash: v.cash, loan: v.loan, own: v.own, pos: v.pos, year: v.year, worth: worth(v), deals: v.hand.length, mods: v.mods, skip: v.skip, ridges: v.ridges, feeds: feedsOf(v) };
   }
   const worth = (v) => v.cash + BF.assets(v) - v.loan;
+  const feedsOf = (v) => v.own.hay * BF.HAY_FEEDS + v.ridges.reduce((n, r) => n + BF.RIDGES[r].head, 0);
+  // who has each ridge, as far as the TV has shown it
+  const ridgeRenters = () => BF.RIDGES.map((_, r) => S.view.findIndex((v) => v.ridges.includes(r)));
 
   function stateFor(p) {
     const seat = seatOf(p);
@@ -481,6 +498,7 @@
     st.step = g.phase;           // office | after | over
     st.farms = S.players.map((q, i) => farmFor(i));
     st.limit = BF.LIMIT;
+    st.ridges = ridgeRenters();
     if (seat >= 0) {
       const me = g.players[seat];
       // your deals, as far as the TV has shown them
@@ -714,6 +732,12 @@
           `<div class="lines"><div><span>Price</span><b>${money(d.price)}</b></div><div><span>Down payment</span><b class="bad">−${money(s.down)}</b></div><div><span>Added to the loan</span><b>${money(s.borrowed)}</b></div></div></div>`;
         break;
       }
+      case 'rent': {
+        const r = BF.RIDGES[s.ridge];
+        html = `<div class="card buy">${who}<p class="sub">rented</p><div class="buy-pics">${ICONS.cattle}</div><p class="big-line">${esc(r.name)}</p>` +
+          `<div class="lines"><div><span>Grazing for</span><b>${r.head} head</b></div><div><span>Rent, now and every New Year</span><b class="bad">−${money(s.cost)}</b></div></div></div>`;
+        break;
+      }
       case 'skipped':
         html = `<div class="card turn">${who}<p class="big-line">misses this turn.</p><p class="sub">Resting that bad back.</p></div>`;
         break;
@@ -761,7 +785,12 @@
       if (own3[i] !== k) { V3.setFarm(i, v.own, false); own3[i] = k; }
       V3.setPos(i, v.pos);
     });
+    ridges3();
     $('year3').innerHTML = $('year').innerHTML;
+  }
+  // flags and grazing cattle on the ridges, in each renter's color
+  function ridges3(grow) {
+    V3.setRidges(ridgeRenters().map((seat) => (seat < 0 ? null : { color: S.players[seat].color, name: S.players[seat].name })), grow);
   }
   function farm3(seat, grow) {
     const v = S.view[seat];
@@ -773,7 +802,7 @@
     const p = S.players[seat];
     const b = $('banner');
     if (seat === null || !p) { b.classList.add('hidden'); return; }
-    b.innerHTML = `<span class="dot" style="background:${p.color}"></span><b>${esc(p.name)}</b> ${p.cpu ? 'is thinking…' : '· flick the dice on your phone'}`;
+    b.innerHTML = `<span class="dot" style="background:${p.color}"></span><b>${esc(p.name)}</b> ${p.cpu ? 'is thinking…' : '· flick the die on your phone'}`;
     b.classList.remove('hidden');
   }
 
@@ -847,6 +876,14 @@
         V3.plot(e.seat);
         farm3(e.seat, false);
         return null;
+      case 'rent':
+        V3.ridge(e.ridge);
+        after(1000, () => { ridges3(true); MUSIC.sting('coin'); });
+        return 3200;
+      case 'unrent':
+        V3.ridge(e.ridge);
+        after(600, () => ridges3(false));
+        return 1600;
       case 'herd':
         V3.plot(e.seat);
         after(400, () => farm3(e.seat, e.n > 0));

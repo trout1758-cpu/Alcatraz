@@ -6,7 +6,7 @@ A roll-and-move farm game for the big screen, with **phones as your farm office*
 
 ## Joining
 
-Pick **Game of Farms** on the home screen and press **Play**. Phones scan the QR code in the lobby, type a name and tap **Join**. **2 to 6 farmers**; **+ Add a CPU farmer** fills empty seats (at least one farmer has to be on a phone). The lobby also sets the **goal**: $100k (quick, about 25 minutes with 4 farmers), $200k (standard) or $300k (long).
+Pick **Game of Farms** on the home screen and press **Play**. Phones scan the QR code in the lobby, type a name and tap **Join**. **2 to 6 farmers**; **+ Add a CPU farmer** fills empty seats (at least one farmer has to be on a phone). The lobby also sets the **goal**: $75k (quick), $150k (standard) or $250k (long).
 
 The first phone in the list is the host (the crown) and can start from their phone; the TV has a **Start** button too. A phone that joins a full lobby takes a CPU's seat.
 
@@ -18,7 +18,7 @@ The TV shows the board in 3D: the 52 weeks around the edge (12 a side, with a co
 
 Your phone is the remote: your money, your farm, your Deal cards and the bank. Nothing on the phone shows the board.
 
-- **Roll** opens the dice tray. Shake the two dice, then **flick them up off the top of your phone**: they fly onto the TV and tumble to a stop (how hard and which way you flick decides its flight; the number is decided fairly first). **Or tap to roll** does it for you.
+- **Roll** opens the dice tray. Shake the die, then **flick it up off the top of your phone**: it flies onto the TV and tumbles to a stop (how hard and which way you flick decides its flight; the number is decided fairly first). **Or tap to roll** does it for you.
 - **👀 Look around** (on your turn, between moves) turns your phone into a touchpad for the TV's camera: drag left and right to turn the board, up and down to tilt it (within limits), pinch (or a mouse wheel) to zoom. **Done**, rolling or ending your turn hands the camera back.
 
 A screen that can't draw 3D (or the TV page opened with `?flat`) gets a flat board instead, with the same game.
@@ -26,7 +26,7 @@ A screen that can't draw 3D (or the TV page opened with `?flat`) gets a flat boa
 ## A turn
 
 1. **Before you roll** you can buy a Deal, borrow or pay back (on your phone).
-2. **Roll** on your phone. Your truck drives along the road that many squares on the TV (two dice, so 2 to 12). Each square is one week; a lap is 52 weeks.
+2. **Roll** on your phone. Your truck drives along the road that many squares on the TV (one die, so 1 to 6). Each square is one week; a lap is 52 weeks.
 3. **Harvests happen as you drive into them.** A harvest season is a run of weeks with a colored band. The first time each year you drive into one, it pays you, if you grow that crop (once per season, however many of its weeks you stop on): a die decides how good the harvest is, times every field (or head of cattle) you own, times any bonus from an Almanac card. Then you draw a **Bill**.
 4. **Where you land:** an **Almanac** square draws a luck card, a **Deal** square gives you a Deal card, and the other squares say what they do.
 5. **End turn** on your phone (you can still buy a Deal first).
@@ -41,7 +41,6 @@ A screen that can't draw 3D (or the TV page opened with `?flat`) gets a flat boa
 | Corners | New Year (wages, interest) · Spring Planting (next wheat and corn ×1½) · Fourth of July ($1,000) · Harvest Moon ($500 and a Deal card) | |
 | Harvest seasons | Hay: May wk 4 to June wk 2, July wk 1 to 3, September, October wk 3 to 4 · Cherries: June wk 3 to 4 · Wheat: July wk 4 to August · Cattle sale: October wk 1 to 2 · Apples: November wk 1 to 3 · Corn: November wk 4 to December wk 3 | |
 | Jumps | May wk 1 sends you ahead to the first hay cutting; November wk 2 sends you ahead to the corn harvest | |
-| Other squares | Cold snap (Late January), Spring seed (Early March), Calving (Early April), June rains (Early June), County fair (Late August) | |
 
 ## Money
 
@@ -50,7 +49,8 @@ A screen that can't draw 3D (or the TV page opened with `?flat`) gets a flat boa
 - **Net worth** = cash + land, cattle and machines at their value − loan. The richest farm past the goal wins as soon as it gets there.
 - **Can't pay a bill?** The bank lends what it can, then you sell to the bank at **half price** (cattle first, then hay, machines, wheat, corn, orchard). If there's nothing left, the bank carries the debt.
 - **Machines:** without a tractor you hire one for each hay cutting ($300 a field); without a harvester a crew brings in wheat and corn ($600 a field).
-- **Cattle** need hay: each 10 acres feeds 20 head when you get snowed in (January) or hit a heat wave (July), and every extra head costs $100.
+- **Cattle** need grazing: each 10 acres of hay feeds 20 head, and each ridge you rent feeds more. When you get snowed in (January) or hit a heat wave (July), every head you can't feed costs $100.
+- **Ridges** (rent them on the phone's Bank tab, on your turn): Pine Knob 20 head for $2,000 a year, North Ridge 30 for $3,000, Timberline 40 for $4,000, South Ridge 50 for $5,000. One farmer per ridge; you pay when you take it and again every New Year; give it back any time on your turn. Rented, not owned, so it doesn't count in net worth. On the TV your flag goes up on the ridge and your cattle graze there.
 
 | Crop | Worth | Harvest per field (die 1 to 6) |
 |---|---|---|
@@ -79,8 +79,8 @@ web/games/farms/
   js/art.js        the little crop, cattle and machine pictures
   js/songs.js      the music
   js/tv.js         the TV: runs the game and plays each turn out
-  js/view3d.js     the 3D board: the valley, farms, trucks, the dice, effects and the camera
-  js/dicepath.js   the dice's flight (shared idea with Settlers)
+  js/view3d.js     the 3D board: the valley, ridges, farms, trucks, the die, effects and the camera
+  js/dicepath.js   the die's flight (shared idea with Settlers)
   js/vendor/       three.js
   pad/             the phone page (dice tray, Look around touchpad)
 ```

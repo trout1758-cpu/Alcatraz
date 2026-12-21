@@ -20,9 +20,17 @@
   // without your own machine, you hire one for each field you bring in
   const HIRE = { hay: { need: 'tractor', each: 300 }, wheat: { need: 'harvester', each: 600 }, corn: { need: 'harvester', each: 600 } };
   const HAY_FEEDS = 20;            // head of cattle per field of hay
+  // The ridges round the valley: grazing you can rent, one farmer each. Each feeds this many
+  // head; the rent is paid when you take it and again every New Year.
+  const RIDGES = [
+    { name: 'Pine Knob', head: 20, rent: 2000 },
+    { name: 'North Ridge', head: 30, rent: 3000 },
+    { name: 'Timberline', head: 40, rent: 4000 },
+    { name: 'South Ridge', head: 50, rent: 5000 },
+  ];
   const START = { cash: 5000, loan: 5000, own: { hay: 1, wheat: 1 } };
   const WAGES = 5000, INTEREST = 10, DOWN = 20, LIMIT = 50000;
-  const TARGETS = { quick: 100000, standard: 200000, long: 300000 };
+  const TARGETS = { quick: 75000, standard: 150000, long: 250000 };
   const round100 = (n) => Math.round(n / 100) * 100;
 
   function shuffle(a, rng) {
@@ -49,6 +57,8 @@
     return v;
   }
   const netWorth = (p) => p.cash + assets(p) - p.loan;
+  // head of cattle your hay and your ridges can feed
+  const feeds = (p) => p.own.hay * HAY_FEEDS + (p.ridges || []).reduce((n, r) => n + RIDGES[r].head, 0);
   const fieldCount = (p) => FIELDS.reduce((n, k) => n + p.own[k], 0);
   function count(p, what) {
     switch (what) {
@@ -78,7 +88,7 @@
         seat: i, name: q.name, cpu: !!q.cpu,
         cash: START.cash, loan: START.loan, pos: 0, year: 1,
         own: Object.assign(emptyOwn(), START.own),
-        mods: {}, hand: [], skip: false, done: {},
+        mods: {}, hand: [], skip: false, done: {}, ridges: [],
       }));
       this.decks = { bills: new Deck(BILLS.length, this.rng), almanac: new Deck(ALMANAC.length, this.rng), deals: new Deck(DEALS.length, this.rng) };
       this.turn = 0;
@@ -90,7 +100,6 @@
 
     get active() { return this.players[this.turn]; }
     die() { return 1 + Math.floor(this.rng() * 6); }
-  dice() { return [this.die(), this.die()]; }
 
     // ---- money ----------------------------------------------------------------------
     gain(p, n, ev, why) {
@@ -136,7 +145,7 @@
       if (fx.per) this.gain(p, count(p, fx.per) * fx.each, ev, why);
       if (fx.loanPct) this.gain(p, -round100((p.loan * -fx.loanPct) / 100), ev, why);
       if (fx.overfeed) {
-        const hungry = Math.max(0, p.own.cattle - p.own.hay * HAY_FEEDS);
+        const hungry = Math.max(0, p.own.cattle - feeds(p));
         this.gain(p, -hungry * fx.overfeed, ev, why);
       }
       if (fx.herd) {
@@ -221,18 +230,20 @@
       ev.push({ k: 'newyear', seat: p.seat, year: p.year, wages: WAGES, interest });
       this.gain(p, WAGES, ev, 'wages');
       this.pay(p, interest, ev, 'interest');
+      for (const r of p.ridges) this.pay(p, RIDGES[r].rent, ev, 'rent');
     }
 
     // ---- turns ----------------------------------------------------------------------------
     mine(seat) { return this.phase !== 'over' && seat === this.turn; }
 
     // dice: [a, b] (the TV may pick them first so the throw can land on them)
+    // dice: the die the TV picked first (so the throw can land on it), or a list of dice (tests)
     roll(seat, dice) {
       if (!this.mine(seat) || this.phase !== 'office') return null;
       const p = this.active;
       const ev = [];
-      dice = dice && dice.length === 2 ? dice : this.dice();
-      const n = dice[0] + dice[1];
+      dice = Array.isArray(dice) ? dice : [dice || this.die()];
+      const n = dice.reduce((a, b) => a + b, 0);
       ev.push({ k: 'roll', seat, dice, n });
       ev.push({ k: 'drive', seat, from: p.pos, n });
       for (let s = 1; s <= n; s++) {
@@ -277,6 +288,25 @@
       p.hand.splice(at, 1);
       this.decks.deals.discard(card);
       return [{ k: 'pass', seat, card }];
+    }
+
+    // rent a ridge for your cattle (if nobody else has it), or give one back
+    whoRents(r) { const p = this.players.find((q) => q.ridges.includes(r)); return p ? p.seat : -1; }
+    rent(seat, r) {
+      if (!this.mine(seat) || !RIDGES[r] || this.whoRents(r) >= 0) return null;
+      const p = this.active;
+      if (p.cash < RIDGES[r].rent) return null;
+      p.cash -= RIDGES[r].rent;
+      p.ridges.push(r);
+      return [{ k: 'rent', seat, ridge: r, cost: RIDGES[r].rent }];
+    }
+    unrent(seat, r) {
+      if (!this.mine(seat)) return null;
+      const p = this.active;
+      const at = p.ridges.indexOf(r);
+      if (at < 0) return null;
+      p.ridges.splice(at, 1);
+      return [{ k: 'unrent', seat, ridge: r }];
     }
 
     borrow(seat, n) {
@@ -329,9 +359,9 @@
   }
 
   const BF = {
-    CROPS, FIELDS, GEAR, HIRE, HAY_FEEDS, START, WAGES, INTEREST, DOWN, LIMIT, TARGETS,
+    CROPS, FIELDS, GEAR, HIRE, HAY_FEEDS, RIDGES, START, WAGES, INTEREST, DOWN, LIMIT, TARGETS,
     SQUARES, SEASONS, BILLS, ALMANAC, DEALS,
-    Game, assets, netWorth, count, downPayment, cantBuy, shuffle,
+    Game, assets, netWorth, feeds, count, downPayment, cantBuy, shuffle,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = BF;
   else root.BF = BF;
