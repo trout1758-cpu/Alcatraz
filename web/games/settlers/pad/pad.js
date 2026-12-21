@@ -17,10 +17,10 @@
       'Take any 2 resource cards from the bank. They can be the same or different.'],
     monopoly: ['Monopoly', 'Everyone gives you all of one resource.',
       'Name a resource. Every other player hands you all of the cards of that resource they hold.'],
-    victoryPoint: ['Victory point', 'Secret. Counts toward your 10.',
+    victoryPoint: ['Victory point', 'Secret. Counts toward your win.',
       'Worth 1 point. It stays secret, and it counts by itself: you never play it.'],
   };
-  const PIECE = { road: 'road', settlement: 'settlement', city: 'city', robber: 'robber' };
+  const PIECE = { road: 'road', settlement: 'settlement', city: 'city', robber: 'robber', ship: 'ship' };
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const cardsText = (c) => RES.filter((r) => c && c[r]).map((r) => `${c[r]} ${ICON[r]}`).join(' ') || 'nothing';
   const total = (c) => RES.reduce((n, r) => n + ((c && c[r]) || 0), 0);
@@ -34,6 +34,7 @@
     bank: { give: null },
     pick: [],         // year of plenty picks
     discard: zero(),
+    gold: zero(),     // gold picks (Seafarers)
     victim: null,     // steal: who
     hidden: new Set(),// offers this phone chose to ignore
   };
@@ -171,6 +172,7 @@
     if (!v.options.trade && (S.sheet === 'trade' || S.sheet === 'bank')) S.sheet = null;
     if (S.sheet === 'trade' && S.trade && S.trade.counter !== null && !v.offers.some((o) => o.id === S.trade.counter)) S.sheet = null;
     if (!v.owe) S.discard = zero();
+    if (!v.gold) S.gold = zero();
     if (v.phase !== 'steal') S.victim = null;
     if (prev && prev.view.mine !== v.mine && v.mine) buzz([30, 60, 30]);
     if (prev && v.offers.some((o) => !prev.view.offers.some((p) => p.id === o.id) && o.from !== v.seat)) buzz(25);
@@ -185,6 +187,8 @@
     if (S.m.rolling) return 'The dice are rolling…';
     if (v.phase === 'over') return v.winner === v.seat ? 'You win!' : `${nameOf(v.winner)} wins`;
     if (v.owe) return `Give back ${v.owe} cards`;
+    if (v.gold) return `Gold! Pick ${v.gold} card${v.gold === 1 ? '' : 's'}`;
+    if (v.phase === 'gold') return 'Waiting for gold to be picked';
     if (!v.mine) {
       if (v.phase === 'setup') return `${nameOf(v.actor)} is setting up`;
       if (v.phase === 'special') return `${nameOf(v.actor)} may build`;
@@ -194,7 +198,7 @@
       case 'setup': return 'Your turn to set up';
       case 'roll': return 'Your turn: roll the dice';
       case 'discard': return 'Waiting for others to give back cards';
-      case 'robber': return 'Move the robber';
+      case 'robber': return v.seafarers ? 'Move the robber or the pirate' : 'Move the robber';
       case 'steal': return 'Take a card';
       case 'roadBuilding': return `Build ${v.freeRoads} free road${v.freeRoads === 1 ? '' : 's'}`;
       case 'special': return 'Your go to build';
@@ -228,6 +232,7 @@
     // a card you tapped to read stays open on top until you close it
     if (S.sheet === 'card') { p.innerHTML = ''; p.appendChild(sheetBox(v)); return; }
     if (v.owe) { p.innerHTML = ''; p.appendChild(discardBox(v)); return; }
+    if (v.gold) { p.innerHTML = ''; p.appendChild(goldBox(v)); return; }
     const pend = m().pending;
     if (pend) { p.innerHTML = ''; p.appendChild(placeBox(v, pend)); return; }
     if (v.mine && v.phase === 'steal') { p.innerHTML = ''; p.appendChild(stealBox(v)); return; }
@@ -241,6 +246,7 @@
     if (v.mine && v.phase === 'special') p.innerHTML = `<div class="box quiet"><p>${esc(nameOf(v.turn))}’s turn is over. Before the next one you may build or buy a development card (no trading or playing cards). Tap Done when you’re finished.</p></div>`;
     else if (v.mine && v.phase === 'main') p.innerHTML = '<div class="box quiet"><p>Build, trade or play a card below. Building: choose it here, tap a glowing spot on the tablet, then Confirm.</p></div>';
     else if (v.mine && v.phase === 'discard') p.innerHTML = '<div class="box quiet"><p>Waiting for everyone with more than 7 cards to give back half.</p></div>';
+    else if (v.phase === 'gold') p.innerHTML = '<div class="box quiet"><p>Someone struck gold and is picking their cards.</p></div>';
     else if (v.mine && v.phase === 'setup') p.innerHTML = '<div class="box quiet"><p>Tap a glowing spot on the tablet.</p></div>';
     else p.innerHTML = '';
   }
@@ -250,13 +256,17 @@
   function placeBox(v, pend) {
     const box = document.createElement('div');
     box.className = 'box place';
-    const what = pend.piece === 'setup' ? 'a settlement and a road' : pend.piece === 'robber' ? 'the robber' : `a ${PIECE[pend.piece]}`;
+    const what = pend.piece === 'setup' ? 'a settlement and a road' : pend.piece === 'robber' ? (v.seafarers ? 'the robber or the pirate' : 'the robber')
+      : pend.piece === 'moveShip' ? 'Move a ship' : `a ${PIECE[pend.piece]}`;
     let say = pend.ready ? 'Happy with that spot? Confirm it, or tap another glowing spot.' : 'Tap a glowing spot on the tablet.';
     if (pend.piece === 'setup') {
       say = pend.ready ? 'Happy with them? Confirm both, or tap another glowing road. Clear to pick a different corner.'
         : pend.step === 'road' ? 'Now tap one of the glowing roads next to it.' : 'Tap a glowing corner on the tablet for your settlement.';
-    }
-    box.innerHTML = `<h3>Place ${what}</h3><p>${say}</p>` +
+    } else if (pend.piece === 'moveShip') {
+      say = pend.ready ? 'Happy with that? Confirm to sail it there, or tap another glowing spot.'
+        : pend.step === 'target' ? 'Now tap where it should sail to (or tap a different ship).' : 'Tap one of your glowing ships on the tablet.';
+    } else if (pend.piece === 'robber' && v.seafarers && !pend.ready) say = 'Tap a land tile for the robber, or a sea tile for the pirate.';
+    box.innerHTML = `<h3>${pend.piece === 'moveShip' ? what : `Place ${what}`}</h3><p>${say}</p>` +
       '<div class="row"><button class="big" id="p-confirm">Confirm</button><button class="big quiet" id="p-cancel">Cancel</button></div>';
     const ok = box.querySelector('#p-confirm');
     ok.disabled = !pend.ready;
@@ -267,6 +277,17 @@
     cancel.textContent = fixed ? 'Clear spot' : 'Cancel';
     cancel.disabled = fixed && !pend.ready && pend.step !== 'road';
     cancel.addEventListener('click', () => send({ t: 'cancel' }));
+    if (v.phase === 'roadBuilding' && v.seafarers) {
+      // a free piece can be a road or a ship
+      const other = pend.piece === 'ship' ? 'road' : 'ship';
+      if (v.options.buildable[other]) {
+        const sw = document.createElement('button');
+        sw.className = 'small quiet';
+        sw.textContent = `Place a ${other} instead`;
+        sw.addEventListener('click', () => send({ t: 'want', piece: other }));
+        box.appendChild(sw);
+      }
+    }
     if (v.phase === 'roadBuilding') {
       const stop = document.createElement('button');
       stop.className = 'small quiet';
@@ -289,6 +310,24 @@
     b.textContent = 'Give these back';
     b.disabled = chosen !== v.owe;
     b.addEventListener('click', () => act({ t: 'discard', cards: Object.assign({}, S.discard) }));
+    box.appendChild(b);
+    return box;
+  }
+
+  // Seafarers: gold pays any cards you like, from what the bank has
+  function goldBox(v) {
+    const box = document.createElement('div');
+    box.className = 'box gold';
+    const chosen = total(S.gold);
+    box.innerHTML = `<h3>Gold! Pick ${v.gold} card${v.gold === 1 ? '' : 's'}</h3><p>A gold field pays any resource you like. (${chosen} of ${v.gold})</p>`;
+    const cap = {};
+    for (const r of RES) cap[r] = Math.min(v.bank[r], S.gold[r] + v.gold - chosen);
+    box.appendChild(steppers(S.gold, cap, () => draw(), true));
+    const b = document.createElement('button');
+    b.className = 'big';
+    b.textContent = 'Take these';
+    b.disabled = chosen !== v.gold;
+    b.addEventListener('click', () => { act({ t: 'pickGold', cards: Object.assign({}, S.gold) }); buzz(20); });
     box.appendChild(b);
     return box;
   }
@@ -332,14 +371,14 @@
   }
 
   // +/- for each resource. into: the counts being picked; max: a cap per resource (or null)
-  function steppers(into, max, changed) {
+  function steppers(into, max, changed, quiet) {
     const wrap = document.createElement('div');
     wrap.className = 'steps';
     for (const r of RES) {
       const row = document.createElement('div');
       row.className = `step res-${r}`;
       const cap = max ? max[r] : 19;
-      row.innerHTML = `<span class="ic">${ICON[r]}</span><span class="nm">${RES_NAME[r]}${max ? ` <small>of ${max[r]}</small>` : ''}</span>`;
+      row.innerHTML = `<span class="ic">${ICON[r]}</span><span class="nm">${RES_NAME[r]}${max && !quiet ? ` <small>of ${max[r]}</small>` : ''}</span>`;
       const minus = document.createElement('button');
       minus.textContent = '−';
       minus.disabled = !into[r];
@@ -623,7 +662,7 @@
     const fresh = {};
     for (const c of v.newDevs) fresh[c] = (fresh[c] || 0) + 1;
     const chips = Object.keys(CARD).filter((c) => counts[c] || fresh[c]).map((c) => `<button class="dev ${counts[c] ? '' : 'new'}" data-card="${c}">${CARD[c][0]}${(counts[c] || 0) + (fresh[c] || 0) > 1 ? ` ×${(counts[c] || 0) + (fresh[c] || 0)}` : ''}${!counts[c] ? ' <small>new</small>' : ''} <small>ⓘ</small></button>`);
-    const left = `<span class="left">Left: ${v.pieces.road} roads · ${v.pieces.settlement} settlements · ${v.pieces.city} cities</span>`;
+    const left = `<span class="left">Left: ${v.pieces.road} roads${v.seafarers ? ` · ${v.pieces.ship} ships` : ''} · ${v.pieces.settlement} settlements · ${v.pieces.city} cities${v.seafarers ? `  ·  First to ${v.win} wins` : ''}</span>`;
     $('devs').innerHTML = (chips.length ? chips.join('') : '<span class="left">No development cards</span>') + left;
   }
 
@@ -635,18 +674,21 @@
     const busy = !!m().pending || v.owe || v.phase !== 'main' || !v.mine;
     const items = [
       { id: 'road', label: 'Road', cost: costs('road'), on: o.buildable.road && (v.phase === 'main' || v.phase === 'special'), fn: () => send({ t: 'want', piece: 'road' }) },
+      v.seafarers && { id: 'ship', label: 'Ship', cost: costs('ship'), on: o.buildable.ship && (v.phase === 'main' || v.phase === 'special'), fn: () => send({ t: 'want', piece: 'ship' }) },
       { id: 'settlement', label: 'Settlement', cost: costs('settlement'), on: o.buildable.settlement, fn: () => send({ t: 'want', piece: 'settlement' }) },
       { id: 'city', label: 'City', cost: costs('city'), on: o.buildable.city, fn: () => send({ t: 'want', piece: 'city' }) },
       { id: 'dev', label: 'Dev card', cost: costs('dev'), on: o.buyDev, fn: () => { act({ t: 'buyDev' }); buzz(15); } },
+      v.seafarers && { id: 'moveShip', label: 'Move ship', cost: '', on: o.moveShip && !busy, fn: () => send({ t: 'want', piece: 'moveShip' }) },
       { id: 'trade', label: 'Trade', cost: '', on: o.trade && !busy, fn: () => { if (S.sheet === 'trade' || S.sheet === 'bank') { S.sheet = null; draw(); } else { S.bank.give = null; openTrade(); } } },
       { id: 'play', label: 'Play card', cost: '', on: o.playable.length > 0 && v.phase === 'main', fn: () => { S.sheet = S.sheet === 'play' ? null : 'play'; draw(); } },
       v.phase === 'special'
         ? { id: 'end', label: 'Done', cost: '', on: o.passBuild && !m().pending, fn: () => { S.sheet = null; act({ t: 'passBuild' }); } }
         : { id: 'end', label: 'End turn', cost: '', on: o.endTurn && !m().pending, fn: () => { S.sheet = null; act({ t: 'endTurn' }); } },
-    ];
+    ].filter(Boolean);
     el.innerHTML = '';
     el.classList.toggle('idle', !v.mine || v.phase === 'over');
-    const why = o.buildWhy || {};
+    el.classList.toggle('sea', !!v.seafarers);
+    const why = Object.assign({}, o.buildWhy || {}, { moveShip: o.moveWhy });
     for (const it of items) {
       const b = document.createElement('button');
       b.className = `act act-${it.id}`;

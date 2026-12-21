@@ -43,21 +43,21 @@ function showIsland(board) {
   const scale = Math.max(g.reach.x / base.reach.x, g.reach.y / base.reach.y);
   world.setScale(scale);
   camera.setScale(scale);
-  sealife.setIsland(board.size);
+  sealife.setIsland(board);
   pieces = createPieces(world, island, fx);
   instantSync = true;
   glowKey = '';
 }
 // before a game: a sample island (the beginner layout) sits behind the lobby, the big
-// one while 5-6 players is ticked
+// one while 5-6 players is ticked, the one out at sea with Seafarers
 let sampleSize = null;
-function showSample(big) {
-  const size = big ? 'big' : 'base';
+function showSample(ex) {
+  const size = ex.fiveSix ? 'big' : ex.seafarers ? 'sea' : 'base';
   if (size === sampleSize) return;
   sampleSize = size;
-  showIsland(RULES.newGame({ seats: 4, layout: 'beginner', tokens: 'spiral', seed: 1, expansions: { fiveSix: big } }).board);
+  showIsland(RULES.newGame({ seats: 4, layout: 'beginner', tokens: 'spiral', seed: 1, expansions: { fiveSix: !!ex.fiveSix, seafarers: !!ex.seafarers } }).board);
 }
-showSample(false);
+showSample({});
 
 // ---- the overlay ------------------------------------------------------------------------
 const overlay = createOverlay($('hud'), {
@@ -84,6 +84,7 @@ const cine = createCutscenes({
   edge: (seat) => edgeOf(seat),
   turnEdge: () => (T.state && T.state.phase !== 'setup' ? edgeOf(T.state.turn) : null),
   sting: () => { if (MUSIC.on) MUSIC.sting('win'); else sfx.play('win'); }, // one jingle, not two
+  revealed: () => { if (island && T.state) sealife.setIsland(island.board); },
   winLine: (seat) => {
     const b = T.badges().find((x) => x.seat === seat);
     const vpc = vpCards(seat);
@@ -172,9 +173,20 @@ function story(e) {
         const text = cardsText(cards);
         if (text) overlay.float(+seat, `+ ${text}`);
       }
-      if (e.dice && e.dice[0] + e.dice[1] === 7) { overlay.banner('Seven! The robber wakes up', edgeOf(e.seat), '#ff8072'); sfx.play('robber'); }
-      else if (Object.keys(e.gains || {}).length) sfx.play('gain');
+      for (const [seat, n] of Object.entries(e.gold || {})) overlay.float(+seat, `+ ${n} gold: pick on your phone`);
+      if (e.dice && e.dice[0] + e.dice[1] === 7) {
+        overlay.banner(T.state && T.state.expansions && T.state.expansions.seafarers ? 'Seven! The robber or the pirate' : 'Seven! The robber wakes up', edgeOf(e.seat), '#ff8072');
+        sfx.play('robber');
+      } else if (Object.keys(e.gains || {}).length || Object.keys(e.gold || {}).length) sfx.play('gain');
       break;
+    case 'gold': overlay.float(e.seat, `+ ${cardsText(e.cards)}`); sfx.play('gain'); break;
+    case 'discover': cine.discover(e.seat, e.hex, e.terrain, e.token, e.gains); break;
+    case 'island':
+      // the new settlement goes up first, then the bonus
+      setTimeout(() => overlay.banner(`${nameOf(e.seat)} settles a new island  ·  +2 points`, edgeOf(e.seat), entry(e.seat) && entry(e.seat).color), Math.max(0, cine.eta() - 0.6) * 1000);
+      break;
+    case 'pirate': cine.pirate(e.hex, T.state.turn); break;
+    case 'moveShip': setTimeout(() => sfx.play('road'), 400); break;
     case 'gains':
       for (const [seat, cards] of Object.entries(e.gains || {})) { const text = cardsText(cards); if (text) overlay.float(+seat, `+ ${text}`); }
       sfx.play('gain');
@@ -182,7 +194,7 @@ function story(e) {
     case 'build':
       // settlements and cities get built on screen (not the quick setup ones)
       if (!e.setup && (e.piece === 'settlement' || e.piece === 'city')) cine.build(e.seat, e.piece, e.at);
-      else setTimeout(() => sfx.play(e.piece === 'road' ? 'road' : 'build'), 400); // when it lands
+      else setTimeout(() => sfx.play(e.piece === 'road' || e.piece === 'ship' ? 'road' : 'build'), 400); // when it lands
       break;
     case 'buyDev': overlay.float(e.seat, '+1 development card'); sfx.play('card'); break;
     case 'play': overlay.banner(`${nameOf(e.seat)} plays ${CARD[e.card] || 'a card'}`, edgeOf(e.seat), entry(e.seat) && entry(e.seat).color); sfx.play('card'); break;
@@ -274,15 +286,21 @@ function draw() {
   const key = human ? JSON.stringify([p.kind, p.spots, p.at, p.road, p.roadSpots]) : '';
   if (key !== glowKey) {
     glowKey = key;
-    const KIND = { settlement: 'vertex', city: 'vertex', road: 'edge', robber: 'hex' };
+    const KIND = { settlement: 'vertex', city: 'vertex', road: 'edge', ship: 'edge', robber: 'hex' };
     const color = human ? entry(p.seat).color : null;
     if (!human) island.setGlow(null);
     // setup: corners glow until one is picked, then the roads next to it
     else if (p.kind === 'setup') island.setGlow(p.at === null ? 'vertex' : 'edge', p.at === null ? p.spots : p.roadSpots, p.at === null ? null : p.road);
+    // moving a ship: the ships that can move glow, then where the picked one can sail
+    else if (p.kind === 'moveShip') island.setGlow('edge', p.at === null ? p.spots : p.roadSpots.concat([p.at]), p.at === null ? null : p.road === null ? p.at : p.road);
     else island.setGlow(KIND[p.kind], p.spots, p.at);
-    const piece = human && p.kind === 'setup' ? 'settlement' : human ? p.kind : null;
+    // a sea tile picked on a 7 is the pirate's
+    const seaHex = (h) => s.board.terrain[h] === 'sea';
+    let piece = !human ? null : p.kind === 'setup' ? 'settlement' : p.kind === 'moveShip' ? null : p.kind;
+    if (piece === 'robber' && p.at !== null && seaHex(p.at)) piece = 'pirate';
     pieces.ghost(human && p.at !== null ? piece : null, human ? p.at : null, color, 0);
-    pieces.ghost(human && p.kind === 'setup' && p.road !== null ? 'road' : null, human ? p.road : null, color, 1);
+    const second = human && p.road !== null ? (p.kind === 'setup' ? 'road' : p.kind === 'moveShip' ? 'ship' : null) : null;
+    pieces.ghost(second, human ? p.road : null, color, 1);
   }
 
   overlay.seats(T.badges(), { mode: 'game', active: a });
@@ -313,7 +331,10 @@ function drawOffer(s) {
 // ---- the lobby ----------------------------------------------------------------------------
 function drawLobby() {
   $('lobby').classList.remove('hidden');
-  showSample(!!T.opts.expansions.fiveSix);
+  showSample(T.opts.expansions);
+  $('lobby').querySelector('.tag').textContent = T.opts.expansions.seafarers
+    ? 'Build roads and towns, sail into the fog to find new islands, and race to 12 points.'
+    : 'Build roads and towns on a little island, trade with the table, and race to 10 points.';
   overlay.seats(T.seats.list.map((e) => Object.assign({}, e)), { mode: 'lobby' });
   const n = T.seats.list.length;
   const most = T.most();
@@ -336,8 +357,8 @@ function drawExpansions() {
   const menu = $('exp-menu');
   menu.innerHTML = '';
   for (const x of RULES.EXPANSIONS) {
-    // 5-6 players stays on while more than 4 are seated
-    const locked = x.id === 'fiveSix' && T.seats.list.length > 4;
+    // 5-6 players stays on while more than 4 are seated (and Seafarers can't come on)
+    const locked = (x.id === 'fiveSix' || x.id === 'seafarers') && T.seats.list.length > 4;
     const row = document.createElement('label');
     row.className = 'exp-item' + (locked ? ' locked' : '');
     const box = document.createElement('input');
@@ -349,7 +370,7 @@ function drawExpansions() {
     const name = document.createElement('b');
     name.textContent = x.name;
     const blurb = document.createElement('span');
-    blurb.textContent = locked ? `${x.blurb} On while more than 4 are playing.` : x.blurb;
+    blurb.textContent = !locked ? x.blurb : x.id === 'fiveSix' ? `${x.blurb} On while more than 4 are playing.` : `${x.blurb} Not with more than 4 at the table.`;
     text.append(name, blurb);
     row.append(box, text);
     menu.appendChild(row);

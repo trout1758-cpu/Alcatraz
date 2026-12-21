@@ -22,21 +22,20 @@ export function createSealife(world) {
   const ring = new THREE.CircleGeometry(1.45, 6);
   ring.rotateX(-Math.PI / 2);
   ring.rotateY(Math.PI / 6);
-  // the foam goes round whichever island is out (3-4 or 5-6 players)
-  let foam = null, foamSize = null;
-  function setIsland(size) {
-    size = size === 'big' ? 'big' : 'base';
-    if (size === foamSize) return;
-    foamSize = size;
+  // the foam goes round whichever island is out (3-4 or 5-6 players, or the land found at sea)
+  let foam = null, foamKey = null;
+  function setIsland(board) {
+    const size = board && board.size ? board.size : 'base';
+    const g = window.BOARD.graph(size);
+    const land = (h) => (board && board.terrain ? window.BOARD.isLand(board.terrain[h]) : true);
+    // every land tile at the water's edge: missing a neighbour, or next to sea or fog
+    const coastHexes = g.hexes.filter((h) => land(h.id) && (h.neighbors.length < 6 || h.neighbors.some((n) => !land(n)))).map((h) => h.id);
+    const key = size + coastHexes.join(',');
+    if (key === foamKey) return;
+    foamKey = key;
     if (foam) root.remove(foam);
     foam = new THREE.Group();
     root.add(foam);
-    const g = window.BOARD.graph(size);
-    const coastHexes = new Set();
-    for (const e of g.coast) for (const h of g.hexes) {
-      const ed = g.edges[e];
-      if (Math.hypot(h.x - ed.x, h.y - ed.y) < 0.95) coastHexes.add(h.id);
-    }
     for (const id of coastHexes) {
       const h = g.hexes[id];
       const m = new THREE.Mesh(ring, foamMat);
@@ -45,7 +44,7 @@ export function createSealife(world) {
       foam.add(m);
     }
   }
-  setIsland('base');
+  setIsland(null);
 
   // gulls: a few white birds circling, wings flapping
   const wingGeo = new THREE.BufferGeometry();

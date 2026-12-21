@@ -1,7 +1,8 @@
 // Settlers — the island: hex tiles with little low-poly scenery, number tokens,
-// harbors, and the glowing spots a player can tap.
+// harbors, and the glowing spots a player can tap. With Seafarers: open sea tiles (a
+// faint hex line on the water), fog banks over the islets, and gold fields.
 import * as THREE from '../vendor/three.module.min.js';
-import { toWorld } from './world.js';
+import { toWorld, SEA_Y } from './world.js';
 
 export const TILE_H = 0.22;   // how tall a tile stands
 const R = 0.985;              // the cream frame's radius (frames meet their neighbours)
@@ -16,6 +17,7 @@ const TERRAIN = {
   hills: { top: '#c2683f', side: '#6a4331' },
   mountains: { top: '#8d939b', side: '#545a62' },
   desert: { top: '#e6a75a', side: '#b77a3e' },
+  gold: { top: '#b98a3e', side: '#6a4b2a' },
 };
 // painted ground for each terrain: a base colour with soft blotches and, for sand, swirling
 // dune streaks. Drawn once per terrain and shared.
@@ -26,6 +28,7 @@ const PAINT = {
   hills: { base: '#b9653c', spots: ['#c97447', '#a65532', '#8f4a2c'], n: 60 },
   mountains: { base: '#8a8f94', spots: ['#9aa0a6', '#7a7f85', '#6d7a5c'], n: 60 },
   desert: { base: '#e6a75a', spots: ['#f0bd72', '#d8924a'], n: 20, swirl: true },
+  gold: { base: '#9c7a45', spots: ['#b08a4e', '#8a6a3a', '#c9a45a'], n: 60, stream: true },
 };
 const paintCache = new Map();
 function groundTexture(kind) {
@@ -54,6 +57,23 @@ function groundTexture(kind) {
         for (let px = 0; px <= 256; px += 4) { const py = y0 + dy + Math.sin(px * f + ph) * amp; if (px) x.lineTo(px, py); else x.moveTo(px, py); }
         x.stroke();
       }
+    }
+  }
+  if (P.stream) {
+    // a winding stream across the tile, with gold glinting in its bed
+    x.globalAlpha = 1;
+    x.lineCap = 'round';
+    for (const [w, col] of [[30, '#7a5a32'], [20, '#3f8fb0'], [9, '#78c3dc']]) {
+      x.strokeStyle = col; x.lineWidth = w;
+      x.beginPath();
+      for (let py = -10; py <= 266; py += 6) { const px = 128 + Math.sin(py * 0.035) * 46 + Math.sin(py * 0.011) * 20; if (py > -10) x.lineTo(px, py); else x.moveTo(px, py); }
+      x.stroke();
+    }
+    for (let i = 0; i < 70; i++) {
+      const py = rnd() * 256, px = 128 + Math.sin(py * 0.035) * 46 + Math.sin(py * 0.011) * 20 + (rnd() - 0.5) * 50;
+      x.globalAlpha = 0.6 + rnd() * 0.4;
+      x.fillStyle = rnd() < 0.5 ? '#ffd84a' : '#fff0a0';
+      x.beginPath(); x.arc(px, py, 1 + rnd() * 2.2, 0, Math.PI * 2); x.fill();
     }
   }
   x.globalAlpha = 1;
@@ -128,7 +148,16 @@ const GEO = {
   arm: new THREE.CylinderGeometry(0.016, 0.016, 0.07, 5),
   weed: new THREE.IcosahedronGeometry(0.045, 0),
   bush: new THREE.IcosahedronGeometry(0.06, 0),
+  nugget: new THREE.IcosahedronGeometry(0.03, 0),
+  boulder: new THREE.DodecahedronGeometry(0.1, 0),
+  sluice: new THREE.BoxGeometry(0.34, 0.03, 0.08),
+  pan: new THREE.CylinderGeometry(0.06, 0.045, 0.02, 12),
+  puff: new THREE.IcosahedronGeometry(0.3, 2),
+  seaLine: (() => { const g = new THREE.RingGeometry(0.93, 0.975, 6, 1); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI / 6); return g; })(),
 };
+const GOLD = new THREE.MeshStandardMaterial({ color: '#ffc935', metalness: 0.85, roughness: 0.28, emissive: '#a86a00', emissiveIntensity: 0.25, flatShading: true });
+const SEA_LINE = new THREE.MeshBasicMaterial({ color: '#d8f1f7', transparent: true, opacity: 0.22, depthWrite: false });
+const FOG = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, emissive: '#c4d3dc', emissiveIntensity: 0.45 });
 
 // a point inside the hex, away from the middle (the token) and the corners
 function spot(rnd, minR = 0.4, maxR = 0.68) {
@@ -271,6 +300,44 @@ function scenery(kind, rnd, top, movers, smoke) {
     weed.position.y = top + 0.045;
     g.add(weed);
     movers.push({ kind: 'roll', o: weed, phase: rnd() * 10 });
+  } else if (kind === 'gold') {
+    // a gold-panning creek: boulders flecked with nuggets, a wooden sluice and a pan
+    for (let i = 0; i < 4; i++) {
+      const [x, z] = spot(rnd, 0.42, 0.66);
+      const b = add(mesh(GEO.boulder, mat(['#7d7468', '#8c8273', '#6c645a'][i % 3])), x, z, 0.05);
+      b.scale.set(1 + rnd() * 0.4, 0.7 + rnd() * 0.3, 1 + rnd() * 0.3);
+      b.rotation.y = rnd() * 6;
+      for (let k = 0; k < 3; k++) {
+        const n = add(mesh(GEO.nugget, GOLD, false), x + (rnd() - 0.5) * 0.14, z + (rnd() - 0.5) * 0.14, 0.09 + rnd() * 0.03);
+        movers.push({ kind: 'twinkle', o: n, phase: rnd() * 6 });
+      }
+    }
+    const [sx, sz] = spot(rnd, 0.5, 0.58);
+    const sl = add(mesh(GEO.sluice, mat('#9a7048')), sx, sz, 0.05);
+    sl.rotation.y = Math.atan2(sx, sz) + Math.PI / 2;
+    sl.rotation.z = 0.12;
+    for (const d of [-0.12, 0.12]) { const pst = mesh(GEO.post, mat('#7a5634')); pst.scale.set(0.7, 0.35, 0.7); pst.position.set(sx + Math.cos(sl.rotation.y) * d, top + 0.02, sz - Math.sin(sl.rotation.y) * d); g.add(pst); }
+    const [px, pz] = spot(rnd, 0.4, 0.5);
+    add(mesh(GEO.pan, mat('#5b5048')), px, pz, 0.012);
+    for (let i = 0; i < 4; i++) add(mesh(GEO.nugget, GOLD, false), px + (rnd() - 0.5) * 0.05, pz + (rnd() - 0.5) * 0.05, 0.03).scale.setScalar(0.5);
+    for (let i = 0; i < 5; i++) { const [x, z] = spot(rnd, 0.3, 0.7); add(mesh(GEO.tuft, mat('#7d9a45'), false), x, z, 0.02); }
+  }
+  return g;
+}
+
+// a fog bank: soft clouds drifting low over a tile nobody has found yet
+function fogBank(rnd, movers) {
+  const g = new THREE.Group();
+  const n = 9;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + rnd() * 0.4, r = i === 0 ? 0 : 0.35 + rnd() * 0.3;
+    const p = mesh(GEO.puff, FOG);
+    const sc = 0.75 + rnd() * 0.6;
+    p.scale.set(sc, sc * 0.6, sc);
+    p.position.set(Math.cos(a) * r, 0.12 + rnd() * 0.18, Math.sin(a) * r);
+    p.userData.home = p.position.clone();
+    g.add(p);
+    movers.push({ kind: 'drift', o: p, phase: rnd() * 6 });
   }
   return g;
 }
@@ -346,9 +413,28 @@ export function buildIsland(world, board, fx = null) {
 
   // the island's sandy foot, just under the tiles where they meet the sea
   const footGeo = keep(new THREE.CylinderGeometry(R + 0.06, R + 0.16, 0.3, 6));
+  const fogs = [];  // hex id -> its fog bank (Seafarers)
+  let faceAngle = 0, faceTarget = 0;
 
-  for (const h of g.hexes) {
-    const kind = board.terrain[h.id];
+  // a sea tile is just a faint hex on the water; a fog tile is a cloud bank over the water
+  function waterTile(h, kind) {
+    const tile = new THREE.Group();
+    tile.position.copy(toWorld(h.x, h.y));
+    const line = new THREE.Mesh(GEO.seaLine, SEA_LINE);
+    line.position.y = SEA_Y + 0.075;
+    line.renderOrder = 1;
+    tile.add(line);
+    if (kind === 'fog') {
+      const bank = fogBank(rand(h.id * 13 + 5), movers);
+      bank.position.y = SEA_Y;
+      tile.add(bank);
+      fogs[h.id] = bank;
+    }
+    tile.userData = { hex: h.id };
+    return tile;
+  }
+
+  function landTile(h, kind) {
     const tile = new THREE.Group();
     tile.position.copy(toWorld(h.x, h.y));
     // a cream board frame with an engraved line, and the terrain slab standing in it
@@ -376,9 +462,47 @@ export function buildIsland(world, board, fx = null) {
       tok.position.y = TILE_H - 0.03;
       tile.add(tok);
       tokens.push(tok);
+      tok.rotation.y = faceAngle + Math.PI / 2;
     }
     tile.userData = { hex: h.id };
+    return tile;
+  }
+
+  function makeTile(h) {
+    const kind = board.terrain[h.id];
+    const tile = kind === 'sea' || kind === 'fog' ? waterTile(h, kind) : landTile(h, kind);
+    tiles[h.id] = tile;
     root.add(tile);
+    return tile;
+  }
+  for (const h of g.hexes) makeTile(h);
+
+  // Seafarers: the fog lifts off a tile. Its clouds are handed back (still in the scene) for
+  // a cutscene to blow away, then pass them to dropFog; the tile is built at once.
+  function reveal(hex, terrain, token) {
+    const h = g.hexes[hex];
+    board.terrain[hex] = terrain;
+    board.tokens[hex] = token;
+    const old = tiles[hex];
+    const fog = fogs[hex] || null;
+    fogs[hex] = null;
+    if (fog) { const at = new THREE.Vector3(); fog.getWorldPosition(at); root.add(fog); fog.position.copy(at); }
+    if (old) {
+      root.remove(old);
+      old.traverse((o) => { const i = tokens.indexOf(o); if (i >= 0) tokens.splice(i, 1); });
+    }
+    for (let i = movers.length - 1; i >= 0; i--) {
+      let o = movers[i].o, inOld = false;
+      while (o) { if (o === old) { inOld = true; break; } o = o.parent; }
+      if (inOld) movers.splice(i, 1);
+    }
+    const tile = makeTile(h);
+    return { tile, fog };
+  }
+  function dropFog(fog) {
+    if (!fog) return;
+    root.remove(fog);
+    for (let i = movers.length - 1; i >= 0; i--) if (movers[i].o.parent === fog) movers.splice(i, 1);
   }
 
   // harbors: a round sign in the water whose rim touches the coast between the two corners
@@ -495,7 +619,6 @@ export function buildIsland(world, board, fx = null) {
   }
 
   // tokens and signs turn to face whoever's turn it is
-  let faceAngle = 0, faceTarget = 0;
   function faceEdge(edge) { faceTarget = [0, -Math.PI / 2, Math.PI, Math.PI / 2][edge] || 0; }
 
   const off = world.onFrame((t, dt) => {
@@ -514,6 +637,13 @@ export function buildIsland(world, board, fx = null) {
         const on = c < 0.45;
         m.o.visible = on;
         if (on) { const a = c / 0.45; m.o.position.x = -0.62 + a * 1.24; m.o.position.z = 0.42 + Math.sin(a * 9) * 0.03; m.o.rotation.z = -a * 20; }
+      } else if (m.kind === 'twinkle') {
+        m.o.scale.setScalar(1 + Math.max(0, Math.sin(t * 2.3 + m.phase * 3)) * 0.35);
+      } else if (m.kind === 'drift') {
+        const h = m.o.userData.home;
+        m.o.position.x = h.x + Math.sin(t * 0.35 + m.phase) * 0.06;
+        m.o.position.z = h.z + Math.cos(t * 0.3 + m.phase) * 0.06;
+        m.o.position.y = h.y + Math.sin(t * 0.6 + m.phase) * 0.02;
       }
     }
     // kilns smoke now and then
@@ -524,6 +654,7 @@ export function buildIsland(world, board, fx = null) {
     // tiles whose number came up rise and glow
     for (const [hex, start] of pulses) {
       const a = (t - start) / 1.6;
+      if (!tiles[hex]) { pulses.delete(hex); continue; }
       if (a >= 1) { tiles[hex].position.y = 0; if (faces[hex]) faces[hex].emissiveIntensity = 0; pulses.delete(hex); continue; }
       tiles[hex].position.y = Math.sin(Math.min(1, a * 2) * Math.PI) * 0.08;
       if (faces[hex]) faces[hex].emissiveIntensity = 0.9 * Math.sin(a * Math.PI);
@@ -543,5 +674,17 @@ export function buildIsland(world, board, fx = null) {
     for (const x of own) x.dispose();
   }
 
-  return { root, dispose, pulse, tiles, vertexPos, edgePos, hexPos, edgeAngle, setGlow, pick, hexAt, faceEdge, get glowing() { return glowing; } };
+  // where a ship floats on an edge: on the water, nudged off the coast toward the sea side
+  function shipPos(id, h = SEA_Y + 0.05) {
+    const e = g.edges[id];
+    const wet = e.hexes.filter((x) => !window.BOARD.isLand(board.terrain[x]));
+    let dx = 0, dy = 0;
+    if (e.hexes.length === 2 && wet.length === 1) { const w = g.hexes[wet[0]]; dx = w.x - e.x; dy = w.y - e.y; }
+    else if (e.hexes.length === 1) { const w = g.hexes[e.hexes[0]]; dx = e.x - w.x; dy = e.y - w.y; }
+    const d = Math.hypot(dx, dy) || 1;
+    const k = dx || dy ? 0.2 / d : 0;
+    return toWorld(e.x + dx * k, e.y + dy * k, h);
+  }
+
+  return { root, board, dispose, pulse, tiles, vertexPos, edgePos, hexPos, edgeAngle, shipPos, setGlow, pick, hexAt, faceEdge, reveal, dropFog, get glowing() { return glowing; } };
 }

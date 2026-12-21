@@ -2,7 +2,7 @@
 
 *Part of the [Harris Party Pack](../../README.md).*
 
-A tabletop island trading game for **3 or 4 players** (or **5 or 6** with the 5–6 player expansion), using the classic base rules for building on a hex-tile island. The tablet lies **flat in the middle of the table** and shows a 3D island everyone builds on. **Your phone is your hand of cards**: nobody else can see what you hold.
+A tabletop island trading game for **3 or 4 players** (or **5 or 6** with the 5–6 player expansion, or out at sea with **Seafarers**), using the classic base rules for building on a hex-tile island. The tablet lies **flat in the middle of the table** and shows a 3D island everyone builds on. **Your phone is your hand of cards**: nobody else can see what you hold.
 
 ## Setting up the table
 
@@ -28,9 +28,18 @@ A tabletop island trading game for **3 or 4 players** (or **5 or 6** with the 5�
 
 ## Expansions
 
-Expansions are boxes to tick in the lobby's **Expansions** dropdown. So far there is one:
+Expansions are boxes to tick in the lobby's **Expansions** dropdown. So far there are two:
 
 - **5–6 players.** Turns on by itself when a fifth player sits down (and can't be unticked while more than 4 are seated); it can also be ticked for 3 or 4 players who want the big island. The island has **30 tiles in rows of 3-4-5-6-5-4-3** with two deserts, 28 number tokens and **11 harbors**; the bank holds **24** of each card and there are **34** development cards (6 more knights, and one more road building, year of plenty and monopoly). After each turn there's a **special build**: every other player in turn order may build or buy a development card (no trading, no playing cards), then taps **Done** on their phone. The tablet shows "*name* may build" for people; CPUs build or pass by themselves. Nobody wins in a special build: you win as soon as your own turn comes round. The turn timer and the badge's **Skip** also work on a special builder.
+
+- **Seafarers** (3 or 4 players; it and 5–6 players don't go together yet, and a fifth player at the table turns it off). The usual island sits in **open sea**, 9 tiles across and 7 deep, with **fog banks** over 14 tiles round it: four islets of three in the corners and one tile at each end of the middle row. You set up on the home island as usual, and **12 points** win.
+  - **Ships** (🌲 wood + 🐑 wool, 15 each) are roads on the water: they go on any edge with water on one side (the board's rim counts as water), out from a coastal settlement or city or from the end of your own ships. A line of roads and a line of ships only join at your own settlement or city, both for building and for the **longest trade route** (roads and ships counted together, still "Longest road" on the badge).
+  - **Move ship:** once on your turn, one ship at the open end of a line (not built this turn, not beside the pirate) can sail to any other spot a new ship could go. Tap **Move ship**, tap a glowing ship on the tablet, tap where it goes, Confirm.
+  - **The fog:** a road or ship touching a fog tile turns it over, with a **"Land ho!"** cutscene: the clouds blow away and the tile rises out of the sea. Under the fog are 2 forests, 2 pastures, 2 fields, 1 hills, 2 mountains, **2 gold fields** and 3 open sea, in random order, with number tokens 3 4 4 5 5 6 8 9 10 10 11. Land pays its finder one card of it (gold: one card of their choice); open sea pays nothing.
+  - **Gold fields** pay any resource: when one comes up, each player with a building on it picks their cards on their phone (1 per settlement, 2 per city) before the turn goes on. A phone that's away has them picked after 30 seconds.
+  - **The pirate:** on a 7 (or a knight), tap a land tile for the robber or a sea tile for the **pirate**. He starts off the board, sails in with a cutscene, darkens his tile, blocks building and moving ships on its six edges, and robs someone with a ship there.
+  - **New islands:** your first settlement on each island other than the home island is worth **2 more points** (a banner says so; the badge's points include it).
+  - Road building can place ships too (**Place a ship instead** on the phone). CPUs sail toward the fog and new coasts and pick gold, but leave the pirate alone and never move ships.
 
 **Adding an expansion:** add it to `RULES.EXPANSIONS` in `js/rules.js` (id, name, blurb); the lobby dropdown lists it, `T.opts.expansions[id]` holds the tick, and `RULES.newGame` gets it in `opts.expansions`. The game remembers its expansions in `state.expansions`.
 
@@ -57,11 +66,11 @@ web/games/settlers/
   index.html, css/tablet.css   the tablet page
   js/tablet.js                 connects the referee to the 3D view and the phones
   js/table.js                  the referee: seats, turns, CPUs, timers, reconnects (no DOM)
-  js/rules.js, js/board.js     the rules and the islands, 3-4 and 5-6 players (no DOM; tested in test/settlers)
+  js/rules.js, js/board.js     the rules and the islands, 3-4 and 5-6 players and Seafarers' sea (no DOM; tested in test/settlers)
   js/cpu.js, js/seats.js       the CPU player and who sits where
   js/rig.js, js/edges.js, js/dicepath.js   camera, edge layout and dice paths (tested)
   js/view/                     three.js island, pieces, camera, dice, overlay, sounds
-  js/view/cutscene.js          the cutscenes: borrows the camera, holds the CPUs, tap to skip
+  js/view/cutscene.js          the cutscenes (incl. Seafarers' discovery and pirate): borrows the camera, holds the CPUs, tap to skip
   js/vendor/three.module.min.js   three.js 0.187.0 (MIT, see LICENSE-three.txt)
   pad/                         the phone page
 ```
