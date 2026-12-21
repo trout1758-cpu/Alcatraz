@@ -1,0 +1,9 @@
+{
+  "name": "Game of Farms",
+  "short_name": "Game of Farms",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#a8322a",
+  "theme_color": "#a8322a",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

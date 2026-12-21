@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#a8322a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<title>Game of Farms</title>
+<link rel="stylesheet" href="pad.css">
+</head>
+<body>
+
+<section id="join" class="screen">
+  <h1 class="logo">Game of <span>Farms</span></h1>
+  <p class="tag">Roll through the farm year and grow your farm.</p>
+  <form id="join-form">
+    <label for="name">Your name</label>
+    <input id="name" maxlength="16" autocomplete="nickname" placeholder="Name" required>
+    <button class="big" type="submit">Join</button>
+  </form>
+</section>
+
+<section id="wait" class="screen hidden">
+  <h1 class="logo">Game of <span>Farms</span></h1>
+  <p class="you-line"><span id="you-dot" class="dot"></span><span id="you-line-text"></span></p>
+  <form id="rename-form" class="rename">
+    <input id="rename" maxlength="16" aria-label="Change your name">
+    <button class="seg" type="submit">Rename</button>
+  </form>
+  <h3>Farmers</h3>
+  <ol id="who"></ol>
+  <p id="goal-line" class="dim"></p>
+  <button id="start" class="big hidden">Start</button>
+  <p id="wait-text" class="dim"></p>
+  <details class="howto">
+    <summary>How to play</summary>
+    <ul>
+      <li>One lap of the board is one year. Roll on your phone and watch your truck on the TV.</li>
+      <li>Every harvest you pass pays you for each field or head of cattle you own. Then a bill comes.</li>
+      <li>Deal cards let you buy land, cattle and machines with 20% down. The bank lends the rest at 10% a year.</li>
+      <li>The first farm worth the goal wins.</li>
+    </ul>
+  </details>
+</section>
+
+<section id="claim" class="screen hidden">
+  <h1 class="logo">Game of <span>Farms</span></h1>
+  <h3>Are you one of these?</h3>
+  <p class="dim">The game has started. Tap your farm to pick up where you left off, or take over a CPU's farm.</p>
+  <div id="claim-list" class="claim-list"></div>
+  <button id="just-watch" class="seg">Just watch</button>
+</section>
+
+<section id="game" class="screen hidden">
+  <header class="me">
+    <div class="me-top"><span id="me-dot" class="dot"></span><b id="me-name"></b><span id="me-when" class="dim"></span></div>
+    <div class="worth"><span id="me-worth"></span><small id="me-goal"></small></div>
+    <div class="bar"><i id="me-bar"></i></div>
+    <div class="cashline"><span>Cash <b id="me-cash"></b></span><span>Loan <b id="me-loan"></b></span></div>
+  </header>
+
+  <div class="act" id="act">
+    <button id="roll" class="big hidden">Roll</button>
+    <button id="end" class="big hidden">End turn</button>
+    <button id="look" class="seg look-btn hidden">👀 Look around</button>
+    <p id="status" class="status"></p>
+  </div>
+
+  <nav class="tabs" role="tablist">
+    <button data-tab="farm" class="on">My farm</button>
+    <button data-tab="deals">Deals <span id="deal-n"></span></button>
+    <button data-tab="bank">Bank</button>
+    <button data-tab="all">Everyone</button>
+  </nav>
+
+  <div id="tab-farm" class="tab"></div>
+  <div id="tab-deals" class="tab hidden"></div>
+  <div id="tab-bank" class="tab hidden">
+    <div class="bank-card">
+      <p>You owe the bank <b id="bank-loan"></b>. It lends up to <b id="bank-limit"></b>, and charges 10% at every New Year.</p>
+      <p class="dim" id="bank-note"></p>
+      <div class="bank-row"><span>Borrow</span><button class="seg" data-borrow="1000">$1,000</button><button class="seg" data-borrow="5000">$5,000</button></div>
+      <div class="bank-row"><span>Pay back</span><button class="seg" data-repay="1000">$1,000</button><button class="seg" data-repay="5000">$5,000</button><button class="seg" data-repay="all">All I can</button></div>
+    </div>
+  </div>
+  <div id="tab-all" class="tab hidden"></div>
+</section>
+
+<section id="over" class="screen hidden">
+  <h1 class="logo">Game of <span>Farms</span></h1>
+  <h2 id="over-title"></h2>
+  <div id="over-list" class="all-list"></div>
+  <div id="over-buttons" class="over-buttons hidden">
+    <button id="again" class="big">Play again</button>
+    <button id="to-lobby" class="seg">Back to lobby</button>
+  </div>
+  <p id="over-wait" class="dim"></p>
+</section>
+
+<div id="tray" class="tray hidden" aria-label="The die: drag it, shake it, and flick it up off the top">
+  <div class="tray-hint">Shake the die, then flick it up to the TV</div>
+  <div class="die" id="die"></div>
+  <div class="tray-foot"><button id="tray-back" class="seg">Back</button><button id="tray-roll" class="seg">Or tap to roll</button></div>
+</div>
+
+<div id="pad" class="lookpad hidden" aria-label="Look around: drag to turn the board, pinch to zoom">
+  <p class="pad-hint">Drag to turn the board on the TV.<br>Pinch to zoom in and out.</p>
+  <div class="pad-ring" aria-hidden="true"></div>
+  <button id="pad-done" class="big">Done</button>
+</div>
+
+<div id="msg" class="overlay hidden"><div class="card"><h2 id="msg-title"></h2><p id="msg-text"></p><button id="msg-retry" class="big">Try again</button></div></div>
+<div id="offline" class="offline hidden">Reconnecting…</div>
+
+<script src="../../../shared/phone.js"></script>
+<script src="../js/cards.js"></script>
+<script src="../js/rules.js"></script>
+<script src="../js/art.js"></script>
+<script src="pad.js"></script>
+</body>
+</html>

@@ -1,0 +1,156 @@
+/* Game of Farms — a farmer's phone. */
+@font-face { font-family: 'Abril Fatface'; src: url('../../../shared/fonts/abril-fatface.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Rubik'; src: url('../../../shared/fonts/rubik-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Rubik'; src: url('../../../shared/fonts/rubik-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Rubik'; src: url('../../../shared/fonts/rubik-800.woff2') format('woff2'); font-weight: 800; font-display: swap; }
+:root { --barn: #a8322a; --barn-dark: #6e1d17; --cream: #f7eed6; --ink: #2b2118; --dim: #6d5c49; --gold: #e8b23e; --good: #2f8a3c; --bad: #b8322a; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; margin: 0; }
+body {
+  font: 16px/1.4 Rubik, system-ui, sans-serif; color: var(--ink); overflow: hidden; overscroll-behavior: none;
+  background: linear-gradient(180deg, #a9d6ee 0, #d4ecf4 30%, #e9f1d8 100%) fixed;
+  -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none;
+}
+h1, h2, h3 { margin: 0; line-height: 1.1; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; }
+button:disabled { cursor: default; opacity: .45; }
+button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.hidden { display: none !important; }
+.dim { color: var(--dim); }
+.small { font-size: 13px; }
+.big { background: var(--barn); color: #fff; font-weight: 800; border-radius: 14px; padding: 16px 22px; font-size: 20px; box-shadow: 0 4px 0 var(--barn-dark); }
+.big:not(:disabled):active { transform: translateY(2px); box-shadow: 0 2px 0 var(--barn-dark); }
+.seg { background: #fff8e6; border-radius: 10px; padding: 10px 14px; font-weight: 600; box-shadow: 0 2px 0 #0002, inset 0 0 0 2px #e0cfa6; min-height: 44px; }
+.seg.armed { background: var(--bad); color: #fff; box-shadow: none; }
+.screen { position: fixed; inset: 0; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); overflow-y: auto; }
+.dot { width: 16px; height: 16px; border-radius: 50%; display: inline-block; flex: none; box-shadow: 0 0 0 2px #0002; }
+.ico { width: 30px; height: 30px; flex: none; }
+
+/* ---- join, lobby, claim ---- */
+.logo { font: 400 46px/1 'Abril Fatface', Georgia, serif; color: var(--barn); margin-top: 3vh; text-shadow: 0 2px 0 #fff8; }
+.logo span { color: #b07d12; }
+.tag { font-weight: 600; margin: 12px 0 0; }
+form { display: grid; gap: 10px; margin-top: 4vh; max-width: 480px; }
+label { font-weight: 600; }
+input { font: inherit; font-size: 18px; padding: 14px; border-radius: 10px; border: 0; background: #fffdf5; color: var(--ink); -webkit-user-select: text; user-select: text; box-shadow: inset 0 2px 4px #0002; }
+.you-line { display: flex; align-items: center; gap: 10px; font-size: 18px; margin: 3vh 0 0; }
+.rename { grid-template-columns: minmax(0, 1fr) auto; margin-top: 12px; }
+#wait h3, #claim h3 { margin: 3.5vh 0 10px; font-size: 20px; }
+#who { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); max-width: 640px; }
+#who li { display: flex; align-items: center; gap: 8px; background: var(--cream); border-radius: 8px; padding: 10px 12px; font-weight: 600; }
+#who li small { font-weight: 400; color: var(--dim); }
+#who li.off { opacity: .5; }
+#goal-line { margin: 14px 0; }
+#start { width: 100%; max-width: 480px; margin-top: 6px; }
+.howto { margin-top: 3vh; background: var(--cream); border-radius: 10px; padding: 12px 14px; max-width: 480px; }
+.howto summary { font-weight: 600; cursor: pointer; }
+.howto ul { margin: 10px 0 0; padding-left: 1.2em; }
+.howto li { margin: .4em 0; }
+.claim-list { display: grid; gap: 10px; margin: 16px 0; max-width: 480px; }
+.claim { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 10px; text-align: left; background: var(--cream); border-radius: 12px; padding: 14px; box-shadow: 0 2px 0 #0002; }
+.claim small { grid-column: 2; color: var(--dim); }
+
+/* ---- the game ---- */
+#game { display: flex; flex-direction: column; gap: 12px; padding-top: max(12px, env(safe-area-inset-top)); }
+.me { background: var(--cream); border-radius: 16px; padding: 12px 14px; box-shadow: 0 4px 12px #0002; border: 2px solid #e0cfa6; }
+.me-top { display: flex; align-items: center; gap: 8px; font-size: 17px; }
+.me-top .dim { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.worth { margin-top: 6px; }
+#me-worth { font: 400 34px/1 'Abril Fatface', serif; }
+#me-goal { color: var(--dim); font-size: 15px; }
+.bar { height: 8px; background: #0001; border-radius: 4px; margin: 8px 0; overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 4px; transition: width .4s; }
+.cashline { display: flex; justify-content: space-between; color: var(--dim); }
+.cashline b { color: var(--ink); }
+#game.watch .me .worth, #game.watch .me .bar, #game.watch .me .cashline { display: none; }
+
+.act { display: grid; gap: 8px; }
+.act .big { width: 100%; font-size: 24px; padding: 20px; }
+.act.mine .big { animation: nudge 1.6s ease-in-out infinite; }
+@keyframes nudge { 50% { transform: scale(1.02); } }
+.status { margin: 0; text-align: center; font-weight: 600; color: #3d4a2a; }
+
+.tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: #ffffff80; border-radius: 12px; padding: 4px; }
+.tabs button { padding: 10px 4px; border-radius: 9px; font-weight: 600; font-size: 14px; color: var(--dim); }
+.tabs button.on { background: var(--barn); color: #fff; }
+.tab { display: grid; gap: 10px; align-content: start; }
+.empty { text-align: center; padding: 20px; }
+
+.owns { display: grid; gap: 8px; }
+.own { display: flex; align-items: center; gap: 12px; background: var(--cream); border-radius: 12px; padding: 10px 12px; }
+.own .ico { width: 40px; height: 40px; }
+.own span { display: grid; }
+.own small { color: var(--dim); }
+.notes { margin: 0; padding: 10px 14px 10px 30px; background: #ffffffa0; border-radius: 12px; }
+.notes li { margin: .3em 0; }
+.notes li.up { color: var(--good); font-weight: 600; }
+.notes li.down { color: var(--bad); font-weight: 600; }
+
+.deal { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; background: #fffdf5; border-radius: 14px; padding: 12px; border: 2px solid #c7d9b5; box-shadow: 0 3px 8px #0002; }
+.deal-pics { display: grid; gap: 4px; align-content: start; }
+.deal-pics .ico { width: 44px; height: 44px; }
+.deal-body { display: grid; gap: 3px; }
+.deal-body > b { font-size: 18px; }
+.deal-body small { color: var(--dim); }
+.deal-price { font-weight: 800; font-size: 17px; margin-top: 4px; }
+.deal-price .dim { font-weight: 400; font-size: 14px; }
+.why { margin: 4px 0 0; color: var(--bad); font-size: 14px; }
+.why.later { color: var(--dim); }
+.deal-btns { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.small-big { padding: 10px 22px; font-size: 17px; }
+
+.bank-card { background: var(--cream); border-radius: 14px; padding: 14px; display: grid; gap: 10px; }
+.bank-card p { margin: 0; }
+.bank-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bank-row span { width: 72px; font-weight: 600; }
+
+.all-list { display: grid; gap: 8px; margin-top: 8px; }
+.farm-row { display: grid; grid-template-columns: 1.4em auto minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; background: var(--cream); border-radius: 12px; padding: 10px 12px; border: 2px solid transparent; }
+.farm-row.now { border-color: var(--gold); }
+.farm-row .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.farm-row .nm small { color: var(--dim); font-weight: 400; }
+.farm-row .w { font-weight: 800; }
+.farm-row .mini { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; color: var(--dim); font-size: 14px; }
+.farm-row .mini .ico { width: 20px; height: 20px; vertical-align: -5px; }
+
+/* ---- the end ---- */
+#over h2 { font: 400 34px/1.1 'Abril Fatface', serif; margin: 3vh 0 8px; color: var(--barn); }
+.over-buttons { display: grid; gap: 10px; margin-top: 18px; max-width: 480px; }
+
+/* ---- messages ---- */
+.overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: #0008; padding: 20px; }
+.overlay .card { background: var(--cream); border-radius: 16px; padding: 22px; max-width: 420px; display: grid; gap: 12px; }
+.offline { position: fixed; left: 50%; top: max(10px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 45; background: var(--ink); color: #fff; padding: 8px 16px; border-radius: 999px; font-weight: 600; }
+
+@media (min-width: 760px) {
+  #game { max-width: 720px; margin: 0 auto; }
+}
+
+.look-btn { width: 100%; }
+
+/* ---- the die tray: shake, then flick up off the top of the phone ---- */
+.tray {
+  position: fixed; left: 0; right: 0; bottom: 0; top: 22%; z-index: 30; touch-action: none;
+  background: radial-gradient(90% 70% at 50% 60%, #7a5530, #4a2f18); border-radius: 26px 26px 0 0; box-shadow: 0 -10px 30px #0008, inset 0 0 0 5px #a8322a;
+}
+.tray::before { /* straw on the tray floor */
+  content: ''; position: absolute; inset: 14px; border-radius: 20px; opacity: .35;
+  background: repeating-linear-gradient(105deg, #e2b44a 0 2px, #0000 2px 9px), repeating-linear-gradient(70deg, #f6d98b 0 1px, #0000 1px 13px);
+}
+.tray-hint { position: absolute; top: 22px; left: 0; right: 0; text-align: center; font: 400 26px/1.2 'Abril Fatface', serif; color: #fff3c4; text-shadow: 0 2px 0 #0006; padding: 0 20px; }
+.tray-hint::before { content: '⇡'; display: block; font: 700 38px/1 Rubik, sans-serif; animation: bob 1.2s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(-8px); } }
+.die {
+  position: absolute; left: 50%; top: 52%; width: 92px; height: 92px; margin: -46px 0 0 -46px; border-radius: 18px; background: #fffdf6;
+  box-shadow: inset 0 -7px 0 #e6dcc4, 0 14px 22px #0008; display: grid; grid-template-columns: repeat(3, 1fr); padding: 12px; gap: 2px; pointer-events: none;
+}
+.die i { display: block; border-radius: 50%; margin: 4px; }
+.die i.on { background: var(--barn); }
+.tray.flying .die { transition: transform .55s cubic-bezier(.3, .6, .4, 1); }
+.tray-foot { position: absolute; left: 0; right: 0; bottom: calc(18px + env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 12px; }
+
+/* ---- Look around: the phone becomes a touchpad for the TV's camera ---- */
+.lookpad { position: fixed; inset: 0; z-index: 30; touch-action: none; background: radial-gradient(80% 60% at 50% 45%, #3d5a2a, #1d2a14); color: #fff; display: grid; place-items: center; }
+.pad-hint { position: absolute; top: max(28px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; font-size: 18px; line-height: 1.5; opacity: .9; }
+.pad-ring { width: 62vmin; height: 62vmin; border-radius: 50%; border: 3px dashed #ffffff55; }
+#pad-done { position: absolute; bottom: calc(24px + env(safe-area-inset-bottom)); left: 24px; right: 24px; }

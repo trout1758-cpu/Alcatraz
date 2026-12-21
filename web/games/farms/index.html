@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Game of Farms</title>
+<link rel="stylesheet" href="../../shared/pack.css">
+<link rel="stylesheet" href="css/tv.css">
+</head>
+<body>
+
+<section id="lobby" class="screen pack-lobby">
+  <div class="lobby-left">
+    <h1 class="logo"><span>Game of</span> <span>Farms</span></h1>
+    <p class="tag">Roll your way through the farm year. Bring in the harvests, pay the bills, buy more land, and be the first to grow your farm to the goal.</p>
+    <ol class="how">
+      <li><b>One lap is one year.</b> Roll on your phone and your truck drives through the months on the TV.</li>
+      <li><b>Harvests pay.</b> Every hay cutting, wheat or corn harvest, apple picking and cattle sale you pass pays you for each field or head you own. Then the bill comes.</li>
+      <li><b>Grow the farm.</b> Deal cards let you buy land, cattle and machines with 20% down. The bank lends the rest, and wants 10% a year.</li>
+    </ol>
+  </div>
+  <div class="lobby-right">
+    <div class="join">
+      <canvas id="qr" width="220" height="220"></canvas>
+      <div>
+        <h2>Scan to join</h2>
+        <p>Phones on the same Wi-Fi scan the code, or open:</p>
+        <p id="join-url" class="url">…</p>
+        <p id="join-warn" class="warn hidden">Phones can't join from this window. Start the pack with <b>start-game</b> so the phone server runs.</p>
+      </div>
+    </div>
+    <h3>Farmers <span id="count">0 / 6</span></h3>
+    <ol id="slots"></ol>
+    <div class="options">
+      <button id="add-cpu" class="seg">+ Add a CPU farmer</button>
+      <div class="goal" role="radiogroup" aria-label="Goal">
+        <span>Goal</span>
+        <button class="seg" data-goal="quick">$100k<small>quick</small></button>
+        <button class="seg" data-goal="standard">$200k<small>standard</small></button>
+        <button class="seg" data-goal="long">$300k<small>long</small></button>
+      </div>
+    </div>
+    <button id="start" class="big" disabled data-first>Start</button>
+    <p class="hint" id="start-hint">Waiting for farmers. You need 2 to 6.</p>
+  </div>
+</section>
+
+<section id="play" class="screen hidden">
+  <!-- the 3D board (or, where a screen can't do 3D, the flat one below) -->
+  <canvas id="world" class="world hidden"></canvas>
+  <div id="hud" class="hud hidden">
+    <div class="hud-top"><div class="mini-logo">Game of Farms</div><div id="year3" class="year"></div></div>
+    <div id="banner" class="banner hidden"></div>
+    <div id="look-tag" class="look-tag hidden">👀 Looking around</div>
+  </div>
+  <div id="board" class="board"></div>
+  <div id="middle" class="middle">
+    <div class="sky" aria-hidden="true"></div>
+    <header class="mid-top">
+      <div class="mini-logo">Game of Farms</div>
+      <div id="year" class="year"></div>
+    </header>
+    <div class="mid-body">
+      <div id="stage" class="stage"></div>
+      <div id="farms" class="farms"></div>
+    </div>
+  </div>
+  <div id="tokens" class="tokens"></div>
+</section>
+
+<section id="over" class="screen hidden">
+  <div class="final">
+    <p class="headline" id="win-name"></p>
+    <p class="subline" id="win-sub"></p>
+    <div id="standings" class="standings"></div>
+    <div class="end-buttons" id="end-buttons"></div>
+  </div>
+</section>
+
+<template id="rules">
+  <p>Everyone starts with a small farm: 10 acres of hay, 10 acres of wheat, $5,000 cash and a $5,000 loan. The first farmer whose farm is worth the goal wins.</p>
+  <h3>Your turn</h3>
+  <ol>
+    <li><b>Roll</b> on your phone. Your truck drives that many squares. Each square is half a month, and one lap is one year.</li>
+    <li><b>Harvests:</b> each harvest square you pass or land on pays you, if you grow that crop. A die decides how good the harvest is, times every field (or head of cattle) you have. Then you draw a <b>Bill</b>.</li>
+    <li><b>Where you land:</b> an <b>Almanac</b> square draws a luck card (good or bad), a <b>Deal</b> square gives you a Deal card, and the rest say what happens on them.</li>
+    <li>Press <b>End turn</b> when you're done.</li>
+  </ol>
+  <h3>Money</h3>
+  <ul>
+    <li><b>Deals</b> stay on your phone until you use them. Buy one on your turn, before or after you roll: <b>20% down</b> in cash, and the bank lends the rest.</li>
+    <li>The bank lends up to <b>$50,000</b>. Borrow or pay back on your phone, on your turn.</li>
+    <li><b>New Year</b> pays $5,000 from your winter job, then you pay <b>10% interest</b> on your loan.</li>
+    <li>If a bill is bigger than your cash, the bank lends what it can, and then you have to sell things at <b>half price</b>.</li>
+    <li>No tractor? You hire one for every hay cutting ($300 a field). No harvester? A crew brings in your wheat and corn ($600 a field).</li>
+    <li>Each 10 acres of hay feeds 20 head of cattle through the winter.</li>
+  </ul>
+  <h3>Winning</h3>
+  <ul>
+    <li>Your <b>net worth</b> is your cash, plus what your land, cattle and machines are worth, minus your loan. The first to reach the goal wins.</li>
+    <li>2 to 6 farmers. CPU farmers can fill in, and a phone that drops out can come back to its own farm.</li>
+  </ul>
+</template>
+
+<script src="../../shared/qrcode.js"></script>
+<script src="../../shared/pack.js"></script>
+<script src="../../shared/music.js"></script>
+<script src="js/songs.js"></script>
+<script src="js/cards.js"></script>
+<script src="js/rules.js"></script>
+<script src="js/cpu.js"></script>
+<script src="js/art.js"></script>
+<script src="js/dicepath.js"></script>
+<script src="js/tv.js"></script>
+<script type="module" src="js/view3d.js"></script>
+</body>
+</html>
