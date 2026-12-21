@@ -9,6 +9,7 @@ Open the app on the TV (or a computer, or an Android tablet), tap a game on the 
 | [Cut It Out!](docs/games/cutitout.md) | Word-tile party game: answer the prompt with a note made from the words you're dealt, then vote | 2 to 8 (plus an audience) |
 | [Settlers](docs/games/settlers.md) | Tabletop island trading game: a tablet lies flat with a 3D island, phones are your hands of cards | 3 to 4 (CPUs can fill seats) |
 | [Ricochet Rumble](docs/games/ricochet.md) | Tank battles with bouncing shells: free-for-all, teams, survival and a co-op campaign. Phones, Wii Remotes, gamepads or keyboard | 1 to 4 (CPU tanks can fill spots) |
+| [Back Forty](docs/games/backforty.md) | Farm-year board game: roll through the year, bring in the harvests, buy land on a bank loan, grow the biggest farm | 2 to 6 (CPUs can fill seats) |
 
 More games are on the way; each one lives in its own folder (see [Adding a game](#adding-a-game)).
 

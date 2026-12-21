@@ -1,0 +1,271 @@
+// Back Forty — a farmer's phone: your farm, your Deal cards and the bank.
+// Roll and End turn happen here; everything else plays out on the TV. The TV only
+// sends a result once it has finished showing it, so the phone never gets ahead of the board.
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const { ICONS, money, kmoney, times } = BF_ART;
+
+  const S = { ws: null, joined: false, rejected: false, lastMsg: 0, st: null, tab: 'farm', watching: false, wasMyTurn: false, armed: null };
+
+  // ---- connection ------------------------------------------------------------------
+  function connect() {
+    if (S.rejected) return;
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${PHONE.query('backforty')}`);
+    ws.binaryType = 'arraybuffer';
+    S.ws = ws;
+    ws.onopen = () => { S.lastMsg = performance.now(); };
+    ws.onmessage = (e) => {
+      S.lastMsg = performance.now();
+      $('offline').classList.add('hidden');
+      let m;
+      try { m = JSON.parse(typeof e.data === 'string' ? e.data : dec.decode(new Uint8Array(e.data))); } catch (err) { return; }
+      onMessage(m);
+    };
+    ws.onclose = () => {
+      if (S.ws !== ws) return;
+      S.ws = null;
+      if (S.joined && !S.rejected) $('offline').classList.remove('hidden');
+      setTimeout(connect, 1500);
+    };
+  }
+  const send = (obj) => { if (S.ws && S.ws.readyState === 1) S.ws.send(enc.encode(JSON.stringify(obj))); };
+
+  setInterval(() => {
+    if (!S.ws || S.ws.readyState !== 1) return;
+    send({ t: 'hb' });
+    if (performance.now() - S.lastMsg > 4500) S.ws.close();
+  }, 1000);
+
+  function onMessage(m) {
+    if (m.t === 'state') { S.st = m; render(); return; }
+    if (m.t === 'hb') return;
+    if (PHONE.follow(m)) { S.rejected = true; return; }
+    if (m.t === 'reject') {
+      S.rejected = true;
+      if (m.why === 'removed') showMsg(...PHONE.REMOVED);
+      else showMsg('Can’t join', 'The game didn’t let this phone in.');
+      $('msg-retry').textContent = m.why === 'removed' ? 'Join again' : 'Try again';
+      if (S.ws) S.ws.close();
+    }
+  }
+
+  function showMsg(title, text) {
+    $('msg-title').textContent = title;
+    $('msg-text').textContent = text;
+    $('msg').classList.remove('hidden');
+  }
+  function show(name) {
+    for (const s of ['join', 'wait', 'claim', 'game', 'over']) $(s).classList.toggle('hidden', s !== name);
+  }
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // ---- drawing ---------------------------------------------------------------------
+  function render() {
+    const st = S.st;
+    if (!st) return;
+    if (st.phase === 'lobby') { S.watching = false; renderLobby(st); return; }
+    if (st.phase === 'over') { renderOver(st); return; }
+    if (st.you < 0) {
+      if (st.claim && st.claim.length && !S.watching) { renderClaim(st); return; }
+      renderWatch(st);
+      return;
+    }
+    renderGame(st);
+  }
+
+  function renderLobby(st) {
+    show('wait');
+    const me = st.you >= 0 ? st.players[st.you] : null;
+    $('you-dot').style.background = me ? me.color : '#2b2118';
+    $('you-line-text').innerHTML = me ? `You're in as <b>${esc(me.name)}</b>` : `All 6 farms are taken. You can watch, as <b>${esc(st.name)}</b>.`;
+    $('rename-form').classList.toggle('hidden', !me);
+    if (me && document.activeElement !== $('rename')) $('rename').value = me.name;
+    const lead = st.players.find((p) => !p.cpu && p.online);
+    $('who').innerHTML = st.players.map((p) => `<li class="${p.online ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${p.cpu ? ' <small>CPU</small>' : ''}${p === lead ? PHONE.CROWN : ''}</li>`).join('');
+    $('goal-line').textContent = `Goal: a farm worth ${kmoney(st.target)}.`;
+    const ready = st.players.filter((p) => p.online).length;
+    $('start').classList.toggle('hidden', !st.leader);
+    $('start').disabled = ready < st.min;
+    $('wait-text').textContent = PHONE.waitText({ host: st.leader, hostName: st.hostName, online: ready, min: st.min });
+  }
+
+  function renderClaim(st) {
+    show('claim');
+    $('claim-list').innerHTML = st.claim.map((c) => `<button class="claim" data-seat="${c.seat}"><span class="dot" style="background:${c.color}"></span><b>${esc(c.name)}</b>` +
+      `<small>${c.cpu ? 'CPU farm' : 'phone away'} · ${money(st.farms[c.seat].worth)}</small></button>`).join('');
+  }
+
+  function renderWatch(st) {
+    show('game');
+    $('game').classList.add('watch');
+    $('me-name').textContent = 'Watching';
+    $('me-dot').style.background = '#2b2118';
+    S.tab = 'all';
+    renderAct(st);
+    renderTabs(st);
+  }
+
+  function renderGame(st) {
+    show('game');
+    $('game').classList.remove('watch');
+    const me = st.farms[st.you];
+    $('me-dot').style.background = me.color;
+    $('me-name').textContent = me.name;
+    const sq = BF.SQUARES[me.pos];
+    $('me-when').textContent = `· ${sq.kind === 'newyear' ? 'New Year' : sq.name}, year ${me.year}`;
+    $('me-worth').textContent = money(me.worth);
+    $('me-goal').textContent = ` of ${kmoney(st.target)}`;
+    $('me-bar').style.width = `${Math.max(0, Math.min(100, (me.worth / st.target) * 100))}%`;
+    $('me-bar').style.background = me.color;
+    $('me-cash').textContent = money(me.cash);
+    $('me-loan').textContent = money(me.loan);
+    $('deal-n').textContent = st.hand.length ? `(${st.hand.length})` : '';
+    const mine = st.turn === st.you;
+    if (mine && !S.wasMyTurn && navigator.vibrate) navigator.vibrate(120);
+    S.wasMyTurn = mine;
+    renderAct(st);
+    renderTabs(st);
+  }
+
+  function renderAct(st) {
+    const mine = st.turn === st.you;
+    const free = mine && !st.busy;
+    $('roll').classList.toggle('hidden', !(free && st.step === 'office'));
+    $('end').classList.toggle('hidden', !(free && st.step === 'after'));
+    const who = st.farms[st.turn];
+    let s;
+    if (st.busy) s = 'Watch the TV…';
+    else if (mine && st.step === 'office') s = 'Your turn! Buy a deal or visit the bank first if you like, then roll.';
+    else if (mine) s = st.hand.length ? 'Buy a deal if you want one, then end your turn.' : 'All done? End your turn.';
+    else s = who.cpu ? `${who.name} (CPU) is farming…` : `${who.name}’s turn.`;
+    $('status').textContent = s;
+    $('act').classList.toggle('mine', free);
+  }
+
+  function renderTabs(st) {
+    for (const b of document.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === S.tab);
+    for (const t of ['farm', 'deals', 'bank', 'all']) $('tab-' + t).classList.toggle('hidden', t !== S.tab);
+    document.querySelector('.tabs').classList.toggle('hidden', st.you < 0);
+    if (S.tab === 'farm' && st.you >= 0) renderFarm(st);
+    if (S.tab === 'deals' && st.you >= 0) renderDeals(st);
+    if (S.tab === 'bank' && st.you >= 0) renderBank(st);
+    if (S.tab === 'all') $('tab-all').innerHTML = allList(st);
+  }
+
+  const NAMES = { hay: 'Hay', wheat: 'Wheat', corn: 'Corn', orchard: 'Apple orchard', cattle: 'Cattle', tractor: 'Tractor', harvester: 'Harvester' };
+  function renderFarm(st) {
+    const me = st.farms[st.you];
+    const rows = [];
+    for (const k of BF.FIELDS) {
+      if (!me.own[k]) continue;
+      rows.push(`<div class="own">${ICONS[k]}<span><b>${NAMES[k]}</b><small>${me.own[k] * 10} acres · worth ${money(me.own[k] * BF.CROPS[k].value)}</small></span></div>`);
+    }
+    if (me.own.cattle) rows.push(`<div class="own">${ICONS.cattle}<span><b>Cattle</b><small>${me.own.cattle} head · worth ${money(me.own.cattle * BF.CROPS.cattle.value)}</small></span></div>`);
+    for (const k of Object.keys(BF.GEAR)) if (me.own[k]) rows.push(`<div class="own">${ICONS[k]}<span><b>${NAMES[k]}</b><small>worth ${money(BF.GEAR[k].value)}</small></span></div>`);
+    const notes = [];
+    for (const [c, x] of Object.entries(me.mods)) if (x !== 1) notes.push(`<li class="${x > 1 ? 'up' : 'down'}">Your next ${BF.CROPS[c].name.toLowerCase()} harvest pays <b>${{ 2: 'double', 4: 'four times as much', 0.5: 'half', 0.25: 'a quarter' }[x] || times(x)}</b>.</li>`);
+    if (me.skip) notes.push('<li class="down">You miss your next turn.</li>');
+    if (!me.own.tractor && me.own.hay) notes.push(`<li>No tractor: each hay cutting costs $300 a field to hire one.</li>`);
+    if (!me.own.harvester && (me.own.wheat || me.own.corn)) notes.push(`<li>No harvester: a crew brings in your wheat and corn for $600 a field.</li>`);
+    if (me.own.cattle) {
+      const feeds = me.own.hay * BF.HAY_FEEDS;
+      notes.push(`<li class="${me.own.cattle > feeds ? 'down' : ''}">Your hay feeds ${feeds} head through the winter; you have ${me.own.cattle}.</li>`);
+    }
+    $('tab-farm').innerHTML = `<div class="owns">${rows.join('')}</div>${notes.length ? `<ul class="notes">${notes.join('')}</ul>` : ''}` +
+      `<p class="dim small">Net worth = cash + land, cattle and machines − loan.</p>`;
+  }
+
+  function renderDeals(st) {
+    const mine = st.turn === st.you && !st.busy;
+    if (!st.hand.length) { $('tab-deals').innerHTML = '<p class="dim empty">No Deal cards yet. Land on a Deal square to get one.</p>'; return; }
+    $('tab-deals').innerHTML = st.hand.map((d) => {
+      const pics = Object.keys(d.gets).map((k) => ICONS[k]).join('');
+      const why = !mine ? 'You can buy on your turn.' : d.why;
+      const armed = S.armed === d.card;
+      return `<div class="deal"><div class="deal-pics">${pics}</div><div class="deal-body"><b>${esc(d.title)}</b><small>${esc(d.text)}</small>` +
+        `<div class="deal-price">${money(d.price)} <span class="dim">· ${money(d.down)} down, ${money(d.price - d.down)} on your loan</span></div>` +
+        `${why ? `<p class="why ${mine ? '' : 'later'}">${esc(why)}</p>` : ''}` +
+        `<div class="deal-btns"><button class="big small-big" data-buy="${d.card}" ${why ? 'disabled' : ''}>Buy</button>` +
+        `<button class="seg ${armed ? 'armed' : ''}" data-pass="${d.card}" ${st.busy ? 'disabled' : ''}>${armed ? 'Tap again to throw away' : 'Throw away'}</button></div></div></div>`;
+    }).join('');
+  }
+
+  function renderBank(st) {
+    const me = st.farms[st.you];
+    const mine = st.turn === st.you && !st.busy;
+    $('bank-loan').textContent = money(me.loan);
+    $('bank-limit').textContent = money(st.limit);
+    $('bank-note').textContent = mine ? `You have ${money(me.cash)} cash.` : 'You can borrow or pay back on your turn.';
+    for (const b of document.querySelectorAll('[data-borrow]')) b.disabled = !mine || me.loan + 1000 > st.limit;
+    for (const b of document.querySelectorAll('[data-repay]')) b.disabled = !mine || !me.loan || me.cash <= 0;
+  }
+
+  function allList(st) {
+    const order = st.farms.map((f, i) => Object.assign({ seat: i }, f)).sort((a, b) => b.worth - a.worth);
+    return `<div class="all-list">${order.map((f, i) => `<div class="farm-row ${f.seat === st.turn && st.phase === 'play' ? 'now' : ''}"><b class="rank">${i + 1}</b><span class="dot" style="background:${f.color}"></span>` +
+      `<span class="nm">${esc(f.name)}${f.cpu ? ' <small>CPU</small>' : ''}</span><span class="w">${money(f.worth)}</span>` +
+      `<div class="mini">${BF.FIELDS.filter((k) => f.own[k]).map((k) => `${ICONS[k]}${f.own[k] * 10}`).join(' ')}${f.own.cattle ? ` ${ICONS.cattle}${f.own.cattle}` : ''}${f.own.tractor ? ICONS.tractor : ''}${f.own.harvester ? ICONS.harvester : ''}</div></div>`).join('')}</div>`;
+  }
+
+  function renderOver(st) {
+    show('over');
+    const w = st.farms[st.winner];
+    $('over-title').textContent = st.winner === st.you ? 'You win!' : `${w.name} wins!`;
+    $('over-list').innerHTML = allList(st);
+    $('over-buttons').classList.toggle('hidden', !st.leader);
+    $('over-wait').textContent = st.leader ? '' : `Waiting for ${st.hostName || 'the host'} to play again.`;
+  }
+
+  // ---- buttons ---------------------------------------------------------------------
+  $('join-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const n = $('name').value.trim();
+    if (!n) return;
+    PHONE.setName(n);
+    S.joined = true;
+    connect();
+    $('join').classList.add('hidden');
+  });
+  $('rename-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const n = $('rename').value.trim();
+    if (!n) return;
+    PHONE.setName(n);
+    send({ t: 'name', name: n });
+    $('rename').blur();
+  });
+  $('start').onclick = () => send({ t: 'start' });
+  $('again').onclick = () => send({ t: 'again' });
+  $('to-lobby').onclick = () => send({ t: 'lobby' });
+  $('roll').onclick = () => { send({ t: 'roll' }); $('roll').classList.add('hidden'); };
+  $('end').onclick = () => { send({ t: 'end' }); $('end').classList.add('hidden'); };
+  $('just-watch').onclick = () => { S.watching = true; render(); };
+  $('claim-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-seat]');
+    if (b) send({ t: 'claim', seat: +b.dataset.seat });
+  });
+  for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => { S.tab = b.dataset.tab; S.armed = null; render(); };
+  $('tab-deals').addEventListener('click', (e) => {
+    const buy = e.target.closest('[data-buy]');
+    if (buy && !buy.disabled) { send({ t: 'buy', card: +buy.dataset.buy }); buy.disabled = true; return; }
+    const pass = e.target.closest('[data-pass]');
+    if (!pass || pass.disabled) return;
+    const c = +pass.dataset.pass;
+    if (S.armed === c) { S.armed = null; send({ t: 'pass', card: c }); pass.disabled = true; return; }
+    S.armed = c;
+    render();
+  });
+  for (const b of document.querySelectorAll('[data-borrow]')) b.onclick = () => send({ t: 'borrow', n: +b.dataset.borrow });
+  for (const b of document.querySelectorAll('[data-repay]')) b.onclick = () => {
+    const me = S.st && S.st.farms[S.st.you];
+    if (!me) return;
+    send({ t: 'repay', n: b.dataset.repay === 'all' ? Math.min(me.cash, me.loan) : +b.dataset.repay });
+  };
+  $('msg-retry').onclick = () => { $('msg').classList.add('hidden'); S.rejected = false; connect(); };
+
+  // a name from before (any game in the pack) joins straight away
+  const saved = PHONE.name();
+  if (saved) { $('name').value = saved; S.joined = true; connect(); $('join').classList.add('hidden'); $('wait').classList.remove('hidden'); }
+})();

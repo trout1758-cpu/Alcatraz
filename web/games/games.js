@@ -47,4 +47,15 @@ window.PACK_GAMES = [
     cover: 'games/ricochet/cover.svg',
     box: { bg: '#2a2230', edge: '#1c1a22', ink: '#ffcd45', font: "'Lilita One', Bungee, Rubik, sans-serif" },
   },
+  {
+    id: 'backforty',
+    title: 'Back Forty',
+    kind: 'Farm-year board game',
+    players: [2, 6],
+    minutes: '25–60',
+    tagline: 'Roll through the farm year, bring in the harvests, and grow the biggest farm.',
+    about: 'One lap of the board is one farm year. Roll on your phone and your truck drives through the months on the TV. Every harvest you pass pays you for your fields and cattle, then the bills come due. Buy more land, cattle and machines with Deal cards and a bank loan, and be the first to grow your farm to the goal. CPU farmers can fill empty seats.',
+    cover: 'games/backforty/cover.svg',
+    box: { bg: '#a8322a', edge: '#6e1d17', ink: '#f7eed6', font: "'Abril Fatface', Georgia, serif" },
+  },
 ];
