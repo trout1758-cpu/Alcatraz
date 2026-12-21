@@ -21,12 +21,14 @@ A tabletop island trading game for **3 or 4 players**, using the classic base ru
 - **Build** by choosing Road, Settlement or City on your phone. The spots you can use glow on the tablet: tap one (a see-through piece appears), then press **Confirm** on your phone. The cards are taken for you. Anyone can tap the tablet, but only your own phone can confirm.
 - **Trade** from your phone. *With players:* pick what you give and what you want and who to offer it to. They get **Accept**, **Counter** or **Decline** on their phones, and the offer shows over your badge on the tablet. Press **Trade** next to whoever accepted. *With the bank:* 4 of a kind for 1, or 3:1 / 2:1 at a harbor you've built on.
 - **The robber:** on a 7, anyone with more than 7 cards picks half to give back on their phone. The roller taps a tile on the tablet to move the robber, confirms, then picks who to take from (with how many cards they hold) and taps one of their face-down cards.
-- **Development cards:** buy them from the action bar and play them with **Play card** (one per turn, not the turn you bought it). A knight can be played before you roll.
+- **Development cards:** buy them from the action bar and play them with **Play card** (one per turn, not the turn you bought it). A knight can be played before you roll. **Tap a card** in your hand on your phone to read what it does.
+- **Phones wait for the dice:** nobody's phone shows what was rolled (or the cards it earned) until the dice land on the tablet. After a steal, the thief and the victim are each told which card it was.
+- **A greyed-out build button** tells you why when you tap it (not enough cards, or no legal spot yet).
 - First to **10 points** on their own turn wins.
 
 ## The tablet
 
-- **Pinch out** to look closer: the board tilts toward whoever's turn it is. **Pinch in** to step back. **Double-tap** a tile for a close-up. With one finger you can pan; with two you can turn the view.
+- **Spread two fingers** to look closer and **pinch them together** to step back (the only way back out). In the overhead view, **drag around the island** to turn it; it stays that way between turns. **Double-tap** a piece or a tile to zoom in on it, then drag to orbit around it. In the tilted view, one finger pans and two fingers turn the view.
 - Every new turn the view flies back to the top-down table view, turned toward that player. It never zooms out by itself in the middle of a turn.
 - Sounds play on the tablet only. The volume is in **Settings**.
 

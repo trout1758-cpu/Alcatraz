@@ -15,6 +15,7 @@ body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); overscro
 .hidden { display: none !important; }
 button { font: inherit; cursor: pointer; }
 button:disabled { opacity: .4; cursor: default; }
+button.off { opacity: .4; }
 
 .screen { padding: 20px 18px 28px; max-width: 560px; margin: 0 auto; }
 .logo { font: 400 46px/1 Bungee, Rubik, sans-serif; color: var(--lamp); margin: 18px 0 8px; text-shadow: 0 4px 0 #8a5a12; }
@@ -118,7 +119,7 @@ body.my-turn .top .status { animation: glow 1.6s ease-in-out infinite; }
 .res-grain { background: linear-gradient(160deg, #f0cf5c, var(--grain)); }
 .res-ore { background: linear-gradient(160deg, #98a6b4, var(--ore)); }
 .devs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
-.dev { background: #2a1f3a; color: #f0e2ff; padding: 6px 10px; border-radius: 10px; font-size: 14px; font-weight: 700; box-shadow: inset 0 0 0 2px #b994ff55; }
+.dev { border: 0; font: inherit; background: #2a1f3a; color: #f0e2ff; padding: 6px 10px; border-radius: 10px; font-size: 14px; font-weight: 700; box-shadow: inset 0 0 0 2px #b994ff55; }
 .dev.new { opacity: .6; }
 .dev small { font-weight: 400; }
 .left { font-size: 13px; color: var(--dim); width: 100%; }

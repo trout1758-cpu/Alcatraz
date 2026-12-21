@@ -16,9 +16,10 @@
   const BOARD = req('BOARD', './board.js');
   const G = BOARD.GRAPH;
 
-  const CPU_STEP = 900;      // ms between CPU moves
-  const CPU_AFTER_ROLL = 1800; // let the dice land first
-  const CPU_ANSWER = 1200;   // a CPU "thinks" before answering an offer
+  const CPU_STEP = 2200;      // ms between CPU moves: slow enough to follow on the tablet
+  const CPU_AFTER_ROLL = 3600; // let the dice land and the cards fly first
+  const CPU_ANSWER = 2000;    // a CPU "thinks" before answering an offer
+  const DICE_HIDE = 2100;     // phones see the roll only once the dice have landed
   const AWAY_DISCARD = 30000;
   // what a phone may pass straight to the rules
   const ACTS = ['discard', 'steal', 'buyDev', 'play', 'bankTrade', 'offer', 'answer', 'counter', 'confirmTrade', 'cancelOffer', 'endTurn', 'endRoadBuilding'];
@@ -114,6 +115,11 @@
           ? { piece: 'setup', ready: q.at !== null && q.road !== null, step: q.at === null ? 'settlement' : 'road' }
           : { piece: q.kind, ready: q.at !== null };
       }
+      // while the dice are still tumbling on the tablet, phones keep the hand they had
+      if (T.veil && T.veil.before.has(seat)) {
+        deps.send(pad, { t: 'state', view: T.veil.before.get(seat), you: you(seat), names: names(), pending: null, rolling: true });
+        return;
+      }
       deps.send(pad, { t: 'state', view: RULES.view(T.state, seat), you: you(seat), names: names(), pending: p });
     }
     function sendTo(pad) {
@@ -129,18 +135,33 @@
       broadcast();
     }
 
+    // private news for a phone: what a steal took
+    function tell(seat, text) { for (const pad of padsOfSeat(seat)) deps.send(pad, { t: 'news', text }); }
+    const RES_NAME = { wood: 'wood', brick: 'brick', wool: 'wool', grain: 'grain', ore: 'ore' };
+    function news(events) {
+      for (const e of events) {
+        if (e.t !== 'steal' || !e.res) continue;
+        const thief = entry(e.to), victim = entry(e.from);
+        tell(e.to, `You stole 1 ${RES_NAME[e.res]} from ${victim ? victim.name : 'them'}.`);
+        tell(e.from, `${thief ? thief.name : 'Someone'} stole 1 ${RES_NAME[e.res]} from you.`);
+      }
+    }
+
     function run(seat, action) {
       const r = RULES.apply(T.state, seat, action);
       if (!r.ok) return r;
       deps.emit({ t: 'rules', events: r.events });
+      news(r.events);
       if (T.state.phase === 'over') deps.emit({ t: 'over', seat: T.state.winner });
       changed();
       return r;
     }
 
     function roll(seat, power, angle) {
+      const before = new Map(T.state.seats.map((_, k) => [k, RULES.view(T.state, k)]));
       const r = RULES.apply(T.state, seat, { t: 'roll' });
       if (!r.ok) return r;
+      T.veil = { until: now() + DICE_HIDE, before };
       deps.emit({ t: 'throw', seat, edge: entry(seat).edge, power, angle, dice: T.state.dice.slice() });
       deps.emit({ t: 'rules', events: r.events });
       changed();
@@ -346,6 +367,7 @@
     // ---- the clock ---------------------------------------------------------------------
     T.tick = () => {
       const s = T.state;
+      if (T.veil && now() >= T.veil.until) { T.veil = null; broadcast(); }
       if (!s || s.phase === 'over') return;
       const t = now();
 

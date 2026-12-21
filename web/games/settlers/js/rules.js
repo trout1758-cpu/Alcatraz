@@ -67,6 +67,7 @@
       dice: null,
       owed: {},
       victims: [],
+      robbed: {},   // seat -> times the robber has stolen from or sat on them (CPUs spread it around)
       afterRobber: 'main',
       freeRoads: 0,
       devPlayed: false,
@@ -267,6 +268,8 @@
     if (!Number.isInteger(a.hex) || a.hex < 0 || a.hex >= G.hexes.length) return 'No such hex';
     if (a.hex === s.board.robber) return 'The robber has to move to a different hex';
     s.board.robber = a.hex;
+    s.robbed = s.robbed || {};
+    for (const k of new Set(G.hexes[a.hex].vertices.map((v) => buildingAt(s, v)).filter((b) => b && b.seat !== seat).map((b) => b.seat))) s.robbed[k] = (s.robbed[k] || 0) + 1;
     s.victims = victimsAt(s, a.hex, seat);
     s.phase = s.victims.length ? 'steal' : s.afterRobber;
     return [{ t: 'robber', hex: a.hex }];
@@ -284,7 +287,7 @@
     s.seats[seat].hand[res]++;
     s.victims = [];
     s.phase = s.afterRobber;
-    return [{ t: 'steal', from: a.victim, to: seat }];
+    return [{ t: 'steal', from: a.victim, to: seat, res }];
   };
 
   // ---- building and bank trades -----------------------------------------------------
@@ -631,6 +634,21 @@
     const mine = s.phase === 'setup' ? setupSeat(s) === seat : s.turn === seat;
     const main = mine && s.phase === 'main';
     const canBuild = (piece) => main && p.pieces[piece] > 0 && afford(p.hand, COST[piece]) && spots(s, seat, piece).length > 0;
+    // why a build button is off, in words for the phone ('' when it is on)
+    const NOSPOT = {
+      road: 'No free road spot touches your roads or buildings.',
+      settlement: 'A settlement needs a free corner on one of your roads, with no building on any corner next to it. Build a road out first.',
+      city: 'A city replaces one of your settlements, and you have none left on the board.',
+    };
+    const whyNot = (piece) => {
+      if (!mine) return "It's not your turn.";
+      if (s.phase === 'roll') return 'Roll the dice first.';
+      if (!main) return 'Finish what you are doing first.';
+      if (p.pieces[piece] <= 0) return `You have no ${piece === 'city' ? 'cities' : piece + 's'} left.`;
+      if (!afford(p.hand, COST[piece])) return `You need ${Object.entries(COST[piece]).map(([r, n]) => `${n} ${r}`).join(', ')}.`;
+      if (!spots(s, seat, piece).length) return NOSPOT[piece];
+      return '';
+    };
     const playable = !mine || s.devPlayed || !(s.phase === 'main' || s.phase === 'roll') ? []
       : [...new Set(p.devs.filter((c) => c !== 'victoryPoint' && (s.phase === 'main' || c === 'knight')))];
     return {
@@ -658,6 +676,7 @@
           settlement: canBuild('settlement'),
           city: canBuild('city'),
         },
+        buildWhy: { road: whyNot('road'), settlement: whyNot('settlement'), city: whyNot('city') },
         buyDev: main && s.deck.length > 0 && afford(p.hand, COST.dev),
         playable,
         bankRates: rates(s, seat),
