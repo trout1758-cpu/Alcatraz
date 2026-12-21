@@ -161,7 +161,7 @@
     }
     s.setup.step = 'road';
     s.setup.last = a.v;
-    return [{ t: 'build', seat, piece: 'settlement', at: a.v }, { t: 'gains', gains: { [seat]: gains } }];
+    return [{ t: 'build', seat, piece: 'settlement', at: a.v, setup: true }, { t: 'gains', gains: { [seat]: gains } }];
   };
 
   H.placeRoad = (s, seat, a) => {

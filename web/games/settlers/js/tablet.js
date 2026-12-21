@@ -163,7 +163,11 @@ function story(e) {
       for (const [seat, cards] of Object.entries(e.gains || {})) { const text = cardsText(cards); if (text) overlay.float(+seat, `+ ${text}`); }
       sfx.play('gain');
       break;
-    case 'build': setTimeout(() => sfx.play(e.piece === 'road' ? 'road' : 'build'), 400); break; // when it lands
+    case 'build':
+      // settlements and cities get built on screen (not the quick setup ones)
+      if (!e.setup && (e.piece === 'settlement' || e.piece === 'city')) cine.build(e.seat, e.piece, e.at);
+      else setTimeout(() => sfx.play(e.piece === 'road' ? 'road' : 'build'), 400); // when it lands
+      break;
     case 'buyDev': overlay.float(e.seat, '+1 development card'); sfx.play('card'); break;
     case 'play': overlay.banner(`${nameOf(e.seat)} plays ${CARD[e.card] || 'a card'}`, edgeOf(e.seat), entry(e.seat) && entry(e.seat).color); sfx.play('card'); break;
     case 'discard': overlay.float(e.seat, `− ${e.n} cards`, 'loss'); break;

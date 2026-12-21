@@ -55,7 +55,7 @@ const DOOR = new THREE.MeshStandardMaterial({ color: '#3a2a1c', roughness: 0.8 }
 const GHOST_ROBBER = new THREE.MeshStandardMaterial({ color: '#2b2b30', transparent: true, opacity: 0.45, depthWrite: false });
 
 // returns the group and, for buildings, where the chimney top is (for smoke)
-function shape(kind, color, ghost) {
+export function shape(kind, color, ghost) {
   const m = wood(color, ghost);
   const g = new THREE.Group();
   const add = (geo, x, y, z = 0, mm = m) => { const o = new THREE.Mesh(geo, mm); o.position.set(x, y, z); o.castShadow = !ghost; o.receiveShadow = true; g.add(o); return o; };
@@ -107,6 +107,10 @@ export function createPieces(world, island, fx) {
   }
 
   // draw the state's buildings and roads. New ones drop in, unless instant (a resumed game).
+  // a cutscene builds these itself: they arrive hidden, with no drop, and it reveals them
+  const claims = new Set();
+  function claim(kind, at) { claims.add(`${kind}:${at}`); }
+
   function sync(state, colors, instant = false) {
     const want = new Map();
     for (const [e, seat] of Object.entries(state.roads)) want.set(`road:${e}:${seat}`, { kind: 'road', at: +e, seat });
@@ -120,11 +124,13 @@ export function createPieces(world, island, fx) {
       const obj = shape(w.kind, colors[w.seat] || '#999', false);
       put(obj, w.kind, w.at);
       const base = obj.position.y;
+      const claimed = !instant && claims.delete(`${w.kind}:${w.at}`);
+      if (claimed) obj.visible = false;
       // a few new at once (setup's pair) land one after the other
-      const born = instant ? now - 10 : now + 0.12 * i++;
-      if (!instant) obj.position.y = base + 1.4;
+      const born = instant || claimed ? now - 10 : now + 0.12 * i++;
+      if (!instant && !claimed) obj.position.y = base + 1.4;
       root.add(obj);
-      placed.set(k, { obj, born, kind: w.kind, base, landed: instant, nextSmoke: now + Math.random() * 2 });
+      placed.set(k, { obj, born, kind: w.kind, base, landed: instant || claimed, thumped: claimed, nextSmoke: now + Math.random() * 2 });
       fresh.push(w);
     }
     if (fresh.length) world.wake(1.2);
@@ -194,7 +200,7 @@ export function createPieces(world, island, fx) {
       }
       // chimney smoke from settlements and cities
       const c = p.obj.userData.chimney;
-      if (c && fx && t >= p.nextSmoke) {
+      if (c && fx && p.obj.visible && t >= p.nextSmoke) {
         p.nextSmoke = t + (p.kind === 'city' ? 0.9 : 1.4) + Math.random() * 0.6;
         smokeAt.copy(c).applyMatrix4(p.obj.matrixWorld);
         fx.puff(smokeAt, { vx: 0.04, vz: -0.02, vy: 0.16, life: 2.6, from: 0.04, to: 0.2, alpha: 0.45 });
@@ -252,5 +258,5 @@ export function createPieces(world, island, fx) {
   // a leap already waiting starts at world time t instead (a cutscene began early or was skipped)
   function robberStart(t) { if (hop.from && world.time < hop.start) { hop.start = t; world.wake(t - world.time + hop.dur + 0.5); } }
 
-  return { sync, ghost: showGhost, robber, pieceAt, dispose, find, ofSeat, robberLeap, robberStart, get robberLanding() { return hop.from ? hop.start + hop.dur : 0; } };
+  return { claim, sync, ghost: showGhost, robber, pieceAt, dispose, find, ofSeat, robberLeap, robberStart, get robberLanding() { return hop.from ? hop.start + hop.dur : 0; } };
 }

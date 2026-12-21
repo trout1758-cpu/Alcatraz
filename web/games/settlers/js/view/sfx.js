@@ -113,6 +113,7 @@ export function createSfx() {
     chime: (n = 0) => { const f = 523 * Math.pow(2, [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24][Math.min(10, n)] / 12); tone('triangle', f, 0, 0.35, 0.1); tone('sine', f * 2, 0.01, 0.2, 0.04); },
     drum: () => { tone('sine', [120, 60], 0, 0.18, 0.4); noise(0, 0.08, 400, 0.3, 1); },
     pop: () => { noise(0, 0.12, 1500, 0.35, 0.6); tone('sine', [300, 120], 0, 0.15, 0.12); for (let i = 0; i < 6; i++) noise(0.15 + Math.random() * 0.5, 0.03, 4000 + Math.random() * 3000, 0.08, 3); },
+    hammer: () => { noise(0, 0.05, 1400 + Math.random() * 300, 0.5, 6); tone('triangle', 520 + Math.random() * 60, 0, 0.06, 0.06); },
     award: () => { [392, 523, 659, 784, 659, 1047].forEach((f, i) => tone('triangle', f, i * 0.11 + (i > 3 ? 0.1 : 0), 0.35, 0.12)); },
   };
 
