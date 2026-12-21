@@ -52,10 +52,10 @@ function showIsland(board) {
 // one while 5-6 players is ticked, the one out at sea with Seafarers
 let sampleSize = null;
 function showSample(ex) {
-  const size = ex.seafarers ? (ex.fiveSix ? 'bigsea' : 'sea') : ex.fiveSix ? 'big' : 'base';
+  const size = RULES.EXPANSIONS.filter((x) => ex[x.id]).map((x) => x.id).join('+');
   if (size === sampleSize) return;
   sampleSize = size;
-  showIsland(RULES.newGame({ seats: 4, layout: 'beginner', tokens: 'spiral', seed: 1, expansions: { fiveSix: !!ex.fiveSix, seafarers: !!ex.seafarers } }).board);
+  showIsland(RULES.newGame({ seats: 4, layout: 'beginner', tokens: 'spiral', seed: 1, expansions: Object.assign({}, ex) }).board);
 }
 showSample({});
 
@@ -164,6 +164,16 @@ function emit(ev) {
   schedule();
 }
 
+// a banner that waits for the cutscenes, and for the banner before it, to finish
+let sayAt = 0;
+function say(text, seat, color) {
+  const now = performance.now();
+  const at = Math.max(now + Math.max(0, cine.eta() - 0.6) * 1000, sayAt);
+  sayAt = at + 1800;
+  setTimeout(() => overlay.banner(text, edgeOf(seat), color || (entry(seat) && entry(seat).color)), at - now);
+}
+const PLACE = { forest: 'forest', pasture: 'pasture', fields: 'wheat field', hills: 'hills', mountains: 'mountains' };
+
 // one rules event -> a sound, a float over a badge, or a banner
 function story(e) {
   switch (e.t) {
@@ -173,11 +183,12 @@ function story(e) {
         const text = cardsText(cards);
         if (text) overlay.float(+seat, `+ ${text}`);
       }
+      for (const [seat, n] of Object.entries(e.fish || {})) overlay.float(+seat, `+ ${n} 🐟`);
       for (const [seat, n] of Object.entries(e.gold || {})) overlay.float(+seat, `+ ${n} gold: pick on your phone`);
       if (e.dice && e.dice[0] + e.dice[1] === 7) {
         overlay.banner(T.state && T.state.expansions && T.state.expansions.seafarers ? 'Seven! The robber or the pirate' : 'Seven! The robber wakes up', edgeOf(e.seat), '#ff8072');
         sfx.play('robber');
-      } else if (Object.keys(e.gains || {}).length || Object.keys(e.gold || {}).length) sfx.play('gain');
+      } else if (Object.keys(e.gains || {}).length || Object.keys(e.gold || {}).length || Object.keys(e.fish || {}).length) sfx.play('gain');
       break;
     case 'gold': overlay.float(e.seat, `+ ${cardsText(e.cards)}`); sfx.play('gain'); break;
     case 'discover': cine.discover(e.seat, e.hex, e.terrain, e.token, e.gains); break;
@@ -186,6 +197,34 @@ function story(e) {
       setTimeout(() => overlay.banner(`${nameOf(e.seat)} settles a new island  ·  +2 points`, edgeOf(e.seat), entry(e.seat) && entry(e.seat).color), Math.max(0, cine.eta() - 0.6) * 1000);
       break;
     case 'pirate': cine.pirate(e.hex, T.state.turn); break;
+    // Traders & Barbarians
+    case 'fish':
+      overlay.float(e.seat, `− ${e.cost} 🐟`, 'loss');
+      if (e.use === 'robber') { say(`${nameOf(e.seat)} sends the robber home`, e.seat); sfx.play('robber'); }
+      else if (e.use === 'road') say(`${nameOf(e.seat)} builds a road for fish`, e.seat);
+      break;
+    case 'boot':
+      say(e.from === null ? `${nameOf(e.to)} fishes up the old boot!` : `${nameOf(e.from)} gives ${nameOf(e.to)} the old boot`, e.to);
+      sfx.play('steal');
+      break;
+    case 'coins': overlay.float(e.seat, `+ ${e.n} 🪙`); break;
+    case 'coinTrade': overlay.float(e.seat, `− ${e.n} 🪙   + 1 ${RES_ICON[e.get]}`); sfx.play('trade'); break;
+    case 'baron': if (e.seat !== null) { say(`${nameOf(e.seat)} is the richest  ·  +1 point`, e.seat); sfx.play('fanfare'); } break;
+    case 'camel': setTimeout(() => sfx.play('road'), 400); break;
+    case 'raid':
+      if (e.n >= RULES.RAID.full) say(`Raiders overrun the ${T.state.board.tokens[e.hex]} ${PLACE[T.state.board.terrain[e.hex]] || 'tile'}`, T.state.turn, '#ff8072');
+      setTimeout(() => sfx.play('drum'), 400);
+      break;
+    case 'fight':
+      if (island) fx.dust(island.raiderPos(e.hex, T.state.raids[e.hex] ? 1 : 0), 10, '#cfc6b4');
+      overlay.float(e.seat, '+ 1 🪓');
+      sfx.play('slam');
+      if (e.point) say(`${nameOf(e.seat)} has captured ${e.trophies} raiders  ·  +1 point`, e.seat);
+      break;
+    case 'harbormaster':
+      if (e.seat !== null) { say(`${nameOf(e.seat)} is the harbormaster  ·  +2 points`, e.seat); sfx.play('fanfare'); }
+      else if (e.from !== null) say('Nobody is the harbormaster now', e.from, '#c9c2b4');
+      break;
     case 'moveShip': setTimeout(() => sfx.play('road'), 400); break;
     case 'gains':
       for (const [seat, cards] of Object.entries(e.gains || {})) { const text = cardsText(cards); if (text) overlay.float(+seat, `+ ${text}`); }
@@ -194,7 +233,7 @@ function story(e) {
     case 'build':
       // settlements and cities get built on screen (not the quick setup ones)
       if (!e.setup && (e.piece === 'settlement' || e.piece === 'city')) cine.build(e.seat, e.piece, e.at);
-      else setTimeout(() => sfx.play(e.piece === 'road' || e.piece === 'ship' ? 'road' : 'build'), 400); // when it lands
+      else setTimeout(() => sfx.play(e.piece === 'road' || e.piece === 'ship' || e.piece === 'bridge' ? 'road' : 'build'), 400); // when it lands
       break;
     case 'buyDev': overlay.float(e.seat, '+1 development card'); sfx.play('card'); break;
     case 'play': overlay.banner(`${nameOf(e.seat)} plays ${CARD[e.card] || 'a card'}`, edgeOf(e.seat), entry(e.seat) && entry(e.seat).color); sfx.play('card'); break;
@@ -208,7 +247,7 @@ function story(e) {
       break;
     case 'bankTrade': overlay.float(e.seat, `− ${e.n} ${RES_ICON[e.give]}   + 1 ${RES_ICON[e.get]}`); sfx.play('trade'); break;
     case 'longest':
-      if (e.seat !== null && e.seat !== undefined) cine.longest(e.seat, e.from, RULES.longestPath(T.state, e.seat));
+      if (e.seat !== null && e.seat !== undefined) cine.longest(e.seat, e.from, RULES.longestPath(T.state, e.seat), RULES.roadLength(T.state, e.seat));
       else if (e.from !== null && e.from !== undefined) overlay.banner('Nobody holds the longest road now', edgeOf(e.from), '#c9c2b4');
       break;
     case 'army':
@@ -227,7 +266,7 @@ function payOut(e) {
   const sum = e.dice[0] + e.dice[1];
   if (sum === 7) return;
   const g = BOARD.graph(s.board.size);
-  const hexes = g.hexes.filter((h) => s.board.tokens[h.id] === sum && h.id !== s.board.robber).map((h) => h.id);
+  const hexes = g.hexes.filter((h) => (s.board.tokens[h.id] === sum && !RULES.overrun(s, h.id) || s.board.terrain[h.id] === 'lake' && BOARD.FISH.lake.includes(sum)) && h.id !== s.board.robber).map((h) => h.id);
   island.pulse(hexes);
   const gains = e.gains || {};
   let delay = 0.2;
@@ -258,18 +297,19 @@ function draw() {
   const s = T.state;
   document.body.classList.toggle('in-game', !!s);
   if (!s) { drawLobby(); return; }
-  pieces.sync(s, colors(), instantSync);
+  // (raiders a 7 brings land with the dice, not before)
+  pieces.sync(T.veil && T.veil.raids ? Object.assign({}, s, { raids: T.veil.raids }) : s, colors(), instantSync);
   instantSync = false;
 
   // the turn moved on: back to the table view, turned toward that player
   // (during a cutscene the camera goes there once the scene hands it back)
   const a = actor();
   // (a special build and the turn after it can be the same person's: they count apart)
-  const actKey = a === null ? null : `${a}${s.phase === 'special' ? 'b' : ''}`;
+  const actKey = a === null ? null : `${a}${s.special ? 'b' : ''}`;
   if (a !== null && actKey !== lastActor) {
     lastActor = actKey;
     const e = entry(a);
-    if (s.phase === 'special') {
+    if (s.special) {
       // 5-6 players: between turns each other player may build. The view stays put, and
       // only people get a banner (a CPU that builds shows it on the board).
       if (!SEATS.robot(T.seats, a)) { overlay.banner(`${e.name} may build`, e.edge, e.color); sfx.play('tap'); }
@@ -286,7 +326,7 @@ function draw() {
   const key = human ? JSON.stringify([p.kind, p.spots, p.at, p.road, p.roadSpots]) : '';
   if (key !== glowKey) {
     glowKey = key;
-    const KIND = { settlement: 'vertex', city: 'vertex', road: 'edge', ship: 'edge', robber: 'hex' };
+    const KIND = { settlement: 'vertex', city: 'vertex', road: 'edge', bridge: 'edge', ship: 'edge', camel: 'edge', robber: 'hex', fight: 'hex' };
     const color = human ? entry(p.seat).color : null;
     if (!human) island.setGlow(null);
     // setup: corners glow until one is picked, then the roads next to it
@@ -296,7 +336,7 @@ function draw() {
     else island.setGlow(KIND[p.kind], p.spots, p.at);
     // a sea tile picked on a 7 is the pirate's
     const seaHex = (h) => s.board.terrain[h] === 'sea';
-    let piece = !human ? null : p.kind === 'setup' ? 'settlement' : p.kind === 'moveShip' ? null : p.kind;
+    let piece = !human ? null : p.kind === 'setup' ? 'settlement' : p.kind === 'moveShip' || p.kind === 'fight' ? null : p.kind;
     if (piece === 'robber' && p.at !== null && seaHex(p.at)) piece = 'pirate';
     pieces.ghost(human && p.at !== null ? piece : null, human ? p.at : null, color, 0);
     const second = human && p.road !== null ? (p.kind === 'setup' ? 'road' : p.kind === 'moveShip' ? 'ship' : null) : null;
@@ -332,9 +372,10 @@ function drawOffer(s) {
 function drawLobby() {
   $('lobby').classList.remove('hidden');
   showSample(T.opts.expansions);
+  const goal = RULES.winFor(T.opts.expansions);
   $('lobby').querySelector('.tag').textContent = T.opts.expansions.seafarers
-    ? 'Build roads and towns, sail into the fog to find new islands, and race to 12 points.'
-    : 'Build roads and towns on a little island, trade with the table, and race to 10 points.';
+    ? `Build roads and towns, sail into the fog to find new islands, and race to ${goal} points.`
+    : `Build roads and towns on a little island, trade with the table, and race to ${goal} points.`;
   overlay.seats(T.seats.list.map((e) => Object.assign({}, e)), { mode: 'lobby' });
   const n = T.seats.list.length;
   const most = T.most();
@@ -352,7 +393,7 @@ function drawLobby() {
 function drawExpansions() {
   const on = RULES.EXPANSIONS.filter((x) => T.opts.expansions[x.id]);
   const btn = $('exp-btn');
-  btn.firstChild.textContent = on.length ? on.map((x) => x.name).join(', ') + ' ' : 'None ';
+  btn.firstChild.textContent = !on.length ? 'None ' : on.length > 2 ? `${on.length} expansions ` : on.map((x) => x.name).join(', ') + ' ';
   btn.classList.toggle('on', on.length > 0);
   const menu = $('exp-menu');
   menu.innerHTML = '';

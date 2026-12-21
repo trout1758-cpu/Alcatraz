@@ -91,6 +91,16 @@ export function createOverlay(hud, on) {
         if (e.longest) row.appendChild(el('span', 'mark', '🛤 Longest road'));
         if (e.army) row.appendChild(el('span', 'mark', '🛡 Largest army'));
         t.appendChild(row);
+        // what the Traders & Barbarians boxes add
+        const more = el('div', 'stats more');
+        const add = (cls, text, title) => { more.appendChild(el('span', cls, text)).title = title; };
+        if (e.fish !== null && e.fish !== undefined) add('stat', `🐟 ${e.fish}`, 'Fish');
+        if (e.boot) add('mark boot', '🥾 Old boot', 'Needs 1 more point to win');
+        if (e.coins !== null && e.coins !== undefined) add('stat', `🪙 ${e.coins}`, 'Coins');
+        if (e.baron) add('mark', 'Richest', 'Most coins: 1 point');
+        if (e.trophies) add('stat', `🪓 ${e.trophies}`, 'Raiders captured (3 are worth a point)');
+        if (e.harbormaster) add('mark', '⚓ Harbormaster', 'Most harbor buildings: 2 points');
+        if (more.children.length) t.appendChild(more);
       } else {
         t.appendChild(el('div', 'stats', 'Left the game'));
       }

@@ -8,6 +8,8 @@
 //                  islets round it; hexes 0-18 are the base island, same corners and edges)
 //                  or 'bigsea' (Seafarers with 5-6 players: the same round the big island,
 //                  hexes 0-29 being the big island)
+//   addVariants()  lays the Traders & Barbarians extras over a finished layout: rivers,
+//                  fishing grounds and the lake, and where the caravans set out
 //   makeLayout()   terrain, number tokens and harbors for a new island
 (function (root) {
   'use strict';
@@ -205,7 +207,7 @@
 
   // ---- island layouts ------------------------------------------------------------
   // gold pays any resource the player picks; sea and fog pay nothing
-  const RESOURCE_OF = { forest: 'wood', pasture: 'wool', fields: 'grain', hills: 'brick', mountains: 'ore', desert: null, gold: null, sea: null, fog: null };
+  const RESOURCE_OF = { forest: 'wood', pasture: 'wool', fields: 'grain', hills: 'brick', mountains: 'ore', desert: null, lake: null, gold: null, sea: null, fog: null };
   const isLand = (t) => !!t && t !== 'sea' && t !== 'fog';
   const TERRAIN = [].concat(
     Array(4).fill('forest'), Array(4).fill('pasture'), Array(4).fill('fields'),
@@ -298,7 +300,98 @@
     return { size: opts.size, terrain, tokens, harbors: L.harbors, robber: L.robber, pirate: null, hidden };
   }
 
-  const BOARD = { rng, GRAPH, graph, RESOURCE_OF, isLand, FOG, makeLayout, shuffle };
+  // ---- Traders & Barbarians extras ------------------------------------------------
+  // They only touch the home island, whose corners, edges and tiles have the same ids
+  // whether or not it is out at sea, so everything is worked out on the plain island.
+  const FISH = { base: [4, 5, 6, 8, 9, 10], big: [3, 4, 5, 6, 8, 9, 10, 11], lake: [2, 3, 11, 12] };
+  const homeGraph = (size) => (size === 'big' || size === 'bigsea' ? GRAPHS.big : GRAPHS.base);
+  const shareCorner = (g, a, b) => g.edges[a].v.some((v) => g.edges[b].v.includes(v));
+  const between = (g, a, b) => g.hexes[a].edges.find((e) => g.hexes[b].edges.includes(e));
+
+  // every way a river of n tiles can run from tile `from` down to the coast. It never
+  // turns back on itself, and it reaches the sea clear of the harbors.
+  // A river is { hexes: [spring .. coast], edges: [each edge it crosses, the last one its mouth] }
+  function riversFrom(g, terrain, from, n) {
+    const out = [];
+    const harbor = new Set(g.harborSpots.map((h) => h.edge));
+    const dry = (h) => terrain[h] === 'desert' || terrain[h] === 'lake';
+    const walk = (hexes, edges) => {
+      const last = hexes[hexes.length - 1];
+      if (hexes.length === n) {
+        const came = edges[edges.length - 1];
+        for (const e of g.hexes[last].edges) {
+          if (g.edges[e].coastal && !harbor.has(e) && !shareCorner(g, e, came)) out.push({ hexes: hexes.slice(), edges: edges.concat([e]) });
+        }
+        return;
+      }
+      for (const h of g.hexes[last].neighbors) {
+        if (dry(h) || hexes.includes(h)) continue;
+        // no hairpins: it may only touch the tile it just left
+        if (hexes.slice(0, -1).some((x) => g.hexes[x].neighbors.includes(h))) continue;
+        walk(hexes.concat([h]), edges.concat([between(g, last, h)]));
+      }
+    };
+    if (!dry(from)) walk([from], []);
+    return out;
+  }
+
+  function layRivers(g, terrain, r) {
+    const rivers = [];
+    for (const n of g.size === 'big' ? [4, 4, 3] : [4, 3]) {
+      const used = new Set(rivers.flatMap((x) => x.hexes));
+      const beside = (h) => g.hexes[h].neighbors.some((x) => used.has(x));
+      const all = shuffle(g.hexes.flatMap((h) => riversFrom(g, terrain, h.id, n)), r).filter((x) => !x.hexes.some((h) => used.has(h)));
+      // best: springs in the mountains and stays clear of the other rivers
+      const rank = (x) => (terrain[x.hexes[0]] === 'mountains' ? 0 : 1) + (x.hexes.some(beside) ? 2 : 0);
+      if (all.length) rivers.push(all.reduce((a, b) => (rank(b) < rank(a) ? b : a)));
+    }
+    return rivers;
+  }
+
+  // fishing grounds: two coast edges in a row (three corners), between the harbors and
+  // clear of the river mouths. { edges: [a, b], v: [corner, middle corner, corner], token }
+  function layGrounds(g, rivers, r) {
+    const shut = new Set(g.harborSpots.map((h) => h.edge).concat(rivers.map((x) => x.edges[x.edges.length - 1])));
+    const n = g.coast.length;
+    const start = g.coast.findIndex((e) => shut.has(e));
+    const runs = [[]];
+    for (let i = 1; i <= n; i++) {
+      const e = g.coast[(start + i) % n];
+      if (shut.has(e)) runs.push([]); else runs[runs.length - 1].push(e);
+    }
+    const tokens = shuffle(g.size === 'big' ? FISH.big : FISH.base, r);
+    return shuffle(runs.filter((x) => x.length >= 2), r).slice(0, tokens.length).map((run, i) => {
+      const k = r.int(run.length - 1);
+      const [a, b] = [run[k], run[k + 1]];
+      const mid = g.edges[a].v.find((v) => g.edges[b].v.includes(v));
+      const far = (e) => g.edges[e].v.find((v) => v !== mid);
+      return { edges: [a, b], v: [far(a), mid, far(b)], token: tokens[i] };
+    });
+  }
+
+  // on: { fishermen, rivers, caravans }. Adds to the layout only what is switched on (and
+  // only then uses the dice): board.rivers, board.grounds, a 'lake' tile in place of a
+  // desert, and board.camp, the tile the caravans leave from.
+  function addVariants(L, on, r) {
+    const g = homeGraph(L.size);
+    const desert = L.terrain.indexOf('desert');
+    if (on.rivers) L.rivers = layRivers(g, L.terrain, r);
+    if (on.fishermen) {
+      L.grounds = layGrounds(g, L.rivers || [], r);
+      L.terrain[desert] = 'lake';
+    }
+    if (on.caravans) L.camp = desert;
+    return L;
+  }
+  // the home tiles on the coast (where raiders land)
+  const COASTAL = {};
+  function coastHexes(size) {
+    const g = homeGraph(size);
+    if (!COASTAL[g.size]) COASTAL[g.size] = g.hexes.filter((h) => h.edges.some((e) => g.edges[e].coastal)).map((h) => h.id);
+    return COASTAL[g.size];
+  }
+
+  const BOARD = { rng, GRAPH, graph, homeGraph, RESOURCE_OF, isLand, FOG, FISH, makeLayout, addVariants, coastHexes, shuffle };
   if (typeof module === 'object' && module.exports) module.exports = BOARD;
   else root.BOARD = BOARD;
 })(this);

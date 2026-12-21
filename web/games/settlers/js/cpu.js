@@ -1,6 +1,8 @@
 // Settlers — the CPU players. One "decent" level: they build toward good corners,
 // turn settlements into cities, buy development cards, use harbors and the bank,
 // rob the leader, and answer trade offers (they never make offers themselves).
+// With the Traders & Barbarians boxes ticked they bridge rivers, spend fish and coins,
+// send camels past their own buildings and capture raiders on their tiles.
 // With Seafarers they also sail ships toward new islands and the fog, and pick gold.
 //   next(state, seat)          one action for RULES.apply, or null if nothing to do
 //   answer(state, seat, offer) 'accept' | 'decline'
@@ -23,6 +25,8 @@
   const roadEdge = (s, e) => G(s).edges[e].hexes.some((h) => land(s, h));
   const shipEdge = (s, e) => { const hx = G(s).edges[e].hexes; return hx.length < 2 || hx.some((h) => !land(s, h)); };
   const fogBy = (s, v) => G(s).vertices[v].hexes.some((h) => s.board.terrain[h] === 'fog');
+
+  const on = (s, id) => !!(s.expansions && s.expansions[id]);
 
   // pips this seat already collects, per resource
   function income(s, seat) {
@@ -49,7 +53,7 @@
       const r = resOf(s, h);
       if (!r) continue;
       const p = PIPS[s.board.tokens[h]] || 0;
-      val += h === s.board.robber ? p / 2 : p;
+      val += h === s.board.robber || RULES.overrun(s, h) ? p / 2 : p;
       if (!inc[r] && !kinds.has(r)) val += 1.5;
       kinds.add(r);
     }
@@ -64,6 +68,13 @@
       const kind = s.board.harbors[i];
       val += kind === 'any' ? 1 : (inc[kind] >= 5 || kinds.has(kind) ? 2 : 0.5);
     });
+    if (on(s, 'fishermen')) {
+      for (const g of s.board.grounds) if (g.v.includes(v)) val += 0.6 * PIPS[g.token];
+      if (G(s).vertices[v].hexes.some((h) => s.board.terrain[h] === 'lake')) val += 3;
+    }
+    if (on(s, 'rivers') && G(s).vertices[v].hexes.some((h) => s.board.rivers.some((r) => r.hexes.includes(h)))) val += 0.5;
+    if (on(s, 'caravans')) val += Math.min(2, G(s).vertices[v].edges.filter((e) => s.camels.includes(e)).length) * 1.5;
+    if (on(s, 'harbormaster') && G(s).harborSpots.some((x) => x.vertices.includes(v))) val += 1;
     return val;
   }
 
@@ -88,8 +99,8 @@
 
   // ---- what to aim for ---------------------------------------------------------
   // the best edge to build toward an open corner, and how good that is
-  function roadPlan(s, seat) {
-    const edges = RULES.spots(s, seat, 'road');
+  function roadPlan(s, seat, kind = 'road') {
+    const edges = RULES.spots(s, seat, kind);
     if (!edges.length) return null;
     // corners within a few steps of the new road's far end
     const blocked = (v) => s.buildings[v] && s.buildings[v].seat !== seat;
@@ -162,6 +173,9 @@
     if (p.pieces.settlement > 0 && RULES.spots(s, seat, 'settlement').length) return 'settlement';
     const road = p.pieces.road > 0 && p.pieces.settlement > 0 ? roadPlan(s, seat) : null;
     const ship = p.pieces.settlement > 0 ? shipPlan(s, seat) : null;
+    // a bridge costs a card more than a road, but earns coins
+    const bridge = p.pieces.bridge > 0 && p.pieces.settlement > 0 ? roadPlan(s, seat, 'bridge') : null;
+    if (bridge && bridge.val > (road ? road.val : 0) + 0.5 && bridge.val > (ship ? ship.val : 0)) return 'bridge';
     if (road && (!ship || road.val >= ship.val)) return 'road';
     if (ship) return 'ship';
     if (s.deck.length) return 'dev';
@@ -285,6 +299,50 @@
     return { t: 'bankTrade', give, get: wants[0] };
   }
 
+  // ---- Traders & Barbarians ----------------------------------------------------------
+  // the camel goes where it helps this seat most: beside its roads, past its buildings and
+  // corners it could build on, and away from everyone else's
+  function camelMove(s, seat) {
+    const e = best(RULES.spots(s, seat, 'camel'), (x) => {
+      let val = s.roads[x] === undefined ? 0 : s.roads[x] === seat ? 2 : -2;
+      for (const v of G(s).edges[x].v) {
+        const b = s.buildings[v];
+        const next = G(s).vertices[v].edges.some((y) => s.camels.includes(y));
+        if (b) val += (b.seat === seat ? 1 : -1) * (next ? 4 : 1.5);
+        else if (open(s, v) && G(s).vertices[v].edges.some((y) => s.roads[y] === seat)) val += 1;
+      }
+      return val;
+    });
+    return { t: 'placeCamel', e };
+  }
+
+  // fish, coins, the boot and raiders: whatever helps before building
+  function variantMove(s, seat, o, g) {
+    const p = s.seats[seat];
+    if (o.bootTo.length) return { t: 'passBoot', to: best(o.bootTo, (k) => RULES.score(s, k)) };
+    const miss = missing(p.hand, g);
+    const short = Object.values(miss).reduce((a, b) => a + b, 0);
+    const want = Object.keys(miss).find((r) => s.bank[r] > 0);
+    if (o.fish.length) {
+      const robbed = G(s).hexes[s.board.robber].vertices.some((v) => s.buildings[v] && s.buildings[v].seat === seat);
+      if (o.fish.includes('robber') && robbed && (PIPS[s.board.tokens[s.board.robber]] || 0) >= 3) return { t: 'fish', use: 'robber' };
+      if (o.fish.includes('dev')) return { t: 'fish', use: 'dev' };
+      if (o.fish.includes('road') && g === 'road' && short) return { t: 'fish', use: 'road' };
+      if (o.fish.includes('bank') && want && short === 1) return { t: 'fish', use: 'bank', res: want };
+    }
+    if (o.coinTrades > 0 && want && short <= 2) return { t: 'coinTrade', get: want };
+    if (o.fight) {
+      // only with cards the plan can spare, unless a tile of its own has stopped paying
+      const after = Object.assign({}, p.hand);
+      for (const [r, k] of Object.entries(RULES.FIGHT)) after[r] -= k;
+      const hexes = RULES.spots(s, seat, 'fight');
+      if (gap(after, g) === gap(p.hand, g) || hexes.some((h) => RULES.overrun(s, h))) {
+        return { t: 'fight', hex: best(hexes, (h) => (RULES.overrun(s, h) ? 10 : 0) + (PIPS[s.board.tokens[h]] || 0)) };
+      }
+    }
+    return null;
+  }
+
   function mainMove(s, seat) {
     const p = s.seats[seat];
     const v = RULES.view(s, seat);
@@ -295,8 +353,11 @@
     if (o.buildable.settlement) return { t: 'build', piece: 'settlement', at: best(RULES.spots(s, seat, 'settlement'), (x) => cornerValue(s, seat, x)) };
     const g = goal(s, seat);
     if (g === 'road' && o.buildable.road) return { t: 'build', piece: 'road', at: roadPlan(s, seat).e };
+    if (g === 'bridge' && o.buildable.bridge) return { t: 'build', piece: 'bridge', at: roadPlan(s, seat, 'bridge').e };
     if (g === 'ship' && o.buildable.ship) return { t: 'build', piece: 'ship', at: shipPlan(s, seat).e };
-    if (o.buyDev && (g === 'dev' || g === null || (g !== 'road' && g !== 'ship' && total(p.hand) > 7))) return { t: 'buyDev' };
+    const extra = variantMove(s, seat, o, g);
+    if (extra) return extra;
+    if (o.buyDev && (g === 'dev' || g === null || (g !== 'road' && g !== 'bridge' && g !== 'ship' && total(p.hand) > 7))) return { t: 'buyDev' };
     const trade = bankMove(s, seat, g);
     if (trade) return trade;
     // nothing better: keep the hand under 8 if a road or card fits
@@ -313,6 +374,7 @@
     if (o.buildable.settlement) return { t: 'build', piece: 'settlement', at: best(RULES.spots(s, seat, 'settlement'), (x) => cornerValue(s, seat, x)) };
     const g = goal(s, seat);
     if (g === 'road' && o.buildable.road) return { t: 'build', piece: 'road', at: roadPlan(s, seat).e };
+    if (g === 'bridge' && o.buildable.bridge) return { t: 'build', piece: 'bridge', at: roadPlan(s, seat, 'bridge').e };
     if (g === 'ship' && o.buildable.ship) return { t: 'build', piece: 'ship', at: shipPlan(s, seat).e };
     // a big hand is a target for the next 7
     if (o.buyDev && (g === 'dev' || total(p.hand) > 7)) return { t: 'buyDev' };
@@ -324,6 +386,7 @@
     if (s.phase === 'setup') return RULES.setupSeat(s) === seat ? setupMove(s, seat) : null;
     if (s.phase === 'discard') return s.owed[seat] ? discardMove(s, seat) : null;
     if (s.phase === 'gold') return s.gold[seat] ? goldMove(s, seat) : null;
+    if (s.phase === 'caravan') return RULES.actor(s) === seat ? camelMove(s, seat) : null;
     if (s.phase === 'special') return s.special.seat === seat ? specialMove(s, seat) : null;
     if (s.turn !== seat) return null;
     switch (s.phase) {
@@ -345,7 +408,7 @@
   function answer(s, seat, offer) {
     const hand = s.seats[seat].hand;
     for (const [r, k] of Object.entries(offer.get)) if (hand[r] < k) return 'decline';
-    if (RULES.score(s, offer.from) >= 8) return 'decline';
+    if (RULES.score(s, offer.from) >= RULES.winAt(s, offer.from) - 2) return 'decline';
     const after = Object.assign({}, hand);
     for (const [r, k] of Object.entries(offer.get)) after[r] -= k;
     for (const [r, k] of Object.entries(offer.give)) after[r] += k;

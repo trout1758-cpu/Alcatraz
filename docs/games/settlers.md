@@ -28,7 +28,7 @@ A tabletop island trading game for **3 or 4 players** (or **5 or 6** with the 5�
 
 ## Expansions
 
-Expansions are boxes to tick in the lobby's **Expansions** dropdown. So far there are two:
+Expansions are boxes to tick in the lobby's **Expansions** dropdown. So far there are seven:
 
 - **5–6 players.** Turns on by itself when a fifth player sits down (and can't be unticked while more than 4 are seated); it can also be ticked for 3 or 4 players who want the big island. The island has **30 tiles in rows of 3-4-5-6-5-4-3** with two deserts, 28 number tokens and **11 harbors**; the bank holds **24** of each card and there are **34** development cards (6 more knights, and one more road building, year of plenty and monopoly). After each turn there's a **special build**: every other player in turn order may build or buy a development card (no trading, no playing cards), then taps **Done** on their phone. The tablet shows "*name* may build" for people; CPUs build or pass by themselves. Nobody wins in a special build: you win as soon as your own turn comes round. The turn timer and the badge's **Skip** also work on a special builder.
 
@@ -41,9 +41,16 @@ Expansions are boxes to tick in the lobby's **Expansions** dropdown. So far ther
   - **New islands:** your first settlement on each island other than the home island is worth **2 more points** (a banner says so; the badge's points include it).
   - Road building can place ships too (**Place a ship instead** on the phone). CPUs sail toward the fog and new coasts and pick gold, but leave the pirate alone and never move ships.
 
+- **Traders & Barbarians.** Five small expansions, our own simplified takes, each its own box. They all happen on the home island. The points to win are 10 (12 with Seafarers) plus 1 for each of Caravans, Barbarian raids and Harbormaster (`RULES.winFor`).
+  - **Fishermen:** six **fishing grounds** on the coast between the harbors (eight on the big island), each with a number, pay the three corners along them; a **lake** takes the desert's place and pays on 2, 3, 11 and 12 (unless the robber is there). A settlement catches 1 to 3 fish, a city twice. After rolling, **Fish** on the phone spends them: 2 send the robber home, 3 take a random card from a player, 4 take any card from the bank, 5 build a free road (or ship), 7 a development card. One catch is the **old boot**: its holder needs 1 more point to win, and can give it to anyone with at least as many points.
+  - **Rivers:** two rivers (three on the big island) run from a spring to the sea. Only a **bridge** (1 wood, 2 brick, 3 each) can go where a river crosses an edge; it counts as a road. A road or settlement on a river tile earns 1 **coin**, a bridge 3. In the bank's trade sheet 2 coins buy any card, twice a turn. The **richest** player (3 coins or more, ties stay put) has 1 point.
+  - **Caravans:** three trails leave the desert (or the lake). Whoever builds a settlement or city places a **camel** at the end of one. A road beside a camel counts double for the longest road; a building between two camels is worth 1 more point. The original's bidding for each camel is left out to keep turns quick.
+  - **Barbarian raids:** each new settlement or city (after setup) and each 7 lands a **raider** on a random coast tile. Two on a tile stop it paying. **Fight** (1 wool, 1 ore) captures one beside your buildings; every 3 captured are worth a point.
+  - **Harbormaster:** harbor settlements count 1, cities 2. The first to 3 gets 2 points, and keeps them until someone has more.
+
 Expansions stack: each one should work with the others ticked, 5–6 players included (Seafarers picks its board from `BOARD.graph('sea')` or `'bigsea'`).
 
-**Adding an expansion:** add it to `RULES.EXPANSIONS` in `js/rules.js` (id, name, blurb); the lobby dropdown lists it, `T.opts.expansions[id]` holds the tick, and `RULES.newGame` gets it in `opts.expansions`. The game remembers its expansions in `state.expansions`.
+**Adding an expansion:** add it to `RULES.EXPANSIONS` in `js/rules.js` (id, name, blurb); the lobby dropdown lists it, `T.opts.expansions[id]` holds the tick, and `RULES.newGame` gets it in `opts.expansions`. The game remembers its expansions in `state.expansions`. If it hands out points, add it to `RULES.winFor`. The last tests in `test/settlers/variants.test.js` play every combination with CPUs.
 
 ## The tablet
 

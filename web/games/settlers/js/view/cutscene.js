@@ -274,7 +274,7 @@ export function createCutscenes(deps) {
     const terrain = board.terrain[hex];
     const token = board.tokens[hex];
     const NAME = { forest: 'forest', pasture: 'pasture', fields: 'wheat field', hills: 'hills', mountains: 'mountains', desert: 'desert' };
-    const where = terrain === 'desert' || !token ? 'The robber retreats to the desert' : `The ${token} ${NAME[terrain] || 'tile'} stops paying`;
+    const where = terrain === 'lake' ? 'No fish from the lake while he camps there' : terrain === 'desert' || !token ? 'The robber retreats to the desert' : `The ${token} ${NAME[terrain] || 'tile'} stops paying`;
     let slammed = false;
     play({
       len: 3.5, edge,
@@ -300,7 +300,8 @@ export function createCutscenes(deps) {
   }
 
   // longest road: sweep along the road, each piece lifting and sparkling in turn
-  function longest(seat, from, edges) {
+  // (total: how long it counts, which is more than its pieces when camels walk beside it)
+  function longest(seat, from, edges, total) {
     const island = deps.island(), pieces = deps.pieces();
     if (!island || !pieces || !edges || !edges.length) return;
     const edge = viewEdge(seat);
@@ -315,8 +316,8 @@ export function createCutscenes(deps) {
     const len = waveEnd + 2.2;
     const lifted = new Map(); // obj -> base y
     let awarded = false;
-    const objs = edges.map((e) => pieces.find('road', e) || pieces.find('ship', e));
-    const sayFrom = from !== null && from !== undefined && from !== seat ? `${deps.name(seat)} takes it from ${deps.name(from)}  ·  +2 points` : `${deps.name(seat)}: ${edges.length} roads in a row  ·  +2 points`;
+    const objs = edges.map((e) => pieces.find('road', e) || pieces.find('bridge', e) || pieces.find('ship', e));
+    const sayFrom = from !== null && from !== undefined && from !== seat ? `${deps.name(seat)} takes it from ${deps.name(from)}  ·  +2 points` : `${deps.name(seat)}: ${total > edges.length ? `${total} long with its camels` : `${edges.length} roads in a row`}  ·  +2 points`;
     play({
       len, edge,
       shots: () => [
