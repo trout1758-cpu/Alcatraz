@@ -13,7 +13,7 @@ const FLY = 0.65; // seconds for a glide
 
 export function createCamera(world, island, { onTap, pieceAt = () => null }) {
   const cam = world.camera;
-  const view = { level: 0, edge: 0, pan: [0, 0], twist: 0, lookY: 0, tilt: undefined };
+  const view = { level: 0, edge: 0, pan: [0, 0], twist: 0, lookY: 0, tilt: undefined, scale: 1 };
   let from = null, to = null, start = 0, flyingUntil = 0;
   let pinch = 1;
   // a cutscene can borrow the camera: while held, nothing here moves it, and a new
@@ -66,8 +66,9 @@ export function createCamera(world, island, { onTap, pieceAt = () => null }) {
     const k = (2 * dist * Math.tan((cam.fov * Math.PI) / 360)) / h;
     const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0).setY(0).normalize();
     const fwd = new THREE.Vector3().subVectors(current.look, current.pos).setY(0).normalize();
-    view.pan[0] = Math.max(-4, Math.min(4, view.pan[0] - right.x * dx * k + fwd.x * dy * k));
-    view.pan[1] = Math.max(-4, Math.min(4, view.pan[1] - right.z * dx * k + fwd.z * dy * k));
+    const lim = 4 * view.scale;
+    view.pan[0] = Math.max(-lim, Math.min(lim, view.pan[0] - right.x * dx * k + fwd.x * dy * k));
+    view.pan[1] = Math.max(-lim, Math.min(lim, view.pan[1] - right.z * dx * k + fwd.z * dy * k));
     const next = pose();
     current = next; from = null; apply(next);
   }
@@ -167,5 +168,12 @@ export function createCamera(world, island, { onTap, pieceAt = () => null }) {
   // where the camera is now and what it looks at, for a cutscene to start from
   const now = () => ({ pos: current.pos.clone(), look: current.look.clone(), up: current.up.clone() });
 
-  return { newTurn, setLevel, view, hold, takeBack, pose: now, get held() { return held; }, get flying() { return RIG.busy(flyingUntil, performance.now()); } };
+  // a bigger island (5-6 players): stand further back to see all of it
+  function setScale(k) {
+    if (k === view.scale) return;
+    view.scale = k;
+    fly(true);
+  }
+
+  return { newTurn, setLevel, setScale, view, hold, takeBack, pose: now, get held() { return held; }, get flying() { return RIG.busy(flyingUntil, performance.now()); } };
 }

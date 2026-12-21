@@ -2,7 +2,9 @@
 // they can be tested. camera.js applies them to the real camera.
 //
 // The tablet lies flat; edges are 0 bottom (+z), 1 left (-x), 2 top (-z), 3 right (+x).
-//   target({ level, edge, pan:[x,z], twist, aspect }) -> { pos, look, up }
+//   target({ level, edge, pan:[x,z], twist, aspect, scale }) -> { pos, look, up }
+//     scale: how much bigger the island is than the 3-4 player one (the table and board
+//     views stand that much further back; the close-up stays as close)
 //     level 0  table view: straight down over the whole island, the active edge at the bottom
 //     level 1  board view: tilted ~40 degrees from the active player's side
 //     level 2  close-up: low and close, orbiting the pan point (lookY high, tilt degrees)
@@ -34,7 +36,7 @@
     const dx = nx * c - nz * s, dz = nx * s + nz * c;
     const L = LEVELS[level];
     // a narrow screen needs to stand further back to fit the island in
-    const dist = L.dist * (level === 0 ? Math.max(1, 1.6 / aspect) : 1);
+    const dist = L.dist * (level === 0 ? Math.max(1, 1.6 / aspect) : 1) * (level < 2 ? o.scale || 1 : 1);
     const tiltDeg = level === 2 && o.tilt !== undefined ? clampTilt(o.tilt) : L.tilt;
     const t = (tiltDeg * Math.PI) / 180;
     const look = [pan[0], level === 2 ? (o.lookY || 0) : 0, pan[1]];

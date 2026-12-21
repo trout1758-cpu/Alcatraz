@@ -2,6 +2,8 @@
 // (which runs the game), the CPU players and the tests. No browser code here.
 //   rng(seed)      seeded random numbers whose state can be saved and resumed
 //   GRAPH          the 19 hexes, 54 corners and 72 edges, and how they connect
+//   graph(size)    the island for 'base' (3-4 players, = GRAPH) or 'big' (the 5-6
+//                  player island: 30 hexes in rows of 3-4-5-6-5-4-3, 11 harbors)
 //   makeLayout()   terrain, number tokens and harbors for a new island
 (function (root) {
   'use strict';
@@ -35,8 +37,37 @@
     return out;
   }
 
-  function buildGraph() {
-    const hexes = spiral().map(([q, r], id) => ({ id, q, r, x: SQ3 * (q + r / 2), y: 1.5 * r, vertices: [], neighbors: [] }));
+  // the 5-6 player island: rows of 3, 4, 5, 6, 5, 4, 3 hexes, numbered like the base
+  // island: ring by ring from the outside in, each ring clockwise from its top-left hex
+  function bigSpiral() {
+    let left = [];
+    for (let r = -3; r <= 3; r++) {
+      const w = 6 - Math.abs(r), q0 = r >= 0 ? -3 : -3 - r;
+      for (let i = 0; i < w; i++) left.push([q0 + i, r]);
+    }
+    const out = [];
+    const has = (set, q, r) => set.some(([a, b]) => a === q && b === r);
+    const px = ([q, r]) => [SQ3 * (q + r / 2), 1.5 * r];
+    while (left.length) {
+      const ring = left.filter(([q, r]) => DIRS.some(([dq, dr]) => !has(left, q + dq, r + dr)));
+      const cx = ring.reduce((n, h) => n + px(h)[0], 0) / ring.length;
+      const cy = ring.reduce((n, h) => n + px(h)[1], 0) / ring.length;
+      const start = ring.slice().sort((a, b) => a[1] - b[1] || a[0] - b[0])[0];
+      const ang = (h) => Math.atan2(px(h)[1] - cy, px(h)[0] - cx);
+      const a0 = ang(start);
+      ring.sort((a, b) => ((ang(a) - a0 + 4 * Math.PI) % (2 * Math.PI)) - ((ang(b) - a0 + 4 * Math.PI) % (2 * Math.PI)));
+      out.push(...ring);
+      left = left.filter((h) => !ring.includes(h));
+    }
+    return out;
+  }
+
+  function buildGraph(size) {
+    const cells = size === 'big' ? bigSpiral() : spiral();
+    const hexes = cells.map(([q, r], id) => ({ id, q, r, x: SQ3 * (q + r / 2), y: 1.5 * r, vertices: [], neighbors: [] }));
+    // the island's middle at (0, 0)
+    const mx = hexes.reduce((n, h) => n + h.x, 0) / hexes.length;
+    for (const h of hexes) h.x -= mx;
     const at = new Map(hexes.map((h) => [`${h.q},${h.r}`, h.id]));
     for (const h of hexes) {
       for (const [dq, dr] of DIRS) {
@@ -89,18 +120,30 @@
     const ang = (e) => (Math.atan2(e.y, e.x) + Math.PI / 2 + 2 * Math.PI) % (2 * Math.PI);
     const coast = edges.filter((e) => e.coastal).sort((a, b) => ang(a) - ang(b)).map((e) => e.id);
 
-    // harbors every 3, 3, 4 coastal edges around the loop
+    // harbors: on the base island every 3, 3, 4 coastal edges around the loop; on
+    // the big one 11 of them spread as evenly as the coast allows
     const harborSpots = [];
-    for (let i = 0, n = 0; n < 9; n++) {
-      const e = edges[coast[i]];
-      harborSpots.push({ edge: e.id, vertices: e.v.slice() });
-      i += n % 3 === 2 ? 4 : 3;
+    if (size === 'big') {
+      for (let n = 0; n < 11; n++) {
+        const e = edges[coast[Math.round((n * coast.length) / 11)]];
+        harborSpots.push({ edge: e.id, vertices: e.v.slice() });
+      }
+    } else {
+      for (let i = 0, n = 0; n < 9; n++) {
+        const e = edges[coast[i]];
+        harborSpots.push({ edge: e.id, vertices: e.v.slice() });
+        i += n % 3 === 2 ? 4 : 3;
+      }
     }
 
-    return { hexes, vertices, edges, coast, harborSpots };
+    // how far the island reaches from its middle, for the camera
+    const reach = { x: Math.max(...vertices.map((v) => Math.abs(v.x))), y: Math.max(...vertices.map((v) => Math.abs(v.y))) };
+    return { size: size === 'big' ? 'big' : 'base', hexes, vertices, edges, coast, harborSpots, reach };
   }
 
-  const GRAPH = buildGraph();
+  const GRAPHS = { base: buildGraph('base'), big: buildGraph('big') };
+  const GRAPH = GRAPHS.base;
+  const graph = (size) => GRAPHS[size] || GRAPHS.base;
 
   // ---- island layouts ------------------------------------------------------------
   const RESOURCE_OF = { forest: 'wood', pasture: 'wool', fields: 'grain', hills: 'brick', mountains: 'ore', desert: null };
@@ -110,6 +153,20 @@
   // number tokens in the standard spiral order (outer ring clockwise, then inward)
   const SPIRAL = [5, 2, 6, 3, 8, 10, 9, 12, 11, 4, 8, 10, 9, 4, 5, 6, 3, 11];
   const HARBORS = ['any', 'any', 'any', 'any', 'wood', 'brick', 'wool', 'grain', 'ore'];
+  // the 5-6 player island: two more of every terrain and a second desert, ten more
+  // number tokens (one each of 2-6 and 8-12) and two more harbors (3:1 and wool)
+  const BIG = {
+    terrain: TERRAIN.concat(['forest', 'forest', 'pasture', 'pasture', 'fields', 'fields', 'hills', 'hills', 'mountains', 'mountains', 'desert']),
+    spiral: [5, 2, 6, 3, 8, 10, 9, 12, 11, 4, 8, 10, 9, 4, 5, 6, 3, 11, 2, 9, 5, 10, 4, 8, 3, 11, 6, 12],
+    harbors: HARBORS.concat(['any', 'wool']),
+    beginner: {
+      terrain: ['forest', 'pasture', 'fields', 'hills', 'mountains', 'pasture', 'forest', 'fields', 'hills', 'pasture', 'fields', 'forest',
+        'mountains', 'pasture', 'fields', 'forest',
+        'hills', 'mountains', 'forest', 'pasture', 'fields', 'hills', 'mountains', 'forest', 'pasture', 'fields',
+        'hills', 'desert', 'mountains', 'desert'],
+      harbors: ['any', 'wool', 'any', 'ore', 'grain', 'any', 'brick', 'wool', 'wood', 'any', 'any'],
+    },
+  };
   // our own balanced starter island, in spiral order, desert in the middle
   const BEGINNER = {
     terrain: ['forest', 'pasture', 'fields', 'hills', 'mountains', 'pasture', 'forest', 'fields', 'hills', 'pasture', 'fields', 'forest',
@@ -124,33 +181,43 @@
   }
 
   const isRed = (t) => t === 6 || t === 8;
-  function redsApart(tokens) {
-    for (const h of GRAPH.hexes) {
+  function redsApart(tokens, g) {
+    for (const h of g.hexes) {
       if (isRed(tokens[h.id]) && h.neighbors.some((n) => isRed(tokens[n]))) return false;
     }
     return true;
   }
 
-  // opts: { layout: 'random'|'beginner', tokens: 'random'|'spiral' }
+  // opts: { layout: 'random'|'beginner', tokens: 'random'|'spiral', size: 'base'|'big' }
   function makeLayout(opts, r) {
+    const big = opts.size === 'big';
+    const g = graph(opts.size);
     const beginner = opts.layout === 'beginner';
-    const terrain = beginner ? BEGINNER.terrain.slice() : shuffle(TERRAIN, r);
-    const harbors = beginner ? BEGINNER.harbors.slice() : shuffle(HARBORS, r);
+    const plan = big ? BIG.beginner : BEGINNER;
+    const terrain = beginner ? plan.terrain.slice() : shuffle(big ? BIG.terrain : TERRAIN, r);
+    const harbors = beginner ? plan.harbors.slice() : shuffle(big ? BIG.harbors : HARBORS, r);
     const desert = terrain.indexOf('desert');
+    const seq = big ? BIG.spiral : SPIRAL;
     let tokens;
     if (opts.tokens === 'random') {
       do {
-        const pile = shuffle(SPIRAL, r);
+        const pile = shuffle(seq, r);
         tokens = terrain.map((t) => (t === 'desert' ? 0 : pile.pop()));
-      } while (!redsApart(tokens));
+      } while (!redsApart(tokens, g));
     } else {
-      let i = 0;
-      tokens = terrain.map((t) => (t === 'desert' ? 0 : SPIRAL[i++]));
+      const lay = (from) => {
+        let i = from;
+        return terrain.map((t) => (t === 'desert' ? 0 : seq[i++ % seq.length]));
+      };
+      tokens = lay(0);
+      // the big island has two deserts, which can bring a 6 and an 8 together: then
+      // start the row of numbers a little further along until they stand apart
+      for (let k = 1; big && !redsApart(tokens, g) && k < seq.length; k++) tokens = lay(k);
     }
-    return { terrain, tokens, harbors, robber: desert };
+    return { size: big ? 'big' : 'base', terrain, tokens, harbors, robber: desert };
   }
 
-  const BOARD = { rng, GRAPH, RESOURCE_OF, makeLayout, shuffle };
+  const BOARD = { rng, GRAPH, graph, RESOURCE_OF, makeLayout, shuffle };
   if (typeof module === 'object' && module.exports) module.exports = BOARD;
   else root.BOARD = BOARD;
 })(this);
