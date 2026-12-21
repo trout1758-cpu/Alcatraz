@@ -57,6 +57,7 @@ export function createDice(world) {
     for (const d of dice) d.visible = true;
     path = DP.make({ edge: o.edge, power: o.power, angle: o.angle, faces: o.dice, seed: (o.dice[0] * 31 + o.dice[1] * 7 + Math.floor(performance.now())) >>> 0 });
     start = performance.now() / 1000;
+    world.wake(DP.DUR + 0.3);
     return new Promise((res) => { done = res; });
   }
 

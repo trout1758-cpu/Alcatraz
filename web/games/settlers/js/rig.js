@@ -5,7 +5,7 @@
 //   target({ level, edge, pan:[x,z], twist, aspect }) -> { pos, look, up }
 //     level 0  table view: straight down over the whole island, the active edge at the bottom
 //     level 1  board view: tilted ~40 degrees from the active player's side
-//     level 2  close-up: low and close, looking at the pan point
+//     level 2  close-up: low and close, orbiting the pan point (lookY high, tilt degrees)
 //   createGestures({ now }) -> { down, move, up, cancel } turning pointers into
 //     tap / doubletap / pan / zoom / twist
 (function (root) {
@@ -35,14 +35,28 @@
     const L = LEVELS[level];
     // a narrow screen needs to stand further back to fit the island in
     const dist = L.dist * (level === 0 ? Math.max(1, 1.6 / aspect) : 1);
-    const t = (L.tilt * Math.PI) / 180;
-    const look = [pan[0], 0, pan[1]];
+    const tiltDeg = level === 2 && o.tilt !== undefined ? clampTilt(o.tilt) : L.tilt;
+    const t = (tiltDeg * Math.PI) / 180;
+    const look = [pan[0], level === 2 ? (o.lookY || 0) : 0, pan[1]];
     if (level === 0) {
       return { pos: [look[0], dist, look[2]], look, up: [-dx, 0, -dz] };
     }
-    const pos = [look[0] + dx * dist * Math.sin(t), dist * Math.cos(t), look[2] + dz * dist * Math.sin(t)];
+    const pos = [look[0] + dx * dist * Math.sin(t), look[1] + dist * Math.cos(t), look[2] + dz * dist * Math.sin(t)];
     return { pos, look, up: [0, 1, 0] };
   }
+
+  const clampTilt = (deg) => Math.max(20, Math.min(80, deg));
+
+  // how far a finger went round the screen point (cx, cy), in radians, clockwise on
+  // screen positive. Near the middle the angle jumps about, so it counts as no turn.
+  const RING_MIN = 60; // px
+  function ringAngle(cx, cy, ax, ay, bx, by) {
+    if (Math.hypot(ax - cx, ay - cy) < RING_MIN || Math.hypot(bx - cx, by - cy) < RING_MIN) return 0;
+    const d = Math.atan2(by - cy, bx - cx) - Math.atan2(ay - cy, ax - cx);
+    return Math.atan2(Math.sin(d), Math.cos(d));
+  }
+  // the twist that turns the table view the same way the finger went
+  const ringTwist = (angle) => -angle;
 
   const busy = (flyingUntil, now) => now < flyingUntil;
 
@@ -73,7 +87,7 @@
         if (!p.drag && Math.hypot(x - p.x0, y - p.y0) > TAP_MOVE) p.drag = true;
         if (p.drag) {
           const first = Math.hypot(px - p.x0, py - p.y0) <= TAP_MOVE;
-          out.push(first ? { t: 'pan', dx: x - p.x0, dy: y - p.y0 } : { t: 'pan', dx: x - px, dy: y - py });
+          out.push(first ? { t: 'pan', dx: x - p.x0, dy: y - p.y0, x, y } : { t: 'pan', dx: x - px, dy: y - py, x, y });
         }
       } else if (pts.size >= 2) {
         const now = pairOf();
@@ -111,7 +125,7 @@
     return { down, move, up, cancel, get count() { return pts.size; } };
   }
 
-  const RIG = { target, busy, createGestures, LEVELS, NORMAL };
+  const RIG = { target, busy, ringAngle, ringTwist, clampTilt, createGestures, LEVELS, NORMAL };
   if (typeof module === 'object' && module.exports) module.exports = RIG;
   else root.RIG = RIG;
 })(this);

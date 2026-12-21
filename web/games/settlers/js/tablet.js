@@ -7,6 +7,9 @@ import { createCamera } from './view/camera.js';
 import { createDice } from './view/dice.js';
 import { createOverlay, cardsText, RES_ICON } from './view/overlay.js';
 import { createSfx } from './view/sfx.js';
+import { createFx } from './view/fx.js';
+import { createSealife } from './view/sealife.js';
+import { createCards } from './view/cards.js';
 
 const { TABLE, RULES, SEATS, PACK, BOARD } = window;
 const SAVE = 'settlers-save';
@@ -15,7 +18,11 @@ const sfx = createSfx();
 
 // ---- the 3D world ---------------------------------------------------------------------
 const world = createWorld($('world'));
+const fx = createFx(world);
+createSealife(world);
+const cards = createCards(world);
 let island = null, pieces = null;
+let instantSync = false; // a fresh island shows its pieces at once (a resumed game)
 let glowKey = '';
 // the camera keeps one handle while islands come and go
 const islandRef = {
@@ -23,14 +30,15 @@ const islandRef = {
   hexPos: (h, y) => island.hexPos(h, y),
   faceEdge: (e) => island && island.faceEdge(e),
 };
-const camera = createCamera(world, islandRef, { onTap });
+const camera = createCamera(world, islandRef, { onTap, pieceAt: (x, y) => (pieces ? pieces.pieceAt(x, y) : null) });
 const dice = createDice(world);
 
 function showIsland(board) {
   if (island) island.dispose();
   if (pieces) pieces.dispose();
-  island = buildIsland(world, board);
-  pieces = createPieces(world, island);
+  island = buildIsland(world, board, fx);
+  pieces = createPieces(world, island, fx);
+  instantSync = true;
   glowKey = '';
 }
 // before a game: a sample island (the beginner layout) sits behind the lobby
@@ -116,6 +124,7 @@ function emit(ev) {
 function story(e) {
   switch (e.t) {
     case 'dice':
+      payOut(e);
       for (const [seat, cards] of Object.entries(e.gains || {})) {
         const text = cardsText(cards);
         if (text) overlay.float(+seat, `+ ${text}`);
@@ -127,7 +136,7 @@ function story(e) {
       for (const [seat, cards] of Object.entries(e.gains || {})) { const text = cardsText(cards); if (text) overlay.float(+seat, `+ ${text}`); }
       sfx.play('gain');
       break;
-    case 'build': sfx.play(e.piece === 'road' ? 'road' : 'build'); break;
+    case 'build': setTimeout(() => sfx.play(e.piece === 'road' ? 'road' : 'build'), 400); break; // when it lands
     case 'buyDev': overlay.float(e.seat, '+1 development card'); sfx.play('card'); break;
     case 'play': overlay.banner(`${nameOf(e.seat)} plays ${CARD[e.card] || 'a card'}`, edgeOf(e.seat), entry(e.seat) && entry(e.seat).color); sfx.play('card'); break;
     case 'discard': overlay.float(e.seat, `− ${e.n} cards`, 'loss'); break;
@@ -146,6 +155,28 @@ function story(e) {
     default:
   }
 }
+// a roll: the tiles with that number light up, and their cards fly to the players who earned them
+function payOut(e) {
+  const s = T.state;
+  if (!s || !e.dice || !island) return;
+  const sum = e.dice[0] + e.dice[1];
+  if (sum === 7) return;
+  const hexes = BOARD.GRAPH.hexes.filter((h) => s.board.tokens[h.id] === sum && h.id !== s.board.robber).map((h) => h.id);
+  island.pulse(hexes);
+  const gains = e.gains || {};
+  let delay = 0.2;
+  for (const h of hexes) {
+    const res = BOARD.RESOURCE_OF[s.board.terrain[h]];
+    for (const v of BOARD.GRAPH.hexes[h].vertices) {
+      const b = s.buildings[v];
+      if (!b || !gains[b.seat] || !gains[b.seat][res]) continue;
+      const to = overlay.badgePoint(b.seat);
+      if (!to) continue;
+      cards.fly(island.vertexPos(v, 0.4), to, res, b.kind === 'city' ? 2 : 1, delay);
+      delay += 0.08;
+    }
+  }
+}
 const CARD = { knight: 'a knight', roadBuilding: 'road building', yearOfPlenty: 'year of plenty', monopoly: 'monopoly' };
 const edgeOf = (seat) => (entry(seat) ? entry(seat).edge : 0);
 
@@ -161,7 +192,8 @@ function draw() {
   const s = T.state;
   document.body.classList.toggle('in-game', !!s);
   if (!s) { drawLobby(); return; }
-  pieces.sync(s, colors());
+  pieces.sync(s, colors(), instantSync);
+  instantSync = false;
 
   // the turn moved on: back to the table view, turned toward that player
   const a = actor();
@@ -169,7 +201,7 @@ function draw() {
     lastActor = a;
     const e = entry(a);
     camera.newTurn(e.edge);
-    overlay.banner(s.phase === 'setup' ? `${e.name}: place a ${s.setup.step}` : `${e.name}'s turn`, e.edge, e.color);
+    overlay.banner(s.phase === 'setup' ? `${e.name}'s setup turn` : `${e.name}'s turn`, e.edge, e.color);
     sfx.play('turn');
   }
 
