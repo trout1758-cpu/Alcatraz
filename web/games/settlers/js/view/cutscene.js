@@ -8,6 +8,7 @@
 // referee to hold the CPUs, so nobody's move happens off screen.
 import * as THREE from '../vendor/three.module.min.js';
 import { TILE_H, PIECE_Y } from './island.js';
+import { shape } from './pieces.js';
 
 const NORMAL = [[0, 1], [-1, 0], [0, -1], [1, 0]]; // [x, z] toward each edge, as in rig.js
 const ROT = [0, 90, 180, -90];                      // a caption turned to face each edge
@@ -437,9 +438,122 @@ export function createCutscenes(deps) {
     });
   }
 
+  // construction: scaffolding goes up round the corner, the building is put together piece
+  // by piece with hammer knocks, the scaffolding comes down and the chimney starts to smoke.
+  // A city first takes the old settlement down.
+  const POLE = new THREE.BoxGeometry(0.014, 0.42, 0.014);
+  const BAR = new THREE.BoxGeometry(1, 0.012, 0.012);
+  const PLANK = new THREE.MeshStandardMaterial({ color: '#d8b98a', roughness: 0.85 });
+  function scaffold(w) {
+    const g = new THREE.Group();
+    const c = [[-w, -w], [w, -w], [w, w], [-w, w]];
+    for (const [x, z] of c) { const m = new THREE.Mesh(POLE, PLANK); m.position.set(x, 0.21, z); m.castShadow = true; g.add(m); }
+    for (let i = 0; i < 4; i++) {
+      for (const y of [0.16, 0.32]) {
+        const [x0, z0] = c[i], [x1, z1] = c[(i + 1) % 4];
+        const m = new THREE.Mesh(BAR, PLANK);
+        m.scale.x = 2 * w;
+        m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
+        m.rotation.y = x0 === x1 ? Math.PI / 2 : 0;
+        g.add(m);
+      }
+    }
+    return g;
+  }
+  function build(seat, kind, at) {
+    const island = deps.island(), pieces = deps.pieces();
+    if (!island || !pieces || (kind !== 'settlement' && kind !== 'city')) return;
+    pieces.claim(kind, at);
+    const edge = deps.edge(seat);
+    const color = deps.color(seat);
+    const spot = island.vertexPos(at, PIECE_Y);
+    const look = spot.clone(); look.y += 0.12;
+    const ang = edgeAngle(edge) + 0.55;
+    const city = kind === 'city';
+    const rig = scaffold(city ? 0.26 : 0.18);
+    rig.position.copy(spot);
+    const old = city ? shape('settlement', color, false) : null;
+    // the old house stays standing until its scene comes round
+    if (old) { old.position.copy(spot); world.scene.add(old); }
+    const UP0 = 0.8, UP1 = 1.15;                 // the scaffolding rises
+    const DOWN0 = city ? 1.2 : null;             // the old house comes down
+    const P0 = city ? 1.75 : 1.25, STEP = 0.28;  // then the parts go up, one a beat
+    let parts = null, obj = null, said = false;
+    const len = () => (parts ? P0 + parts.length * STEP + 1.5 : 99);
+    const knocked = new Set();
+    const scene = {
+      len: city ? 4.9 : 4.0, edge,
+      shots: () => [
+        { at: 0.8, pose: orbit(look, ang, 56, city ? 3.0 : 2.6) },
+        { at: scene.len, pose: orbit(look, ang + 0.6, 50, city ? 2.7 : 2.3) },
+      ],
+      begin: () => {
+        world.scene.add(rig);
+        rig.scale.set(1, 0.001, 1);
+        sfx.play('whoosh');
+      },
+      frame: (k) => {
+        // the new building, once the board has it, taken apart to be put together
+        if (!obj) {
+          obj = pieces.find(kind, at);
+          if (obj) {
+            parts = obj.children.map((m) => ({ m, y: m.position.y, s: m.scale.clone() })); // in the order they were made: walls first
+            for (const p of parts) p.m.visible = false;
+            obj.visible = true;
+            scene.len = len();
+          }
+        }
+        rig.scale.y = Math.max(0.001, ease((k - UP0) / (UP1 - UP0)));
+        if (old) {
+          const a = clamp((k - DOWN0) / 0.45, 0, 1);
+          old.scale.setScalar(Math.max(0.001, 1 - ease(a)));
+          old.position.y = spot.y + a * 0.1;
+          if (a > 0 && !knocked.has('old')) { knocked.add('old'); if (fx) fx.dust(spot, 9, '#e9d9b0'); sfx.play('hammer'); }
+        }
+        if (parts) {
+          parts.forEach((p, i) => {
+            const a = (k - P0 - i * STEP) / 0.26;
+            if (a < 0) return;
+            p.m.visible = true;
+            const e = Math.min(1, a);
+            // drops into place and settles with a little overshoot
+            p.m.position.y = p.y + (1 - ease(e)) * 0.22;
+            const pop = a < 1 ? 0.6 + 0.4 * e : 1 + bump((a - 1) / 0.5) * 0.08;
+            p.m.scale.copy(p.s).multiplyScalar(pop);
+            if (!knocked.has(i) && a >= 1) {
+              knocked.add(i);
+              sfx.play('hammer');
+              const at2 = spot.clone(); at2.y += p.y;
+              if (fx) fx.puff(at2, { color: '#e9d9b0', vx: (Math.random() - 0.5) * 0.4, vz: (Math.random() - 0.5) * 0.4, vy: 0.1, life: 0.6, from: 0.05, to: 0.14, alpha: 0.6 });
+            }
+          });
+          const done = P0 + parts.length * STEP + 0.3;
+          if (k >= done) rig.scale.y = Math.max(0.001, 1 - ease((k - done) / 0.35));
+          if (!said && k >= done) {
+            said = true;
+            sfx.play('build');
+            glitter(look, color, 10);
+            caption(city ? 'A new city' : 'A new settlement', `${deps.name(seat)}  ·  +1 point`, edge, color);
+          }
+        }
+      },
+      finish: () => {
+        world.scene.remove(rig);
+        if (old) world.scene.remove(old);
+        const o = obj || pieces.find(kind, at);
+        if (o) {
+          o.visible = true;
+          if (parts) for (const p of parts) { p.m.visible = true; p.m.position.y = p.y; p.m.scale.copy(p.s); }
+        }
+      },
+    };
+    play(scene);
+  }
+
   // a new game or a resumed one: drop anything still playing
   function reset() {
-    queue.length = 0;
+    // a waiting construction still has to show its building
+    for (const s of queue.splice(0)) if (s.finish) s.finish();
     if (scene) { const s = scene; scene = null; if (s.finish) s.finish(); }
     card.classList.remove('show');
     document.body.classList.remove('cine');
@@ -447,5 +561,5 @@ export function createCutscenes(deps) {
     pose = null;
   }
 
-  return { robber, longest, army, win, skip, reset, eta, get playing() { return !!scene; } };
+  return { robber, longest, army, win, build, skip, reset, eta, get playing() { return !!scene; } };
 }
