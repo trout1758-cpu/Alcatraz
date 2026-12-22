@@ -39,12 +39,13 @@ function setupStep(r) {
   r.T.message(padOf(r, p.seat), { t: 'confirm' });
 }
 
-test('lobby: phones join, CPUs fill, start needs 3-4 (or 5-6 with the expansion)', () => {
+test('lobby: phones join, CPUs fill, start needs 2-4 (or 5-6 with the expansion)', () => {
   const r = rig();
   r.T.join({ pad: 1, phone: 'ph1', name: 'Ann' });
-  r.T.join({ pad: 2, phone: 'ph2', name: 'Bo' });
   assert.equal(r.T.start(), false);
   assert.equal(r.last(1, 'lobby').canStart, false);
+  r.T.join({ pad: 2, phone: 'ph2', name: 'Bo' });
+  assert.equal(r.last(1, 'lobby').canStart, true);
   r.T.addCpu();
   assert.equal(r.last(2, 'lobby').seats.length, 3);
   assert.equal(r.last(1, 'lobby').canStart, true);
@@ -76,6 +77,84 @@ test('lobby: the 5-6 player box can be ticked for 3-4 players, and unticked agai
   assert.equal(r.T.start(), true);
   assert.equal(r.T.state.board.terrain.length, 30);
   assert.equal(r.T.setExpansion('fiveSix', false), false); // not mid-game
+});
+
+test('lobby: points to win can be raised or lowered, and expansions still add theirs', () => {
+  const r = rig();
+  for (let i = 1; i <= 3; i++) r.T.join({ pad: i, phone: 'ph' + i, name: 'P' + i });
+  assert.equal(r.T.goal(), 10);
+  assert.equal(r.T.setGoal(13), true);
+  assert.equal(r.T.goal(), 13);
+  r.T.setExpansion('seafarers', true);
+  assert.equal(r.T.goal(), 15);
+  assert.deepEqual(r.T.goalRange(), { min: 7, usual: 12, max: 17 });
+  for (const bad of [6, 18, 12.5, '14', NaN]) assert.equal(r.T.setGoal(bad), false);
+  assert.equal(r.T.setOption('extra', 50), false);
+  r.T.setExpansion('seafarers', false);
+  assert.equal(r.T.goal(), 13);
+  assert.equal(r.T.start(), true);
+  assert.equal(r.T.state.win, 13);
+  assert.equal(r.T.setGoal(10), false); // not mid-game
+  r.T.again(); // the next game keeps it
+  assert.equal(r.T.goal(), 13);
+});
+
+test('a game set to more points goes past 10, and one set to fewer ends sooner', () => {
+  for (const [goal, vp, over] of [[13, 12, false], [13, 13, true], [7, 6, false], [7, 7, true]]) {
+    const r = rig();
+    for (let i = 1; i <= 3; i++) r.T.join({ pad: i, phone: 'ph' + i, name: 'P' + i });
+    r.T.setGoal(goal);
+    r.T.start();
+    const s = r.T.state;
+    assert.equal(RULES.view(s, 0).win, goal);
+    // points held as hidden cards; buying a knight makes the game check for a winner
+    empty(s, 0);
+    s.phase = 'main';
+    s.turn = 0;
+    s.buildings = {};
+    s.seats[0].devs = Array(vp).fill('victoryPoint');
+    s.deck.push('knight');
+    give(s, 0, { wool: 1, grain: 1, ore: 1 });
+    assert.equal(RULES.apply(s, 0, { t: 'buyDev' }).ok, true);
+    assert.equal(s.phase === 'over', over, `${vp} of ${goal}`);
+  }
+});
+
+test('a saved lobby from before points to win could be chosen still opens', () => {
+  const r = rig();
+  const T = TABLE.create(r.deps, { seats: r.T.seats, opts: { layout: 'random', tokens: 'random', timer: 0 }, state: null, seed: 1 });
+  assert.equal(T.goal(), 10);
+});
+
+test('the big island plays to the end with only 2, 3 or 4 at the table, building window and all', () => {
+  for (const n of [2, 3, 4]) {
+    const r = rig(n);
+    for (let i = 0; i < n; i++) r.T.addCpu();
+    assert.equal(r.T.setExpansion('fiveSix', true), true);
+    assert.equal(r.T.start(), true);
+    assert.equal(r.T.state.seats.length, n);
+    assert.equal(r.T.state.board.size, 'big');
+    let window = false;
+    for (let i = 0; i < 40000 && r.T.state.phase !== 'over'; i++) { r.run(250); window = window || !!r.T.state.special; }
+    assert.equal(r.T.state.phase, 'over');
+    assert.ok(window, 'the building window opened');
+  }
+});
+
+test('two players: a whole game, with seats placed there and back again', () => {
+  const r = rig();
+  for (let i = 0; i < 2; i++) r.T.addCpu();
+  assert.equal(r.T.start(), true);
+  const s0 = r.T.state;
+  const order = [];
+  for (let i = 0; i < 40000 && r.T.state.phase !== 'over'; i++) {
+    const s = r.T.state;
+    if (s.phase === 'setup' && order[s.setup.index] === undefined) order[s.setup.index] = RULES.actor(s);
+    r.run(250);
+  }
+  assert.deepEqual(order.slice(0, 4), [0, 1, 1, 0]);
+  assert.equal(s0.seats.length, 2);
+  assert.equal(r.T.state.phase, 'over');
 });
 
 test('start renumbers seats by where they sit and deals the island from the options', () => {
