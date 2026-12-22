@@ -310,14 +310,17 @@
         if (on !== null && id !== null) row.appendChild(button('small', 'Trade', () => { taking = id; io.act({ t: 'confirmTrade', offer: id, with: k }); io.buzz(20); }, !on));
         list.appendChild(row);
       };
+      const counterLine = (o) => line(o.from, `${cards(o.get)} → ${cards(o.give)}`, has(v.hand, o.get), o.id, () => { hidden.add(o.id); io.redraw(); });
       for (const k of mine ? mine.to : []) {
-        if (back.some((o) => o.from === k)) continue; // their counter-offer says it better
+        const theirs = back.filter((o) => o.from === k); // a counter-offer says it better
+        if (theirs.length) { theirs.forEach(counterLine); continue; }
         const a = mine.answers[k];
         if (a === 'accept') line(k, 'Accepts', has(v.hand, mine.give), mine.id);
         else if (a === 'decline') line(k, 'Declined', null, null);
         else line(k, 'Thinking…', false, null);
       }
-      for (const o of back) line(o.from, `${cards(o.get)} → ${cards(o.give)}`, has(v.hand, o.get), o.id, () => { hidden.add(o.id); io.redraw(); });
+      for (const o of back) if (!mine || !mine.to.includes(o.from)) counterLine(o);
+      list.classList.toggle('many', list.children.length > 3);
       box.appendChild(list);
       const done = mine && !back.length && mine.to.every((k) => mine.answers[k] === 'decline');
       if (mine) {

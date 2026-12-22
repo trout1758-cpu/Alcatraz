@@ -1,5 +1,6 @@
 /* Settlers — trading on the phone (trade.js): cards laid on a table, under the hand. */
 .trade { display: flex; flex-direction: column; gap: 11px; }
+.trade .nav { margin: 0; }
 .tt-foot { display: grid; gap: 10px; }
 .tt-foot .big { margin: 0; }
 .tt-label { font-weight: 800; font-size: 15px; line-height: 1.2; color: #c3d5e0; }
@@ -42,9 +43,15 @@
 .tt-answer .tx b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tt-answer .tx span { white-space: nowrap; }
 .tt-answer .small { margin: 0; min-height: 44px; }
+/* five answers: one line each, so they all fit */
+.tt-answers.many { gap: 7px; }
+.tt-answers.many .tt-answer { min-height: 52px; padding-block: 4px; }
+.tt-answers.many .tx { display: flex; align-items: baseline; gap: 10px; }
 .tt-no { flex: none; width: 44px; height: 44px; border: 0; border-radius: 12px; background: #0000000f; color: var(--paper-ink); }
 .tt-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .tt-wait { margin: 0; padding: 14px; text-align: center; font-weight: 800; border-radius: 16px; background: var(--good); color: #14210f; }
+/* a short phone: smaller piles */
+@media (max-height: 700px) { .tt-pile { --w: 58px; height: 96px; } .tt-card { height: 82px; } .tt-want { height: 54px; } }
 @media (prefers-reduced-motion: reduce) { .tt-card.new { animation: none; } }
 /* a harbor's better rate, on the card in the hand */
 .hand .card { position: relative; border: 0; padding: 0; font: inherit; font-weight: inherit; }

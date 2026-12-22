@@ -282,6 +282,8 @@
     const key = JSON.stringify([box.outerHTML, foot.outerHTML, v.hand, v.bank, v.options, v.offers]).replace(/ new\b/g, '');
     if (key === tradeKey) return;
     tradeKey = key;
+    // a different face of the panel starts at its top
+    if (!$('panel').querySelector(`.trade-${TR.mode(v)}`)) $('mid').scrollTop = 0;
     fillWith($('panel'), box);
     fillWith($('foot'), foot);
   }
