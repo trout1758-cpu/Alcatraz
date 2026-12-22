@@ -27,3 +27,8 @@ test('a hand is stacks of the same card, the ones bought this turn apart and fir
     { card: 'knight', fresh: true, n: 1 }, { card: 'knight', fresh: false, n: 2 }, { card: 'monopoly', fresh: false, n: 1 }]);
   assert.deepEqual(DEV.stacks([], []), []);
 });
+
+test('every piece that costs cards has a picture for its build button', () => {
+  const { ART } = require('../../web/games/settlers/js/buildart.js');
+  for (const id of [...Object.keys(RULES.COST), 'moveShip', 'fight']) assert.ok(ART[id], id);
+});
