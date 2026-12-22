@@ -888,6 +888,21 @@ export function buildIsland(world, board, fx = null) {
     if (hexes.length) world.wake(1.8);
   }
 
+  // Cities & Knights' Inventor: two tiles' numbers change places. The tokens rise, cross and settle.
+  const swaps = [];
+  function swap(a, b) {
+    const two = [a, b].map((h) => ({ tile: tiles[h], face: faces[h], disc: tiles[h] && tiles[h].children.find((o) => tokens.includes(o)) }));
+    if (!two[0].disc || !two[1].disc) return;
+    const [p, q] = two;
+    [faces[a], faces[b]] = [q.face, p.face];
+    for (const [x, to] of [[p, q], [q, p]]) {
+      const home = x.disc.position.clone(), from = home.clone().add(x.tile.position).sub(to.tile.position);
+      to.tile.add(x.disc);
+      swaps.push({ disc: x.disc, from, to: home, start: world.time });
+    }
+    world.wake(1.6);
+  }
+
   // tokens and signs turn to face whoever's turn it is
   function faceEdge(edge) { faceTarget = [0, -Math.PI / 2, Math.PI, Math.PI / 2][edge] || 0; }
 
@@ -944,6 +959,12 @@ export function buildIsland(world, board, fx = null) {
       tiles[hex].position.y = Math.sin(Math.min(1, a * 2) * Math.PI) * 0.08;
       if (faces[hex]) faces[hex].emissiveIntensity = 0.9 * Math.sin(a * Math.PI);
     }
+    for (let i = swaps.length - 1; i >= 0; i--) {
+      const w = swaps[i], a = Math.min(1, Math.max(0, (t - w.start) / 1.3)), e = a < 0.5 ? 2 * a * a : 1 - Math.pow(-2 * a + 2, 2) / 2;
+      w.disc.position.lerpVectors(w.from, w.to, e);
+      w.disc.position.y += Math.sin(a * Math.PI) * (0.7 + i * 0.12);
+      if (a >= 1) swaps.splice(i, 1);
+    }
     glowMat.opacity = 0.55 + 0.4 * Math.sin(t * 5);
     // turn tokens smoothly the short way round
     let d = faceTarget - faceAngle;
@@ -995,5 +1016,5 @@ export function buildIsland(world, board, fx = null) {
     return toWorld(e.x + dx * k, e.y + dy * k, h);
   }
 
-  return { root, board, dispose, pulse, tiles, vertexPos, edgePos, hexPos, edgeAngle, shipPos, landSide, raiderPos, setGlow, pick, hexAt, faceEdge, reveal, dropFog, get glowing() { return glowing; } };
+  return { root, board, dispose, pulse, swap, tiles, vertexPos, edgePos, hexPos, edgeAngle, shipPos, landSide, raiderPos, setGlow, pick, hexAt, faceEdge, reveal, dropFog, get glowing() { return glowing; } };
 }

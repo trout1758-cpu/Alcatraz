@@ -12,7 +12,7 @@ import { createSealife } from './view/sealife.js';
 import { createCards } from './view/cards.js';
 import { createCutscenes } from './view/cutscene.js';
 
-const { TABLE, RULES, SEATS, PACK, BOARD, MUSIC, DEVCARDS } = window;
+const { TABLE, RULES, SEATS, PACK, BOARD, MUSIC, DEVCARDS, PROGRESSCARDS, CITIES } = window;
 const SAVE = 'settlers-save';
 const $ = (id) => document.getElementById(id);
 const sfx = createSfx();
@@ -94,7 +94,7 @@ const cine = createCutscenes({
 // a seat's secret victory point cards, shown when the game ends
 function vpCards(seat) {
   const p = T.state && T.state.seats[seat];
-  return p ? p.devs.concat(p.newDevs).filter((c) => c === 'victoryPoint').length : 0;
+  return p && !T.state.men ? p.devs.concat(p.newDevs).filter((c) => c === 'victoryPoint').length : 0;
 }
 
 // ---- the referee ------------------------------------------------------------------------
@@ -130,6 +130,13 @@ const nameOf = (seat) => (entry(seat) ? entry(seat).name : 'Someone');
 let lastActor = null;
 let diceBusy = Promise.resolve();
 let diceAway = 0;
+// Cities & Knights: each seat's active strength as the dice left it, for the attack's scene
+// (the rules stand every knight down at once)
+let armies = [];
+function armyNow() {
+  const men = Object.values((T.veil && T.veil.board && T.veil.board.men) || {});
+  return T.state.seats.map((_, seat) => ({ seat, n: men.filter((m) => m.seat === seat && m.active).reduce((n, m) => n + m.level, 0) })).filter((x) => x.n);
+}
 function emit(ev) {
   switch (ev.t) {
     case 'start':
@@ -153,6 +160,7 @@ function emit(ev) {
     }
     case 'rules':
       // what a roll pays out shows once the dice have landed
+      if (ev.events.some((e) => e.t === 'attack')) armies = armyNow();
       diceBusy.then(() => { for (const e of ev.events) story(e); });
       break;
     case 'over':
@@ -172,6 +180,8 @@ function say(text, seat, color) {
   sayAt = at + 1800;
   setTimeout(() => overlay.banner(text, edgeOf(seat), color || (entry(seat) && entry(seat).color)), at - now);
 }
+// once the scenes playing now are over
+const later = (fn) => setTimeout(fn, Math.max(0, cine.eta() - 0.4) * 1000);
 const PLACE = { forest: 'forest', pasture: 'pasture', fields: 'wheat field', hills: 'hills', mountains: 'mountains' };
 
 // one rules event -> a sound, a float over a badge, or a banner
@@ -184,12 +194,52 @@ function story(e) {
         if (text) overlay.float(+seat, `+ ${text}`);
       }
       for (const [seat, n] of Object.entries(e.fish || {})) overlay.float(+seat, `+ ${n} 🐟`);
-      for (const [seat, n] of Object.entries(e.gold || {})) overlay.float(+seat, `+ ${n} gold: pick on your phone`);
+      for (const [seat, n] of Object.entries(e.gold || {})) overlay.float(+seat, `${(e.aqueduct || []).includes(+seat) && n === 1 ? '+ 1 card of choice' : `+ ${n} gold`}`);
       if (e.dice && e.dice[0] + e.dice[1] === 7) {
         overlay.banner(T.state && T.state.expansions && T.state.expansions.seafarers ? 'Seven! The robber or the pirate' : 'Seven! The robber wakes up', edgeOf(e.seat), '#ff8072');
         sfx.play('robber');
       } else if (Object.keys(e.gains || {}).length || Object.keys(e.gold || {}).length || Object.keys(e.fish || {}).length) sfx.play('gain');
       break;
+    // Cities & Knights
+    case 'payout': // what a roll paid, once the barbarians were dealt with
+      payOut(e);
+      for (const [seat, cards] of Object.entries(e.gains || {})) { const text = cardsText(cards); if (text) overlay.float(+seat, `+ ${text}`); }
+      for (const [seat, n] of Object.entries(e.fish || {})) overlay.float(+seat, `+ ${n} 🐟`);
+      if (Object.keys(e.gains || {}).length) sfx.play('gain');
+      break;
+    case 'ship': if (e.at < CITIES.SAIL) sfx.play(e.at >= CITIES.SAIL - 2 ? 'lurk' : 'road'); break;
+    case 'attack': cine.attack(e, armies, schedule); break;
+    case 'pillage':
+      later(() => { if (island) fx.dust(island.vertexPos(e.at, 0.1), 14, '#8a7f75'); overlay.float(e.seat, '− 1 city', 'loss'); sfx.play('slam'); });
+      break;
+    case 'drew': later(() => { overlay.float(e.seat, e.card ? `+ ${PROGRESSCARDS.CARDS[e.card].name}: 1 point` : `+1 ${CITIES.TRACKS[e.track].name} card`); sfx.play('card'); if (e.card) overlay.played(e.seat, PROGRESSCARDS.html(e.card)); }); break;
+    case 'improve': {
+      const T0 = CITIES.TRACKS[e.track];
+      say(`${nameOf(e.seat)} builds ${/^[AEIOU]/.test(T0.levels[e.level - 1]) ? 'an' : 'a'} ${T0.levels[e.level - 1]}`, e.seat);
+      sfx.play('build');
+      break;
+    }
+    case 'metropolis': cine.metropolis(e.seat, e.track, e.at, e.from); break;
+    case 'wall': case 'knight': setTimeout(() => sfx.play('build'), 400); break;
+    case 'activate': sfx.play('chime', 4); break;
+    case 'strengthen': sfx.play('chime', 7); overlay.float(e.seat, `${CITIES.RANK[e.level][0].toUpperCase()}${CITIES.RANK[e.level].slice(1)} knight`); break;
+    case 'knightMoved':
+      sfx.play('road');
+      if (e.foe !== null) say(`${nameOf(e.seat)} drives out ${nameOf(e.foe)}’s knight`, e.seat);
+      break;
+    case 'knightGone': overlay.float(e.seat, '− 1 knight', 'loss'); sfx.play('steal'); break;
+    case 'chase': say(`${nameOf(e.seat)}’s knight chases the robber`, e.seat); sfx.play('drum'); break;
+    case 'progress':
+      overlay.banner(`${nameOf(e.seat)} plays ${PROGRESSCARDS.CARDS[e.card].name}`, edgeOf(e.seat), entry(e.seat) && entry(e.seat).color);
+      overlay.played(e.seat, PROGRESSCARDS.html(e.card, { seafarers: !!T.state.expansions.seafarers }), ['roadBuilding', 'bishop'].includes(e.card));
+      if (e.kind) overlay.float(e.seat, `${RES_ICON[e.kind]}`);
+      sfx.play('card');
+      break;
+    case 'take': overlay.float(e.from, `− ${e.n} ${e.kind ? RES_ICON[e.kind] : e.n > 1 ? 'cards' : 'card'}`, 'loss'); overlay.float(e.to, `+ ${e.n} ${e.kind ? RES_ICON[e.kind] : e.n > 1 ? 'cards' : 'card'}`); sfx.play('steal'); break;
+    case 'spied': overlay.float(e.from, '− 1 progress card', 'loss'); overlay.float(e.to, '+ 1 progress card'); sfx.play('steal'); break;
+    case 'swap': if (island) island.swap(e.hexes[0], e.hexes[1]); sfx.play('whoosh'); break;
+    case 'merchant': setTimeout(() => sfx.play('build'), 400); overlay.float(e.seat, '+1 point'); if (e.from !== null && e.from !== e.seat) overlay.float(e.from, '−1 point', 'loss'); break;
+    case 'roadGone': overlay.float(e.seat, '− 1 road', 'loss'); sfx.play('steal'); break;
     case 'gold': overlay.float(e.seat, `+ ${cardsText(e.cards)}`); sfx.play('gain'); break;
     case 'discover': cine.discover(e.seat, e.hex, e.terrain, e.token, e.gains); break;
     case 'island':
@@ -277,7 +327,10 @@ function payOut(e) {
       if (!b || !gains[b.seat] || !gains[b.seat][res]) continue;
       const to = overlay.badgePoint(b.seat);
       if (!to) continue;
-      cards.fly(island.vertexPos(v, 0.4), to, res, b.kind === 'city' ? 2 : 1, delay);
+      // (Cities & Knights: a city's second card from three of the lands is a commodity)
+      const com = s.men && b.kind === 'city' ? CITIES.FROM[s.board.terrain[h]] : null;
+      cards.fly(island.vertexPos(v, 0.4), to, res, b.kind === 'city' && !com ? 2 : 1, delay);
+      if (com && gains[b.seat][com]) cards.fly(island.vertexPos(v, 0.4), to, com, 1, delay + 0.12);
       delay += 0.08;
     }
   }
@@ -298,7 +351,8 @@ function draw() {
   document.body.classList.toggle('in-game', !!s);
   if (!s) { drawLobby(); return; }
   // (raiders a 7 brings land with the dice, not before)
-  pieces.sync(T.veil && T.veil.raids ? Object.assign({}, s, { raids: T.veil.raids }) : s, colors(), instantSync);
+  // (nor do the barbarians: the board stays as it was before the roll)
+  pieces.sync(T.veil ? Object.assign({}, s, T.veil.board, T.veil.raids ? { raids: T.veil.raids } : {}) : s, colors(), instantSync);
   instantSync = false;
 
   // the turn moved on: back to the table view, turned toward that player
@@ -340,24 +394,46 @@ function draw() {
     glowKey = key;
     for (let k = 0; k < 6; k++) pieces.ghost(null, null, null, 2 + k);
     const KIND = { settlement: 'vertex', city: 'vertex', road: 'edge', bridge: 'edge', ship: 'edge', camel: 'edge', robber: 'hex', fight: 'hex' };
+    Object.assign(KIND, CITIES.TAP);
     const color = human ? entry(p.seat).color : null;
     if (!human) island.setGlow(null);
     // setup: corners glow until one is picked, then the roads next to it
     else if (p.kind === 'setup') island.setGlow(p.at === null ? 'vertex' : 'edge', p.at === null ? p.spots : p.roadSpots, p.at === null ? null : p.road);
     // moving a ship: the ships that can move glow, then where the picked one can sail
     else if (p.kind === 'moveShip') island.setGlow('edge', p.at === null ? p.spots : p.roadSpots.concat([p.at]), p.at === null ? null : p.road === null ? p.at : p.road);
-    else island.setGlow(KIND[p.kind], p.spots, p.at);
+    // Cities & Knights' two-tap pieces: the first one picked, then what goes with it
+    else if (CITIES.TWO.includes(p.kind) && p.at !== null) {
+      // (a road the Diplomat lifts and one it lands on, or two knights, or two numbers)
+      island.setGlow(KIND[p.kind], p.roadSpots.concat([p.at]), p.road === null ? p.at : [p.at, p.road]);
+    } else island.setGlow(KIND[p.kind], p.spots, p.at);
     // a sea tile picked on a 7 is the pirate's
     const seaHex = (h) => s.board.terrain[h] === 'sea';
-    let piece = !human ? null : p.kind === 'setup' ? 'settlement' : p.kind === 'moveShip' || p.kind === 'fight' ? null : p.kind;
+    let piece = !human ? null : p.kind === 'setup' ? T.setupPiece() : p.kind in CITIES.TAP ? ghostOf(p, s) : p.kind === 'moveShip' || p.kind === 'fight' ? null : p.kind;
     if (piece === 'robber' && p.at !== null && seaHex(p.at)) piece = 'pirate';
     pieces.ghost(human && p.at !== null ? piece : null, human ? p.at : null, color, 0);
-    const second = human && p.road !== null ? (p.kind === 'setup' ? 'road' : p.kind === 'moveShip' ? 'ship' : null) : null;
+    const second = human && p.road !== null ? (p.kind === 'setup' ? 'road' : p.kind === 'moveShip' ? 'ship' : p.kind === 'moveKnight' ? `man${s.men[p.at].level}r` : p.kind === 'diplomat' ? 'road' : null) : null;
     pieces.ghost(second, human ? p.road : null, color, 1);
   }
 
+  overlay.barbarians(s.men ? foesNow(s) : null);
   overlay.seats(T.badges(), { mode: 'game', active: a, window: win, left: T.windowLeft() });
   drawOffer(s);
+}
+
+// what stands see-through on the spot tapped for one of Cities & Knights' placements
+function ghostOf(p, s) {
+  if (p.kind === 'wall' || p.kind === 'engineer') return 'wall';
+  if (p.kind === 'knight') return 'man1r';
+  if (p.kind === 'medicine') return 'city';
+  if (p.kind === 'merchant') return 'merchant';
+  const t = (s.tasks || []).find((x) => x.k === p.kind);
+  if (p.kind === 'metropolis' && t) return `metro-${t.track}`;
+  if ((p.kind === 'retreat' || p.kind === 'deserter') && t) return `man${t.level}r`;
+  return null; // picking a piece already there: its spot lights up
+}
+function foesNow(s) {
+  const b = T.veil && T.veil.board ? Object.assign({}, s, T.veil.board) : s;
+  return { ship: b.ship, sail: CITIES.SAIL, force: RULES.CK.barbarians(b), defence: RULES.CK.defence(b) };
 }
 
 function drawOffer(s) {

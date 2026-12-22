@@ -3,8 +3,8 @@
 // the trade offer bubble, the turn banner. Every label faces the person on its edge.
 const EDGES = window.EDGES;
 
-export const RES_ICON = { wood: '🌲', brick: '🧱', wool: '🐑', grain: '🌾', ore: '⛰️' };
-const RES_ORDER = ['wood', 'brick', 'wool', 'grain', 'ore'];
+export const RES_ICON = { wood: '🌲', brick: '🧱', wool: '🐑', grain: '🌾', ore: '⛰️', paper: '📜', cloth: '🧵', coin: '💰' };
+const RES_ORDER = Object.keys(RES_ICON);
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -85,7 +85,7 @@ export function createOverlay(hud, on) {
         vp.appendChild(el('small', '', ' VP'));
         row.appendChild(vp);
         row.appendChild(el('span', 'stat', `🂠 ${e.cards}`)).title = 'Resource cards';
-        row.appendChild(el('span', 'stat', `✦ ${e.devs}`)).title = 'Development cards';
+        row.appendChild(el('span', 'stat', `✦ ${e.cities ? e.cities.prog : e.devs}`)).title = e.cities ? 'Progress cards' : 'Development cards';
         if (e.knights) row.appendChild(el('span', 'stat', `⚔ ${e.knights}`)).title = 'Knights played';
         if (e.islands) row.appendChild(el('span', 'stat', `🏝 ${e.islands}`)).title = 'New islands settled (2 points each)';
         if (e.longest) row.appendChild(el('span', 'mark', '🛤 Longest road'));
@@ -93,6 +93,7 @@ export function createOverlay(hud, on) {
         // the building window between turns: this player may build, and for how long
         if (opts.window && opts.window.includes(e.seat)) row.appendChild(el('span', 'mark build', opts.left === null || opts.left === undefined ? '🔨 Build now' : `🔨 Build · ${Math.ceil(opts.left / 1000)}s`)).title = 'Building between turns: a settlement, a city or a development card';
         t.appendChild(row);
+        if (e.cities) t.appendChild(realm(e.cities));
         // what the Traders & Barbarians boxes add
         const more = el('div', 'stats more');
         const add = (cls, text, title) => { more.appendChild(el('span', cls, text)).title = title; };
@@ -108,6 +109,23 @@ export function createOverlay(hud, on) {
       }
     }
     if (menuFor !== null && !keep.has(menuFor)) closeMenu();
+  }
+
+  // Cities & Knights: how far each track has come, the active knights, and what counts for points
+  function realm(c) {
+    const line = el('div', 'stats realm');
+    for (const t of window.CITIES.TRACK_IDS) {
+      const T = window.CITIES.TRACKS[t], box = el('span', `track-mini ${t}${c.metro.includes(t) ? ' metro' : ''}`);
+      box.title = `${T.name}: level ${c.levels[t]}${c.metro.includes(t) ? ', holds the metropolis (2 points)' : ''}`;
+      for (let i = 0; i < 5; i++) box.appendChild(el('i', i < c.levels[t] ? 'on' : ''));
+      line.appendChild(box);
+    }
+    const add = (cls, text, title) => { line.appendChild(el('span', cls, text)).title = title; };
+    if (c.men) add('stat', `⚔ ${c.strength}`, 'Active knights: their strength');
+    if (c.merchant) add('mark', '⛺ Merchant', 'Holds the merchant: 1 point');
+    if (c.defender) add('mark', `🛡 ${c.defender}`, 'Defender of the Island: 1 point each');
+    if (c.open) add('mark', `★ ${c.open}`, 'Progress cards worth 1 point');
+    return line;
   }
 
   // ---- dragging a name tag to another seat (lobby only) ----------------------------------
@@ -234,5 +252,23 @@ export function createOverlay(hud, on) {
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   }
 
-  return { seats, float, played, offer, banner, closeMenu, badgePoint };
+  // the barbarians: how near they are and how the knights stand against them, small, in a
+  // corner the board leaves free. b: null, or { ship, sail, force, defence }
+  let foes = null, foesKey = '';
+  function barbarians(b) {
+    const key = JSON.stringify(b);
+    if (key === foesKey) return;
+    foesKey = key;
+    if (!foes) { foes = el('div', 'foes'); hud.appendChild(foes); }
+    foes.classList.toggle('hidden', !b);
+    if (!b) return;
+    foes.innerHTML = '';
+    foes.appendChild(el('b', '', 'Barbarians'));
+    const pips = el('span', 'sail');
+    for (let i = 0; i < b.sail; i++) pips.appendChild(el('i', i < b.ship ? 'on' : ''));
+    foes.appendChild(pips);
+    foes.appendChild(el('span', b.defence >= b.force ? 'safe' : 'risk', `⚔ ${b.defence} vs ${b.force}`)).title = 'Active knights against the barbarians’ strength';
+  }
+
+  return { seats, barbarians, float, played, offer, banner, closeMenu, badgePoint };
 }

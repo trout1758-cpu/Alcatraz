@@ -82,7 +82,7 @@
     { id: 'caravans', name: 'Caravans', blurb: 'Every new building sends a camel out from the desert. Build along the trail. 1 more point to win.' },
     { id: 'raids', name: 'Barbarian raids', blurb: 'Raiders land on the coast and stop tiles paying. Capture them for points. 1 more point to win.' },
     { id: 'harbormaster', name: 'Harbormaster', blurb: '2 points for the most harbor buildings. 1 more point to win.' },
-    { id: 'cities', name: 'Cities & Knights', blurb: 'Improve your cities, raise knights and hold off the barbarians. Progress cards replace development cards. 3 more points to win.' },
+    { id: 'cities', name: 'Cities & Knights', blurb: 'Improve cities, raise knights and hold off the barbarians. Progress cards replace dev cards. 3 more points to win.' },
     { id: 'friendly', name: 'Friendly Robber', blurb: 'The robber leaves players alone until they have more than their starting points.' },
   ];
   const FIVE_SIX = { bank: 24, deck: { knight: 6, roadBuilding: 1, yearOfPlenty: 1, monopoly: 1 } };

@@ -221,7 +221,7 @@
       const r = RULES.apply(T.state, seat, { t: 'roll' });
       if (!r.ok) return r;
       T.veil = { until: now() + DICE_HIDE, before, badges, raids, board: Object.assign({ buildings }, men ? { men, ship, landed } : {}) };
-      deps.emit({ t: 'throw', seat, edge: entry(seat).edge, power, angle, dice: T.state.dice.slice() });
+      deps.emit({ t: 'throw', seat, edge: entry(seat).edge, power, angle, dice: T.state.dice.slice(), event: T.state.event || null });
       deps.emit({ t: 'rules', events: r.events });
       changed();
       return r;

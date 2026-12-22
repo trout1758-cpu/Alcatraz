@@ -2,7 +2,7 @@
 // (web/games/settlers/pad/pieces/<color>-<piece>.png), one of each piece in every player's
 // color: the tablet's own models and materials, on their own on a clear background.
 // Run it again after changing a piece's model, its texture or the player colors:
-//   node tools/settlers/piece-pictures.js [only this piece]     (needs Playwright)
+//   node tools/settlers/piece-pictures.js [only these pieces]    (needs Playwright)
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -11,7 +11,7 @@ const { chromium } = require('playwright');
 const GAME = path.join(__dirname, '../../web/games/settlers');
 const OUT = path.join(GAME, 'pad/pieces');
 const W = 420, H = 336;
-const only = process.argv[2];
+const only = process.argv.slice(2);
 
 // turn: how far round the piece is turned (degrees), down: how steeply the camera looks down
 const SHOTS = {
@@ -21,6 +21,13 @@ const SHOTS = {
   ship: { turn: 62, down: 16 },
   bridge: { turn: 62, down: 26 },
   fight: { kind: 'raider', turn: -18, down: 16 },
+  // Cities & Knights (shape: the model, when the picture has a name of its own)
+  wall: { turn: -28, down: 30 },
+  knight: { shape: 'man1r', turn: -22, down: 16 },
+  'knight-active': { shape: 'man1a', turn: -22, down: 16 },
+  'knight-strong': { shape: 'man2a', turn: -22, down: 16 },
+  chase: { turn: -8, down: 16 },
+  metropolis: { turn: -28, down: 20 },
 };
 
 const PAGE = `<!DOCTYPE html><style>body{margin:0;background:none}</style><canvas id="c" width="${W}" height="${H}"></canvas>
@@ -52,7 +59,7 @@ ground.receiveShadow = true;
 scene.add(ground);
 const camera = new THREE.PerspectiveCamera(24, ${W} / ${H}, 0.1, 20);
 window.shoot = (id, s, color) => {
-  const o = shape(s.kind || id, color, false);
+  const o = shape(s.kind || s.shape || id, color, false);
   o.rotation.y = s.turn * Math.PI / 180;
   scene.add(o);
   o.updateMatrixWorld(true);
@@ -99,7 +106,7 @@ window.ready = true;
   await page.goto('http://pieces.local/');
   await page.waitForFunction('window.ready');
   for (const [id, s] of Object.entries(SHOTS)) {
-    if (only && only !== id) continue;
+    if (only.length && !only.includes(id)) continue;
     for (const color of s.kind ? ['#none'] : COLORS) { // the raider belongs to nobody
       const url = await page.evaluate(([i, x, c]) => window.shoot(i, x, c), [id, s, color]);
       fs.writeFileSync(path.join(OUT, s.kind ? `${s.kind}.png` : `${color.slice(1)}-${id}.png`), Buffer.from(url.split(',')[1], 'base64'));
