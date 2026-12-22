@@ -5,11 +5,12 @@ const { RULES, G, rigDice, give, empty } = require('./helpers.js');
 const TABLE = require('../../web/games/settlers/js/table.js');
 
 // a table with a fake clock and a record of everything sent
-function rig(seed = 5) {
+// (the first player is the one sitting first clockwise, unless `first` says otherwise)
+function rig(seed = 5, first = () => 0) {
   const clock = { t: 0 };
   const sent = [];
   const events = [];
-  const deps = { send: (pad, msg) => sent.push({ pad, msg }), emit: (e) => events.push(e), now: () => clock.t, seed };
+  const deps = { send: (pad, msg) => sent.push({ pad, msg }), emit: (e) => events.push(e), now: () => clock.t, seed, first };
   const T = TABLE.create(deps);
   const last = (pad, type) => { for (let i = sent.length - 1; i >= 0; i--) if (sent[i].pad === pad && (!type || sent[i].msg.t === type)) return sent[i].msg; return null; };
   const run = (ms) => { for (let i = 0; i < ms / 250; i++) { clock.t += 250; T.tick(); } };
@@ -555,4 +556,21 @@ test('5-6 players: the turn timer skips a slow special builder', () => {
   assert.equal(r.T.state.special.seat, 1);
   r.run(61000);
   assert.equal(r.T.state.special.seat, 2);
+});
+
+test('without a fixed first player, who starts is random but turns still go clockwise', () => {
+  const firsts = new Set();
+  for (let seed = 1; seed <= 40; seed++) {
+    const r = rig(seed, null);
+    for (let i = 1; i <= 4; i++) r.T.join({ pad: i, phone: 'ph' + i, name: 'P' + i });
+    const where = Object.fromEntries(r.T.seats.list.map((e) => [e.phone, [e.edge, e.pos]]));
+    assert.equal(r.T.start(), true);
+    const bySeat = r.T.seats.list.slice().sort((a, b) => a.seat - b.seat).map((e) => e.phone);
+    firsts.add(bySeat[0]);
+    // clockwise: sorting by where they sit gives the same ring, just turned
+    const ring = Object.keys(where).sort((a, b) => where[a][0] - where[b][0] || where[a][1] - where[b][1]);
+    const k = ring.indexOf(bySeat[0]);
+    assert.deepEqual(bySeat, ring.slice(k).concat(ring.slice(0, k)));
+  }
+  assert.ok(firsts.size >= 3, `several different first players (${[...firsts]})`);
 });

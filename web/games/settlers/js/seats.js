@@ -111,8 +111,11 @@
 
   const order = (t) => t.list.slice().sort((a, b) => a.edge - b.edge || a.pos - b.pos);
 
-  function start(t) {
-    order(t).forEach((e, i) => { e.seat = i; });
+  // first: who goes first, counted clockwise from the bottom-left; turns go clockwise from there
+  function start(t, first = 0) {
+    const o = order(t);
+    const k = ((first % o.length) + o.length) % o.length;
+    o.slice(k).concat(o.slice(0, k)).forEach((e, i) => { e.seat = i; });
     t.list.sort((a, b) => a.seat - b.seat);
     t.started = true;
   }

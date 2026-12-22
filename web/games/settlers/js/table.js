@@ -1,7 +1,7 @@
 // Settlers — the tablet's referee: phones in, messages out. No drawing here; the
 // 3D view listens to `emit` and turns taps on the board into tap().
 //
-//   TABLE.create({ send(pad, msg), emit(event), now(), seed })
+//   TABLE.create({ send(pad, msg), emit(event), now(), seed, first(n)? })  first: who starts (default: random from the seed)
 //   TABLE.restore(snapshotJson, deps)
 //
 // Phones send { t: 'hb' | 'name' | 'claim' | 'want' | 'confirm' | 'cancel' | 'throw' | 'act' }.
@@ -256,7 +256,9 @@
 
     T.start = () => {
       if (!canStart()) return false;
-      SEATS.start(T.seats);
+      // a random first player (from the game's seed, so a saved game replays the same)
+      const n = T.seats.list.length;
+      SEATS.start(T.seats, deps.first ? deps.first(n) : (Math.imul(T.seed ^ 0x9e3779b9, 2654435761) >>> 0) % n);
       T.state = RULES.newGame({ seats: T.seats.list.length, layout: T.opts.layout, tokens: T.opts.tokens, seed: T.seed, expansions: Object.assign({}, T.opts.expansions) });
       deps.emit({ t: 'start' });
       cpuAt = now() + CPU_STEP;
