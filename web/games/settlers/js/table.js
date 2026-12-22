@@ -14,6 +14,7 @@
   const CPU = req('CPU', './cpu.js');
   const SEATS = req('SEATS', './seats.js');
   const BOARD = req('BOARD', './board.js');
+  const { CK, CITIES } = RULES;
 
   const CPU_STEP = 2200;      // ms between CPU moves: slow enough to follow on the tablet
   const CPU_AFTER_ROLL = 3600; // let the dice land and the cards fly first
@@ -24,12 +25,15 @@
   const DICE_HIDE = 2100;     // phones see the roll only once the dice have landed
   const AWAY_DISCARD = 30000;
   // what a phone may pass straight to the rules
-  const ACTS = ['discard', 'pickGold', 'steal', 'buyDev', 'play', 'bankTrade', 'offer', 'answer', 'counter', 'confirmTrade', 'cancelOffer', 'endTurn', 'endRoadBuilding', 'passBuild', 'fish', 'passBoot', 'coinTrade'];
+  const ACTS = ['discard', 'pickGold', 'steal', 'buyDev', 'play', 'bankTrade', 'offer', 'answer', 'counter', 'confirmTrade', 'cancelOffer', 'endTurn', 'endRoadBuilding', 'passBuild', 'fish', 'passBoot', 'coinTrade', 'improve', 'progress', 'task'];
   const MIN = 2;      // fewest players a game starts with (CPUs count)
   const BASE_MAX = 4; // players without the 5-6 player expansion
-  const TAP_KIND = { settlement: 'vertex', city: 'vertex', road: 'edge', bridge: 'edge', ship: 'edge', camel: 'edge', robber: 'hex', fight: 'hex' };
-  // pieces chosen in two taps: a settlement then its road (setup), a ship then where it sails to
-  const TWO_STEP = { setup: true, moveShip: true };
+  const TAP_KIND = Object.assign({ settlement: 'vertex', city: 'vertex', road: 'edge', bridge: 'edge', ship: 'edge', camel: 'edge', robber: 'hex', fight: 'hex', moveShip: 'edge' }, CITIES.TAP);
+  // pieces chosen in two taps: a settlement then its road (setup), a ship then where it sails
+  // to, and the like for Cities & Knights (CITIES.TWO)
+  const TWO_STEP = Object.assign({ setup: true, moveShip: true }, ...CITIES.TWO.map((k) => ({ [k]: true })));
+  // is everything picked that has to be?
+  const picked = (p) => p.at !== null && (!TWO_STEP[p.kind] || p.road !== null || CITIES.MAY_STOP.includes(p.kind));
 
   function create(deps, saved) {
     const T = {
@@ -99,6 +103,10 @@
         if (s.phase === 'setup') next = { seat, kind: s.setup.step === 'settlement' ? 'setup' : 'road', auto: true };
         else if (s.phase === 'robber') next = { seat, kind: 'robber', auto: true };
         else if (s.phase === 'caravan') next = { seat, kind: 'camel', auto: true };
+        else if (s.phase === 'tasks') {
+          const task = s.tasks.find((x) => CITIES.BOARD_TASKS.includes(x.k));
+          if (task) next = { seat: task.seat, kind: task.k, auto: true };
+        }
         else if (s.phase === 'roadBuilding') {
           // free roads; with Seafarers the phone can switch to free ships (and back)
           const v = RULES.view(s, seat).options.buildable;
@@ -136,7 +144,7 @@
 
     // the second tap of a two-step piece: the roads that could go with a setup settlement on
     // corner v, or where a ship lifted off edge v could sail to
-    const secondSpots = (kind, at, seat) => (kind === 'setup' ? RULES.setupRoads(T.state, at) : RULES.moveTargets(T.state, seat, at));
+    const secondSpots = (kind, at, seat) => (CITIES.TWO.includes(kind) ? CK.second(T.state, seat, kind, at) : kind === 'setup' ? RULES.setupRoads(T.state, at) : RULES.moveTargets(T.state, seat, at));
 
     // ---- telling everyone ------------------------------------------------------------
     // the host: the first person (not a CPU) still in the lobby
@@ -147,13 +155,17 @@
     function sendLobby(pad, seat) {
       deps.send(pad, { t: 'lobby', you: you(seat), seats: names(), canStart: canStart(), host: seat === hostSeat(), least: MIN, most: most() });
     }
+    const secondIsCity = () => T.state.phase === 'setup' && T.state.expansions.cities && T.state.setup.index >= T.state.seats.length;
+    T.setupPiece = () => (secondIsCity() ? 'city' : 'settlement');
     function sendState(pad, seat) {
       const q = T.wpend[seat] || T.pending;
       let p = null;
       if (q && q.seat === seat) {
         p = TWO_STEP[q.kind]
-          ? { piece: q.kind, ready: q.at !== null && q.road !== null, step: q.kind === 'setup' ? (q.at === null ? 'settlement' : 'road') : (q.at === null ? 'ship' : 'target') }
+          ? { piece: q.kind, ready: picked(q), step: q.kind === 'setup' ? (q.at === null ? 'settlement' : 'road') : (q.at === null ? 'ship' : 'target') }
           : { piece: q.kind, ready: q.at !== null };
+        // (with Cities & Knights the second building of the setup is a city)
+        if (q.kind === 'setup' && secondIsCity()) p.city = true;
       }
       // while the dice are still tumbling on the tablet, phones keep the hand they had
       if (T.veil && T.veil.before.has(seat)) {
@@ -177,9 +189,12 @@
 
     // private news for a phone: what a steal took
     function tell(seat, text) { for (const pad of padsOfSeat(seat)) deps.send(pad, { t: 'news', text }); }
-    const RES_NAME = { wood: 'wood', brick: 'brick', wool: 'wool', grain: 'grain', ore: 'ore' };
+    const RES_NAME = { wood: 'wood', brick: 'brick', wool: 'wool', grain: 'grain', ore: 'ore', paper: 'paper', cloth: 'cloth', coin: 'coin' };
     function news(events) {
       for (const e of events) {
+        const name = (k) => (entry(k) ? entry(k).name : 'Someone');
+        if (e.t === 'take') tell(e.from, `${name(e.to)} received ${e.n} ${e.kind ? RES_NAME[e.kind] : e.n === 1 ? 'card' : 'cards'} from you.`);
+        if (e.t === 'spied') tell(e.from, `${name(e.to)} took one of your progress cards.`);
         if (e.t !== 'steal' || !e.res) continue;
         const thief = entry(e.to), victim = entry(e.from);
         tell(e.to, `You stole 1 ${RES_NAME[e.res]} from ${victim ? victim.name : 'them'}.`);
@@ -201,9 +216,11 @@
       const before = new Map(T.state.seats.map((_, k) => [k, RULES.view(T.state, k)]));
       const badges = RULES.badges(T.state);
       const raids = Object.assign({}, T.state.raids);
+      // (the barbarians a roll brings do their worst once the dice have landed)
+      const { buildings, men, ship, landed } = JSON.parse(JSON.stringify(T.state));
       const r = RULES.apply(T.state, seat, { t: 'roll' });
       if (!r.ok) return r;
-      T.veil = { until: now() + DICE_HIDE, before, badges, raids };
+      T.veil = { until: now() + DICE_HIDE, before, badges, raids, board: Object.assign({ buildings }, men ? { men, ship, landed } : {}) };
       deps.emit({ t: 'throw', seat, edge: entry(seat).edge, power, angle, dice: T.state.dice.slice() });
       deps.emit({ t: 'rules', events: r.events });
       changed();
@@ -321,11 +338,11 @@
         if (kind === 'vertex' && p.spots.includes(id)) { p.at = id; p.roadSpots = secondSpots('setup', id, p.seat); p.road = null; }
         else if (kind === 'edge' && p.at !== null && p.roadSpots.includes(id)) p.road = id;
         else return false;
-      } else if (p.kind === 'moveShip') {
+      } else if (TWO_STEP[p.kind]) {
         // tap a ship to lift it (or a different ship), then where it sails to
-        if (kind !== 'edge') return false;
+        if (kind !== TAP_KIND[p.kind]) return false;
         if (p.at !== null && p.roadSpots.includes(id)) p.road = id;
-        else if (p.spots.includes(id)) { p.at = id; p.roadSpots = secondSpots('moveShip', id, p.seat); p.road = null; }
+        else if (p.spots.includes(id)) { p.at = id; p.roadSpots = secondSpots(p.kind, id, p.seat); p.road = null; }
         else return false;
       } else if (TAP_KIND[p.kind] !== kind || !p.spots.includes(id)) return false;
       else p.at = id;
@@ -372,6 +389,7 @@
       else if (p.kind === 'camel') a = { t: 'placeCamel', e: p.at };
       else if (p.kind === 'fight') a = { t: 'fight', hex: p.at };
       else if (p.kind === 'moveShip') { if (p.road === null) return; a = { t: 'moveShip', from: p.at, to: p.road }; }
+      else if (p.kind in CITIES.TAP) { if (!picked(p)) return; a = CK.action(p.kind, p.at, p.road); }
       else a = { t: 'build', piece: p.kind, at: p.at };
       const r = run(seat, a);
       if (r.ok && !p.auto) { T.pending = null; changed(); }
@@ -424,6 +442,11 @@
             if (!v.options.moveShip) { deps.send(pad, { t: 'oops', why: "You can't move a ship now" }); return; }
           } else if (m.piece === 'fight') {
             if (!v.options.fight) { deps.send(pad, { t: 'oops', why: v.options.fightWhy || "You can't do that now" }); return; }
+          } else if (m.piece in CITIES.TAP) {
+            // a wall, a knight or something one does, or a progress card played on the board
+            const why = !v.cities || CITIES.BOARD_TASKS.includes(m.piece) ? "You can't do that now" : CITIES.BOARD_CARDS.includes(m.piece)
+              ? (v.cities.prog.includes(m.piece) ? v.cities.cardWhy[m.piece] : "You don't have that card") : v.cities.why[m.piece];
+            if (why) { deps.send(pad, { t: 'oops', why }); return; }
           } else if (!v.options.buildable[m.piece]) { deps.send(pad, { t: 'oops', why: "You can't build that now" }); return; }
           T.pending = { seat, kind: m.piece, auto: false, at: null, spots: [] };
           changed();
@@ -432,8 +455,8 @@
         case 'cancel':
           if (T.wpend[seat]) { delete T.wpend[seat]; changed(); return; }
           if (T.pending && T.pending.seat === seat) {
-            if (T.pending.auto) { T.pending.at = null; if (T.pending.kind === 'setup') { T.pending.road = null; T.pending.roadSpots = []; } }
-            else if (T.pending.kind === 'moveShip' && T.pending.at !== null && m.step) { T.pending.at = null; T.pending.road = null; T.pending.roadSpots = []; }
+            if (T.pending.auto) { T.pending.at = null; if (TWO_STEP[T.pending.kind]) { T.pending.road = null; T.pending.roadSpots = []; } }
+            else if (TWO_STEP[T.pending.kind] && T.pending.at !== null && m.step) { T.pending.at = null; T.pending.road = null; T.pending.roadSpots = []; }
             else T.pending = null;
             deps.emit({ t: 'pending' });
             changed();
@@ -493,7 +516,7 @@
       const t = now();
 
       // whose turn it is changed: restart the turn timer
-      const key = s.phase === 'setup' ? `s${s.setup.index}` : s.special ? `t${s.turnNo}w${s.special.by}` : `t${s.turnNo}`;
+      const key = s.phase === 'setup' ? `s${s.setup.index}` : s.special ? `t${s.turnNo}w${s.special.by}` : s.phase === 'tasks' ? `t${s.turnNo}k${RULES.actor(s)}` : `t${s.turnNo}`;
       if (key !== turnKey) { turnKey = key; turnAt = t; }
 
       // the building window between turns: open for WINDOW_MS, a little longer while someone
@@ -525,6 +548,14 @@
         for (const k of Object.keys(owe).map(Number)) {
           if (robot(k) || entry(k).online) continue;
           if (awaySince[k] !== undefined && t - awaySince[k] >= AWAY_DISCARD) run(-1, { t: s.phase === 'discard' ? 'autoDiscard' : 'autoGold', seat: k });
+        }
+      }
+
+      if (s.phase === 'tasks') {
+        for (const k of new Set(s.tasks.map((x) => x.seat))) {
+          if (robot(k) || entry(k).online || awaySince[k] === undefined || t - awaySince[k] < AWAY_DISCARD) continue;
+          run(-1, { t: 'autoTask', seat: k });
+          return;
         }
       }
 
