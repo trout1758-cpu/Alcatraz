@@ -149,8 +149,8 @@
     $('you-dot').style.background = m.you.color;
     if (document.activeElement !== $('rename')) $('rename').value = m.you.name;
     $('wait-seats').innerHTML = m.seats.map((p) => `<li><span class="dot" style="background:${esc(p.color)}"></span>${esc(p.name)}${p.cpu ? ' <small>CPU</small>' : ''}</li>`).join('');
-    const need = m.seats.length < 3;
-    $('wait-text').textContent = need ? `Waiting for players. You need 3 to ${m.most || 4} (CPUs can fill in).` : m.host ? 'You’re the host. Start when everyone’s sitting where their tag is.' : 'Waiting for the game to start.';
+    const least = m.least || 2, need = m.seats.length < least;
+    $('wait-text').textContent = need ? `Waiting for players. You need ${least} to ${m.most || 4} (CPUs can fill in).` : m.host ? 'You’re the host. Start when everyone’s sitting where their tag is.' : 'Waiting for the game to start.';
     $('wait-start').classList.toggle('hidden', !m.host);
     $('wait-start').disabled = !m.canStart;
   }

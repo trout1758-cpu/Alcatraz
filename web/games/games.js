@@ -29,7 +29,7 @@ window.PACK_GAMES = [
     id: 'settlers',
     title: 'Settlers',
     kind: 'Tabletop island trading game',
-    players: [3, 4],
+    players: [2, 6],
     minutes: '60–90',
     tagline: 'Build roads and towns on a little island, trade with the table, and race to 10 points.',
     about: 'Everyone builds on the same 3D island in the middle of the table. Your phone is your hand of cards. Roll by flicking the dice off your phone, trade with each other or the bank, and build your way across the island. First to 10 points wins. CPU players can fill empty seats.',

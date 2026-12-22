@@ -396,10 +396,10 @@ function drawLobby() {
   const n = T.seats.list.length;
   const most = T.most();
   $('count').textContent = `${n} / ${most}`;
-  $('start').disabled = n < 3 || n > most;
+  $('start').disabled = n < T.least || n > most;
   // a fifth seat is open too: taking it turns on the 5-6 player expansion
   $('add-cpu').disabled = n >= SEATS.MAX;
-  $('start-hint').textContent = n < 3 ? `You need 3 to ${most} players. Add a CPU to fill a seat.` : 'Drag the name tags to where everyone is sitting, then start.';
+  $('start-hint').textContent = n < T.least ? `You need ${T.least} to ${most} players. Add a CPU to fill a seat.` : 'Drag the name tags to where everyone is sitting, then start.';
   for (const b of document.querySelectorAll('[data-opt]')) b.classList.toggle('on', String(T.opts[b.dataset.opt]) === b.dataset.val);
   drawExpansions();
 }

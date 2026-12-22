@@ -25,6 +25,7 @@
   const AWAY_DISCARD = 30000;
   // what a phone may pass straight to the rules
   const ACTS = ['discard', 'pickGold', 'steal', 'buyDev', 'play', 'bankTrade', 'offer', 'answer', 'counter', 'confirmTrade', 'cancelOffer', 'endTurn', 'endRoadBuilding', 'passBuild', 'fish', 'passBoot', 'coinTrade'];
+  const MIN = 2;      // fewest players a game starts with (CPUs count)
   const BASE_MAX = 4; // players without the 5-6 player expansion
   const TAP_KIND = { settlement: 'vertex', city: 'vertex', road: 'edge', bridge: 'edge', ship: 'edge', camel: 'edge', robber: 'hex', fight: 'hex' };
   // pieces chosen in two taps: a settlement then its road (setup), a ship then where it sails to
@@ -71,7 +72,8 @@
     // how many may play: 4, or 6 with the 5-6 player expansion
     const most = () => (T.opts.expansions.fiveSix ? SEATS.MAX : BASE_MAX);
     T.most = most;
-    const canStart = () => !T.state && T.seats.list.length >= 3 && T.seats.list.length <= most();
+    T.least = MIN;
+    const canStart = () => !T.state && T.seats.list.length >= MIN && T.seats.list.length <= most();
     // a fifth player at the table brings in the 5-6 player expansion by itself
     // (other expansions stay as they are: they all work with 5-6 players)
     function fitSeats() {
@@ -143,7 +145,7 @@
       return people.length ? people[0].seat : null;
     };
     function sendLobby(pad, seat) {
-      deps.send(pad, { t: 'lobby', you: you(seat), seats: names(), canStart: canStart(), host: seat === hostSeat(), most: most() });
+      deps.send(pad, { t: 'lobby', you: you(seat), seats: names(), canStart: canStart(), host: seat === hostSeat(), least: MIN, most: most() });
     }
     function sendState(pad, seat) {
       const q = T.wpend[seat] || T.pending;

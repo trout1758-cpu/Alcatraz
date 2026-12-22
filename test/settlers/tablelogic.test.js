@@ -39,12 +39,13 @@ function setupStep(r) {
   r.T.message(padOf(r, p.seat), { t: 'confirm' });
 }
 
-test('lobby: phones join, CPUs fill, start needs 3-4 (or 5-6 with the expansion)', () => {
+test('lobby: phones join, CPUs fill, start needs 2-4 (or 5-6 with the expansion)', () => {
   const r = rig();
   r.T.join({ pad: 1, phone: 'ph1', name: 'Ann' });
-  r.T.join({ pad: 2, phone: 'ph2', name: 'Bo' });
   assert.equal(r.T.start(), false);
   assert.equal(r.last(1, 'lobby').canStart, false);
+  r.T.join({ pad: 2, phone: 'ph2', name: 'Bo' });
+  assert.equal(r.last(1, 'lobby').canStart, true);
   r.T.addCpu();
   assert.equal(r.last(2, 'lobby').seats.length, 3);
   assert.equal(r.last(1, 'lobby').canStart, true);
@@ -125,8 +126,8 @@ test('a saved lobby from before points to win could be chosen still opens', () =
   assert.equal(T.goal(), 10);
 });
 
-test('the big island plays to the end with only 3 or 4 at the table, building window and all', () => {
-  for (const n of [3, 4]) {
+test('the big island plays to the end with only 2, 3 or 4 at the table, building window and all', () => {
+  for (const n of [2, 3, 4]) {
     const r = rig(n);
     for (let i = 0; i < n; i++) r.T.addCpu();
     assert.equal(r.T.setExpansion('fiveSix', true), true);
@@ -138,6 +139,22 @@ test('the big island plays to the end with only 3 or 4 at the table, building wi
     assert.equal(r.T.state.phase, 'over');
     assert.ok(window, 'the building window opened');
   }
+});
+
+test('two players: a whole game, with seats placed there and back again', () => {
+  const r = rig();
+  for (let i = 0; i < 2; i++) r.T.addCpu();
+  assert.equal(r.T.start(), true);
+  const s0 = r.T.state;
+  const order = [];
+  for (let i = 0; i < 40000 && r.T.state.phase !== 'over'; i++) {
+    const s = r.T.state;
+    if (s.phase === 'setup' && order[s.setup.index] === undefined) order[s.setup.index] = RULES.actor(s);
+    r.run(250);
+  }
+  assert.deepEqual(order.slice(0, 4), [0, 1, 1, 0]);
+  assert.equal(s0.seats.length, 2);
+  assert.equal(r.T.state.phase, 'over');
 });
 
 test('start renumbers seats by where they sit and deals the island from the options', () => {

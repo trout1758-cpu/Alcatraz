@@ -301,6 +301,19 @@ test('harbormaster: 3 harbor points take it, a tie leaves it where it is', () =>
 });
 
 // ---- stacked ------------------------------------------------------------------------------------
+test('two players: CPUs finish every combination of expansions', () => {
+  for (let mask = 0; mask < 1 << IDS.length; mask++) {
+    const ex = pick(...IDS.filter((_, i) => mask & (1 << i)));
+    const s = game(ex, { seats: 2, seed: mask + 1, layout: 'random', tokens: 'random' });
+    for (let n = 0; s.phase !== 'over' && n < 8000; n++) {
+      const k = RULES.acting(s).find((x) => CPU.next(s, x));
+      assert.ok(k !== undefined, `${Object.keys(ex)}: nobody can move in ${s.phase}`);
+      ok(s, k, CPU.next(s, k));
+    }
+    assert.equal(s.phase, 'over', `${Object.keys(ex)} never ended`);
+  }
+});
+
 test('every combination of expansions: CPUs finish the game and no card is lost', () => {
   const seen = {};
   for (let mask = 0; mask < 1 << IDS.length; mask++) {

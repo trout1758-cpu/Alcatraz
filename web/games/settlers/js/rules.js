@@ -4,7 +4,7 @@
 // The whole game is one plain JSON object (see newGame), so it can be saved after
 // every move and resumed. Everything random comes from state.rng.
 //
-//   newGame(opts)              a fresh game: { seats: 3..6, layout, tokens, seed, expansions, extra }
+//   newGame(opts)              a fresh game: { seats: 2..6, layout, tokens, seed, expansions, extra }
 //                              expansions: { fiveSix: true } plays on the big island
 //                              extra: points to win on top of the usual number (may be negative)
 //                              with a bigger bank, more development cards and a
@@ -68,7 +68,7 @@
   //             paying. 'fight' captures one beside your building; 3 captured are a point.
   //   harbormaster  the most harbor points (settlement 1, city 2; 3 or more) is worth 2.
   const EXPANSIONS = [
-    { id: 'fiveSix', name: 'Expansion', blurb: 'A bigger island for 3 to 6 players, and everyone may build between turns.' },
+    { id: 'fiveSix', name: 'Expansion', blurb: 'A bigger island for 2 to 6 players, and everyone may build between turns.' },
     { id: 'seafarers', name: 'Seafarers', blurb: 'Sail ships to islands hidden in the fog, find gold, and dodge the pirate. 2 more points to win.' },
     { id: 'fishermen', name: 'Fishermen', blurb: 'Fish from the coast and the lake, and spend your catch on favours. Beware the old boot.' },
     { id: 'rivers', name: 'Rivers', blurb: 'Bridge the rivers and earn coins along their banks. The richest player gets a point.' },
