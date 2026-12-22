@@ -27,10 +27,10 @@
     CROWN: '<svg viewBox="0 0 24 24" width="18" height="18" style="flex:none;vertical-align:-3px" aria-label="host"><path fill="#ffcf6b" stroke="#8a5a12" stroke-width="1.2" stroke-linejoin="round" d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg>',
     // o: { host (am I the host), hostName, online (players connected), min }
     waitText(o) {
-      if (o.host) return o.online >= o.min ? 'You’re the host. Press Start when everyone’s in. The TV can start it too.' : `You’re the host. You need at least ${o.min} players to start.`;
+      if (o.host) return o.online >= o.min ? 'You’re the host. Press Start when everyone’s in.' : `You’re the host. You need at least ${o.min} players to start.`;
       return `Waiting for ${o.hostName || 'the host'} to start.`;
     },
-    REMOVED: ['Removed from the game', 'The TV took you out of this game. Tap Join again to come back in.'],
+    REMOVED: ['Removed from the game', 'You were taken out of this game. Tap Join again to come back in.'],
     // Go where the TV says. True when the page is leaving.
     follow(m) {
       if (!m || m.t !== 'reject' || m.why !== 'game' || typeof m.go !== 'string') return false;
