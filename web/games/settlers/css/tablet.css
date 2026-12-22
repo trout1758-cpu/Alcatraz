@@ -39,7 +39,10 @@ body { touch-action: none; user-select: none; -webkit-user-select: none; }
 .step { display: flex; align-items: center; gap: 6px; }
 .opt .step button { width: 44px; padding: 10px 0; font-size: 20px; }
 .opt .step button:disabled { opacity: .35; cursor: default; }
-.step b { min-width: 2em; text-align: center; font-size: 22px; font-variant-numeric: tabular-nums; }
+.step select {
+  font: 700 20px/1 Rubik, sans-serif; color: var(--pk-ink); background: #0f1424; border: 0; border-radius: 12px;
+  padding: 8px 10px; cursor: pointer; box-shadow: inset 0 0 0 2px #ffffff26;
+}
 /* the expansions dropdown: a button that opens a list of boxes to tick */
 .exp { position: relative; }
 .opt .exp > button i { font-style: normal; margin-left: 6px; opacity: .7; }

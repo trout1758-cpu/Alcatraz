@@ -31,7 +31,7 @@ A tabletop island trading game for **2 to 4 players** (or **5 or 6** with the **
 
 ## Expansions
 
-**Points to win** in the lobby starts at the usual number (10, plus whatever the ticked expansions add) and goes up or down by up to 5 (`RULES.EXTRA`). It is kept as a difference (`T.opts.extra`), so ticking an expansion still adds its points. Past 5 more, all-CPU games often run out of points and never end.
+**Points to win** in the lobby starts at the usual number (10, plus whatever the ticked expansions add). Any number from 5 to 50 can be picked (`RULES.GOAL`): tap the number for a list, or use − and +. A picked number (`T.opts.goal`) stays put when expansions are ticked. High targets may never be reached: without expansions one player can hold 22 points at most.
 
 Expansions are boxes to tick in the lobby's **Expansions** dropdown. So far there are seven:
 

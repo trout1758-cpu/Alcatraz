@@ -4,9 +4,9 @@
 // The whole game is one plain JSON object (see newGame), so it can be saved after
 // every move and resumed. Everything random comes from state.rng.
 //
-//   newGame(opts)              a fresh game: { seats: 2..6, layout, tokens, seed, expansions, extra }
+//   newGame(opts)              a fresh game: { seats: 2..6, layout, tokens, seed, expansions, win }
 //                              expansions: { fiveSix: true } plays on the big island
-//                              extra: points to win on top of the usual number (may be negative)
+//                              win: points to win, if not the usual number
 //                              with a bigger bank, more development cards and a
 //                              building window after every turn; { seafarers: true }
 //                              plays the base island out at sea, with ships, fog-covered
@@ -87,9 +87,8 @@
   const HARBOR = { min: 3, points: 2 };
   // points to win: 10, or 12 at sea, and 1 more for each expansion that hands out more points
   const winFor = (ex) => (ex.seafarers ? SEA.win : WIN) + ['caravans', 'raids', 'harbormaster'].filter((x) => ex[x]).length;
-  // the lobby may ask for a longer or shorter game: this many points more or fewer than usual
-  // (past 5 more, games start running out of points to win with)
-  const EXTRA = { min: -5, max: 5 };
+  // the lobby may pick any number in this range instead
+  const GOAL = { min: 5, max: 50 };
 
   const hand0 = () => ({ wood: 0, brick: 0, wool: 0, grain: 0, ore: 0 });
   const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -135,7 +134,7 @@
       roads: {},
       bank: { wood: bank, brick: bank, wool: bank, grain: bank, ore: bank },
       expansions: Object.assign({}, ...EXPANSIONS.map((x) => ({ [x.id]: !!ex[x.id] }))),
-      win: winFor(ex) + (opts.extra || 0),
+      win: opts.win || winFor(ex),
       boot: null,       // Fishermen: who has the old boot
       fishLeft: FISH_BAG, // draws left before the boot must turn up
       bridges: {},      // Rivers: the roads that are bridges, edge -> seat
@@ -1397,7 +1396,7 @@
     return { ok: true, events: out };
   }
 
-  const RULES = { RES, BANK, WIN, PIECES, COST, DECK, EXPANSIONS, SEA, FISH_COST, FIGHT, COINS, RAID, HARBOR, EXTRA, winFor, winAt, newGame, apply, spots, setupSeat, setupRoads, robberSpots, moveSpots, moveTargets, overrun, harborPoints, actor, acting, rates, roadLength, longestPath, score, view, badges };
+  const RULES = { RES, BANK, WIN, PIECES, COST, DECK, EXPANSIONS, SEA, FISH_COST, FIGHT, COINS, RAID, HARBOR, GOAL, winFor, winAt, newGame, apply, spots, setupSeat, setupRoads, robberSpots, moveSpots, moveTargets, overrun, harborPoints, actor, acting, rates, roadLength, longestPath, score, view, badges };
   if (typeof module === 'object' && module.exports) module.exports = RULES;
   else root.RULES = RULES;
 })(this);
