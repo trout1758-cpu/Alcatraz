@@ -376,6 +376,7 @@ function draw() {
 
   // what glows, and the ghost piece waiting for Confirm
   const p = T.pending;
+  const stands = (v) => !!(s.buildings[v] || (s.men && s.men[v]));
   const human = p && !SEATS.robot(T.seats, p.seat);
   // the building window: everyone's placements at once, each ghost in its owner's color
   const wp = human ? [] : Object.values(T.wpend).filter((w) => !SEATS.robot(T.seats, w.seat));
@@ -385,7 +386,7 @@ function draw() {
     pieces.ghost(null, null, null, 0);
     pieces.ghost(null, null, null, 1);
     const ids = [...new Set(wp.flatMap((w) => w.spots))];
-    island.setGlow('vertex', ids, wp.map((w) => w.at).filter((x) => x !== null));
+    island.setGlow('vertex', ids, wp.map((w) => w.at).filter((x) => x !== null), stands);
     for (let k = 0; k < 6; k++) {
       const w = wp.find((x) => x.seat === k);
       pieces.ghost(w && w.at !== null ? w.kind : null, w ? w.at : null, w ? entry(k).color : null, 2 + k);
@@ -404,8 +405,8 @@ function draw() {
     // Cities & Knights' two-tap pieces: the first one picked, then what goes with it
     else if (CITIES.TWO.includes(p.kind) && p.at !== null) {
       // (a road the Diplomat lifts and one it lands on, or two knights, or two numbers)
-      island.setGlow(KIND[p.kind], p.roadSpots.concat([p.at]), p.road === null ? p.at : [p.at, p.road]);
-    } else island.setGlow(KIND[p.kind], p.spots, p.at);
+      island.setGlow(KIND[p.kind], p.roadSpots.concat([p.at]), p.road === null ? p.at : [p.at, p.road], stands);
+    } else island.setGlow(KIND[p.kind], p.spots, p.at, stands);
     // a sea tile picked on a 7 is the pirate's
     const seaHex = (h) => s.board.terrain[h] === 'sea';
     let piece = !human ? null : p.kind === 'setup' ? T.setupPiece() : p.kind in CITIES.TAP ? ghostOf(p, s) : p.kind === 'moveShip' || p.kind === 'fight' ? null : p.kind;

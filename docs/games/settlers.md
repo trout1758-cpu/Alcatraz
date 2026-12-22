@@ -33,7 +33,7 @@ A tabletop island trading game for **2 to 4 players** (or **5 or 6** with the **
 
 **Points to win** in the lobby starts at the usual number (10, plus whatever the ticked expansions add). Any number from 5 to 50 can be picked (`RULES.GOAL`): tap the number for a list, or use − and +. A picked number (`T.opts.goal`) stays put when expansions are ticked. High targets may never be reached: without expansions one player can hold 22 points at most.
 
-Expansions are boxes to tick in the lobby's **Expansions** dropdown. So far there are seven:
+Expansions are boxes to tick in the lobby's **Expansions** dropdown. So far there are nine:
 
 - **Expansion** (id `fiveSix`). For 2 to 6 players. Turns on by itself when a fifth player sits down (and can't be unticked while more than 4 are seated); it can also be ticked for 2 to 4 players who want the big island. The island has **30 tiles in rows of 3-4-5-6-5-4-3** with two deserts, 28 number tokens and **11 harbors**; the bank holds **24** of each card and there are **34** development cards (6 more knights, and one more road building, year of plenty and monopoly). After each turn there's a **building window** of about 10 seconds, but only if someone can use it: everyone except the player whose turn just ended who can afford a **settlement, a city or a development card** may build it, **all at the same time**. Roads and ships wait for your own turn, since building them could cut off someone's path. Pick on your phone as usual, tap the spot on the tablet (each person's see-through piece is in their own colour; a tap goes to whoever's piece can go there), then Confirm. The badges of those who may build glow and count down. Your phone offers **Skip, I don't want to build** (it becomes **Done building** once you've built something); the window closes the moment everyone in it has skipped or finished, or nobody is left who can build, or when the time runs out (a spot already picked keeps it open up to 10 more seconds for its Confirm). Nobody wins in the window: you win as soon as your own turn comes round. The badge's **Done building** takes an away player out of the window.
 
@@ -52,6 +52,17 @@ Expansions are boxes to tick in the lobby's **Expansions** dropdown. So far ther
   - **Caravans:** three trails leave the desert (or the lake). Whoever builds a settlement or city places a **camel** at the end of one. A road beside a camel counts double for the longest road; a building between two camels is worth 1 more point. The original's bidding for each camel is left out to keep turns quick.
   - **Barbarian raids:** each new settlement or city (after setup) and each 7 lands a **raider** on a random coast tile. Two on a tile stop it paying. **Fight raiders** on the Build screen (1 wool, 1 ore) captures one beside your buildings; every 3 captured are worth a point.
   - **Harbormaster:** harbor settlements count 1, cities 2. The first to 3 gets 2 points, and keeps them until someone has more.
+
+- **Cities & Knights** (id `cities`). All its rules are in `js/cities.js`. The usual target is 13 points. Each player starts with a settlement and a city.
+  - **Commodities:** a city on forest, pasture or mountains earns 1 resource and 1 commodity (paper, cloth or coin) in place of 2 resources.
+  - **Upgrades:** three tracks (Trade for cloth, Politics for coin, Science for paper) of five levels. Level 3 gives a power: trade commodities 2:1, strengthen knights to strength 3, or take any resource when a roll pays you nothing. The first player at level 4 puts the **metropolis** on a city (2 points); the first at level 5 can take it.
+  - **Three dice:** the event die shows a ship, or a track's color. On a color, everyone whose level on that track is high enough for the red die draws a **progress card**. Hands hold 4. The 25 kinds replace development cards, and there is no largest army.
+  - **Knights** (1 wool, 1 ore) stand on corners. Activate one (1 grain) to have it defend the island, move, displace a weaker knight or chase the robber away. Six per player, two of each strength.
+  - **Barbarians:** seven ship rolls bring the fleet in. Their strength is the number of cities; the knights' is the total strength of the active ones. If the island holds, the strongest defender earns a point (tied defenders each draw a card). If not, whoever gave least loses a city. A metropolis is safe. The robber stays put until the first attack.
+  - **City walls** (2 brick, 3 per player) raise the hand limit on a 7 by 2 each.
+  - Our simplifications: the Deserter takes the victim's weakest knight, Commercial Harbor asks opponents in seat order, and knights are only hired and moved on your own turn.
+
+- **Friendly Robber** (id `friendly`). The robber and the pirate can't go beside a player who still has only their starting points (2, or 3 with Cities & Knights).
 
 Expansions stack: each one should work with the others ticked, the bigger island included (Seafarers picks its board from `BOARD.graph('sea')` or `'bigsea'`).
 
@@ -83,14 +94,18 @@ web/games/settlers/
   js/rules.js, js/board.js     the rules and the islands, 3-4 and 5-6 players and Seafarers' sea (no DOM; tested in test/settlers)
   js/cpu.js, js/seats.js       the CPU player and who sits where
   js/rig.js, js/edges.js, js/dicepath.js   camera, edge layout and dice paths (tested)
+  js/cities.js                 Cities & Knights' rules, added to rules.js by install()
+  js/progresscards.js          the progress cards' art and words
   js/devcards.js, css/devcards.css   the development cards' art, words and look (phone and tablet)
   js/buildart.js               the pictures on the phone's action tiles and Build screen
   js/view/                     three.js island, pieces, camera, dice, overlay, sounds
   js/view/grain.js             the painted-wood texture on every playing piece
+  js/view/realm.js             Cities & Knights' pieces: knights, walls, metropolises, merchant, longship
   js/view/cutscene.js          the cutscenes (incl. Seafarers' discovery and pirate): borrows the camera, holds the CPUs, tap to skip
   js/vendor/three.module.min.js   three.js 0.187.0 (MIT, see LICENSE-three.txt)
   pad/                         the phone page
   pad/trade.js, trade.css      the trading table on the phone (its rules are tested in tradepanel.test.js)
+  pad/cities.js, cities.css    Cities & Knights on the phone: upgrades, knights, progress cards, choices
   pad/pieces/                  photographs of the 3D pieces on their own, in every player color, made by tools/settlers/piece-pictures.js
 ```
 

@@ -637,6 +637,7 @@
     if (x.raids) good(`🪓 ${v.trophies}`, `${v.trophies} raiders captured`);
     if (v.boot) good('🥾 Old boot', 'You have the old boot: 1 more point to win');
     if (v.win !== 10 && !v.cities) good(`🏆 ${v.win} to win`, `${v.win} points to win`);
+    $('goods').classList.toggle('tight', !!v.cities && goods.length > 1); // more to show: the words give way to signs
     $('goods').innerHTML = goods.join('');
   }
 

@@ -823,7 +823,8 @@ export function buildIsland(world, board, fx = null) {
     return Math.atan2(b.x - a.x, b.y - a.y);
   }
 
-  function setGlow(kind, ids, at = null) {
+  // taken: is a piece standing on that corner? (its ring goes round the piece, not under it)
+  function setGlow(kind, ids, at = null, taken = null) {
     glow.clear();
     hits.length = 0;
     glowing = { kind, ids: ids || [], at };
@@ -834,7 +835,9 @@ export function buildIsland(world, board, fx = null) {
       if (kind === 'vertex') {
         marker = new THREE.Mesh(GLOW.ring, sel ? selMat : glowMat);
         marker.rotation.x = Math.PI / 2;
-        marker.position.copy(vertexPos(id, TILE_H + 0.02));
+        const wide = !!taken && taken(id);
+        marker.position.copy(vertexPos(id, TILE_H + (wide ? 0.06 : 0.02)));
+        if (wide) marker.scale.set(2.1, 2.1, 1.4);
         hit = new THREE.Mesh(GLOW.ringHit, pickMat);
         hit.position.copy(marker.position);
       } else if (kind === 'edge') {

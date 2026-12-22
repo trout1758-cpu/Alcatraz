@@ -24,8 +24,8 @@
     function strip(v) {
       const c = v.cities;
       const pips = Array.from({ length: c.sail }, (_, i) => `<i class="${i < c.ship ? 'on' : ''}"></i>`).join('');
-      return `<span class="good foe" aria-label="Barbarians: ${c.ship} of ${c.sail} steps">Barbarians <span class="sail">${pips}</span></span>` +
-        `<span class="good ${c.defence >= c.barbarians ? 'safe' : 'risk'}" aria-label="Active knights ${c.defence}, barbarians ${c.barbarians}">Knights ${c.defence} <small>vs</small> ${c.barbarians}</span>`;
+      return `<span class="good foe" aria-label="Barbarians: ${c.ship} of ${c.sail} steps"><em>Barbarians</em><em class="brief">⛵</em> <span class="sail">${pips}</span></span>` +
+        `<span class="good ${c.defence >= c.barbarians ? 'safe' : 'risk'}" aria-label="Active knights ${c.defence}, barbarians ${c.barbarians}"><em>Knights</em><em class="brief">⚔</em> ${c.defence} <small>vs</small> ${c.barbarians}</span>`;
     }
 
     // ---- city improvements: three tracks, each a button for its next level ----------------------

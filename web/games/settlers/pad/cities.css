@@ -83,3 +83,8 @@
 .dice-row.red .die-pick i.on, .die.red i.on { background: #ffe7a3; }
 .die-pick.on { opacity: 1; outline: 3px solid var(--lamp); outline-offset: 2px; }
 .die.event { background: #f4ecd8; display: grid; place-items: center; grid-template-columns: 1fr; font-size: 38px; }
+
+/* with other expansions' goods beside it, the strip uses signs instead of words */
+.goods em { font-style: normal; }
+.goods em.brief, .goods.tight em { display: none; }
+.goods.tight em.brief { display: inline; }

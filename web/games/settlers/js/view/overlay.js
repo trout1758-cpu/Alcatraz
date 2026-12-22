@@ -57,6 +57,13 @@ export function createOverlay(hud, on) {
     const spots = EDGES.spread(list);
     const keep = new Set(list.map((e) => e.seat));
     for (const [seat, a] of anchors) if (!keep.has(seat)) { a.anchor.remove(); anchors.delete(seat); }
+    // neighbors on one edge never run into each other: a long badge wraps instead
+    const { W, H } = size();
+    const room = (seat) => {
+      const me = spots[seat], long = me.edge === 'left' || me.edge === 'right' ? H : W;
+      const gaps = list.filter((o) => o.seat !== seat && spots[o.seat].edge === me.edge).map((o) => Math.abs(spots[o.seat].pos - me.pos) * long);
+      return gaps.length ? Math.max(170, Math.min(...gaps) / 1.06 - 10) : 0;
+    };
     for (const e of list) {
       const a = anchorFor(e.seat);
       place(a, spots[e.seat].edge, spots[e.seat].pos);
@@ -66,6 +73,8 @@ export function createOverlay(hud, on) {
       t.classList.toggle('off', !e.online && !e.cpu && !e.auto);
       t.classList.toggle('gone', !!e.removed);
       t.style.setProperty('--seat', e.color);
+      const most = mode === 'game' ? room(e.seat) : 0;
+      t.style.maxWidth = most ? `${Math.floor(most)}px` : '';
       t.innerHTML = '';
       const head = el('div', 'head');
       head.appendChild(el('span', 'dot'));
