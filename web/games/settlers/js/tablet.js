@@ -67,7 +67,7 @@ const overlay = createOverlay($('hud'), {
   menuInfo: (seat) => {
     const e = SEATS.bySeat(T.seats, seat);
     if (!T.state || !e || e.gone || T.state.phase === 'over') return null;
-    return { name: e.name, canSkip: actor() === seat, canCpu: !e.cpu && !e.auto, canRemove: true };
+    return { name: e.name, canSkip: actor() === seat || T.inWindow(seat), skipLabel: T.inWindow(seat) ? 'Done building' : null, canCpu: !e.cpu && !e.auto, canRemove: true };
   },
   relayout: () => schedule(),
 });
@@ -304,28 +304,41 @@ function draw() {
   // the turn moved on: back to the table view, turned toward that player
   // (during a cutscene the camera goes there once the scene hands it back)
   const a = actor();
-  // (a special build and the turn after it can be the same person's: they count apart)
-  const actKey = a === null ? null : `${a}${s.special ? 'b' : ''}`;
-  if (a !== null && actKey !== lastActor) {
-    lastActor = actKey;
+  const win = s.phase === 'special' && s.special ? s.special.open : [];
+  // 5-6 players: between turns a building window opens for everyone who can build. The
+  // view stays put; one banner, and the badges of those who may build glow and count down.
+  if (win.length && lastActor !== `w${s.turnNo}`) {
+    lastActor = `w${s.turnNo}`;
+    if (win.some((k) => !SEATS.robot(T.seats, k))) { overlay.banner('Building time', edgeOf(s.turn), '#ffcf6b'); sfx.play('tap'); }
+  }
+  // (someone placing a camel in the window is not a new turn)
+  if (a !== null && a !== lastActor && !s.special) {
+    lastActor = a;
     const e = entry(a);
-    if (s.special) {
-      // 5-6 players: between turns each other player may build. The view stays put, and
-      // only people get a banner (a CPU that builds shows it on the board).
-      if (!SEATS.robot(T.seats, a)) { overlay.banner(`${e.name} may build`, e.edge, e.color); sfx.play('tap'); }
-    } else {
-      camera.newTurn(e.edge);
-      overlay.banner(s.phase === 'setup' ? `${e.name}'s setup turn` : `${e.name}'s turn`, e.edge, e.color);
-      sfx.play('turn');
-    }
+    camera.newTurn(e.edge);
+    overlay.banner(s.phase === 'setup' ? `${e.name}'s setup turn` : `${e.name}'s turn`, e.edge, e.color);
+    sfx.play('turn');
   }
 
   // what glows, and the ghost piece waiting for Confirm
   const p = T.pending;
   const human = p && !SEATS.robot(T.seats, p.seat);
-  const key = human ? JSON.stringify([p.kind, p.spots, p.at, p.road, p.roadSpots]) : '';
-  if (key !== glowKey) {
+  // the building window: everyone's placements at once, each ghost in its owner's color
+  const wp = human ? [] : Object.values(T.wpend).filter((w) => !SEATS.robot(T.seats, w.seat));
+  const key = human ? JSON.stringify([p.kind, p.spots, p.at, p.road, p.roadSpots]) : wp.length ? JSON.stringify(wp.map((w) => [w.seat, w.kind, w.spots, w.at])) : '';
+  if (key !== glowKey && wp.length) {
     glowKey = key;
+    pieces.ghost(null, null, null, 0);
+    pieces.ghost(null, null, null, 1);
+    const ids = [...new Set(wp.flatMap((w) => w.spots))];
+    island.setGlow('vertex', ids, wp.map((w) => w.at).filter((x) => x !== null));
+    for (let k = 0; k < 6; k++) {
+      const w = wp.find((x) => x.seat === k);
+      pieces.ghost(w && w.at !== null ? w.kind : null, w ? w.at : null, w ? entry(k).color : null, 2 + k);
+    }
+  } else if (key !== glowKey) {
+    glowKey = key;
+    for (let k = 0; k < 6; k++) pieces.ghost(null, null, null, 2 + k);
     const KIND = { settlement: 'vertex', city: 'vertex', road: 'edge', bridge: 'edge', ship: 'edge', camel: 'edge', robber: 'hex', fight: 'hex' };
     const color = human ? entry(p.seat).color : null;
     if (!human) island.setGlow(null);
@@ -343,7 +356,7 @@ function draw() {
     pieces.ghost(second, human ? p.road : null, color, 1);
   }
 
-  overlay.seats(T.badges(), { mode: 'game', active: a });
+  overlay.seats(T.badges(), { mode: 'game', active: a, window: win, left: T.windowLeft() });
   drawOffer(s);
 }
 
@@ -593,7 +606,8 @@ function drawJoin(url) {
 
 // phones drop a quiet connection after 4.5 s, so say something every second
 setInterval(() => { for (const pad of pads) send(pad, { t: 'hb' }); }, 1000);
-setInterval(() => T.tick(), 250);
+// (the building window's countdown on the badges redraws as it ticks)
+setInterval(() => { T.tick(); if (T.windowLeft() !== null) schedule(); }, 250);
 
 PACK.bar(document.body, { music: true, rules: $('rules') });
 MUSIC.play('lobby');

@@ -289,7 +289,7 @@ test('CPUs play whole Seafarers games (3-6 players): they sail, explore and win,
     const s = sea({ seed, seats, layout: seed % 2 ? 'random' : 'beginner', tokens: 'random', expansions: { seafarers: true, fiveSix: seats > 4 } });
     const bank = seats > 4 ? 24 : 19;
     for (let n = 0; s.phase !== 'over' && n < 6000; n++) {
-      const movers = Object.keys(s.owed).concat(Object.keys(s.gold)).map(Number).concat([RULES.actor(s)]);
+      const movers = RULES.acting(s);
       const k = movers.find((x) => CPU.next(s, x));
       assert.ok(k !== undefined, `seed ${seed}: nobody can move in ${s.phase}`);
       const r = RULES.apply(s, k, CPU.next(s, k));
