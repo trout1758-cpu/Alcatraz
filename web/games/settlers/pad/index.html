@@ -15,7 +15,7 @@
 
 <section id="join" class="screen">
   <h1 class="logo">Settlers</h1>
-  <p class="lead">Your phone is your hand of cards. The board is on the tablet.</p>
+  <p class="lead">Your phone is your hand of cards.</p>
   <form id="join-form">
     <label for="name">Your name</label>
     <input id="name" maxlength="16" autocomplete="nickname" placeholder="Name" required>
@@ -33,7 +33,6 @@
   <ol id="wait-seats" class="seats"></ol>
   <p id="wait-text" class="lead"></p>
   <button id="wait-start" class="big hidden">Start</button>
-  <p class="lead fine">Find your name tag on the edge of the tablet. Drag it to where you're sitting.</p>
 </section>
 
 <section id="ask" class="screen hidden">
@@ -47,7 +46,7 @@
 <section id="watch" class="screen hidden">
   <h1 class="logo">Settlers</h1>
   <h2>Watching</h2>
-  <p class="lead">This game is already going and all the seats are taken. Follow along on the tablet.</p>
+  <p class="lead">This game is already going and all the seats are taken.</p>
 </section>
 
 <section id="msg" class="screen hidden">
@@ -57,33 +56,33 @@
   <button id="msg-retry" class="big">Join again</button>
 </section>
 
-<section id="game" class="screen game hidden">
+<section id="game" class="game hidden">
   <header class="top">
     <span id="me-dot" class="dot"></span><b id="me-name"></b>
     <span id="status" class="status"></span>
   </header>
-  <div id="panel" class="panel"></div>
-  <div id="offers" class="offers"></div>
-  <div class="hand-wrap">
-    <div id="hand" class="hand"></div>
-    <div id="goods" class="goods"></div>
-    <div id="devs" class="devs"></div>
-    <div id="left"></div>
+  <!-- the resource cards stay here whatever the middle of the screen shows -->
+  <div id="hand" class="hand"></div>
+  <div id="goods" class="goods"></div>
+  <div id="body" class="body">
+    <div id="mid" class="mid">
+      <div id="offers" class="offers"></div>
+      <div id="panel" class="panel"></div>
+      <div id="main" class="main"></div>
+    </div>
+    <div id="foot" class="foot"></div>
+    <div id="tray" class="tray hidden" aria-label="Dice: drag them, shake, and flick them up off the top">
+      <div class="tray-hint">Shake the dice, then flick them up</div>
+      <div id="die-a" class="die"></div><div id="die-b" class="die"></div>
+      <button id="tray-roll" class="small quiet">Or tap to roll</button>
+    </div>
+    <div id="viewer" class="viewer hidden" role="dialog" aria-label="Development card">
+      <div id="viewer-card" class="viewer-card"></div>
+      <div id="viewer-foot" class="viewer-foot"></div>
+      <button class="x" aria-label="Close">✕</button>
+    </div>
   </div>
-  <nav id="actions" class="actions"></nav>
 </section>
-
-<div id="tray" class="tray hidden" aria-label="Dice: drag them, shake, and flick them up off the top">
-  <div class="tray-hint">Shake the dice, then flick them up</div>
-  <div id="die-a" class="die"></div><div id="die-b" class="die"></div>
-  <button id="tray-roll" class="small quiet">Or tap to roll</button>
-</div>
-
-<div id="viewer" class="viewer hidden" role="dialog" aria-label="Your development cards">
-  <div class="viewer-top"><span id="viewer-status"></span><button class="x" aria-label="Close">✕</button></div>
-  <div id="viewer-row" class="viewer-row"></div>
-  <div id="viewer-foot" class="viewer-foot"></div>
-</div>
 
 <div id="offline" class="offline hidden">Reconnecting…</div>
 <div id="toast" class="toast"></div>

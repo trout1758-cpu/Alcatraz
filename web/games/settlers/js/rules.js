@@ -1299,6 +1299,7 @@
       devs: p.devs.slice(),
       newDevs: p.newDevs.slice(),
       pieces: Object.assign({}, p.pieces),
+      devLeft: s.deck.length,
       knights: p.knights,
       removed: p.removed,
       phase: s.phase,
@@ -1381,7 +1382,7 @@
     if (!action || typeof action !== 'object' || !Object.prototype.hasOwnProperty.call(H, action.t)) return { ok: false, why: 'Unknown action' };
     if (state.phase === 'over') return { ok: false, why: 'The game is over' };
     if (seat !== -1 && !live(state, seat)) return { ok: false, why: 'Not a player' };
-    if ((seat === -1) !== TABLE.includes(action.t)) return { ok: false, why: seat === -1 ? 'Only players can do that' : 'Only the tablet can do that' };
+    if ((seat === -1) !== TABLE.includes(action.t)) return { ok: false, why: seat === -1 ? 'Only players can do that' : 'You can’t do that' };
     const s = clone(state);
     const out = H[action.t](s, seat, action);
     if (typeof out === 'string') return { ok: false, why: out };

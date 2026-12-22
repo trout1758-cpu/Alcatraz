@@ -28,7 +28,12 @@ test('a hand is stacks of the same card, the ones bought this turn apart and fir
   assert.deepEqual(DEV.stacks([], []), []);
 });
 
-test('every piece that costs cards has a picture for its build button', () => {
-  const { ART } = require('../../web/games/settlers/js/buildart.js');
-  for (const id of [...Object.keys(RULES.COST), 'moveShip', 'fight']) assert.ok(ART[id], id);
+test('everything on the Build screen has a picture, in every player color', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const ART = require('../../web/games/settlers/js/buildart.js');
+  const { COLORS } = require('../../web/games/settlers/js/seats.js');
+  for (const id of [...Object.keys(RULES.COST), 'moveShip', 'fight']) {
+    if (ART.DRAWN[id]) continue;
+    for (const c of COLORS) assert.ok(fs.existsSync(path.join(__dirname, '../../web/games/settlers/pad', ART.file(id, c))), `${id} ${c}`);
+  }
 });
