@@ -13,6 +13,7 @@
 .dc-text { flex: 1; display: grid; align-content: center; gap: calc(var(--w) * .025); padding: 0 calc(var(--w) * .045); font: 600 calc(var(--w) * .088)/1.22 Rubik, system-ui, sans-serif; }
 .dc-text p { margin: 0; color: inherit; text-wrap: balance; }
 .dc-full .dc-art { height: 45%; }
+.dc-full.dc-knight .dc-art { height: 36%; } /* the longest text */
 .dc-full .dc-text { font-size: calc(var(--w) * .054); line-height: 1.32; font-weight: 400; }
 .dc-full .dc-text p:first-child { font-weight: 600; }
 .dc-knight { --tone: #94262a; }

@@ -79,26 +79,28 @@
       <path d="m100 3 5.3 10.8 11.9 1.7-8.6 8.4 2 11.8L100 30.1l-10.6 5.6 2-11.8-8.6-8.4 11.9-1.7z" fill="#ffd873"/><path d="m100 3 5.3 10.8 11.9 1.7-8.6 8.4 2 11.8L100 30.1z" fill="#eeb23f"/>`,
   };
 
-  // ---- the words -------------------------------------------------------------------------
+  // ---- the words: formal, explicit instructions, as in a printed rulebook -------------------------------------------------------------------------
   // short: on the card in your hand and on the tablet. full: on the card opened up to read.
   // o.seafarers: the pirate and ships are in the game too.
   const CARDS = {
     knight: { name: 'Knight',
-      short: () => 'Move the robber and take a card.',
-      full: (o) => [`Move the robber to another tile${o.seafarers ? ', or the pirate to another sea tile' : ''}. Then take a random card from a player ${o.seafarers ? 'beside it' : 'with a building on it'}.`,
-        'You can play it before you roll. First to 3 knights gets Largest Army, worth 2 points.'] },
+      short: () => 'Move the robber. Steal 1 resource card.',
+      full: (o) => [o.seafarers ? 'Move the robber or the pirate to a different tile. Then steal 1 random resource card from a player adjacent to it.'
+        : 'Move the robber to a different tile. Then steal 1 random resource card from a player with a settlement or city on that tile.',
+        'May be played before rolling the dice. The first player to play 3 Knights receives Largest Army (2 victory points).'] },
     roadBuilding: { name: 'Road building',
-      short: (o) => (o.seafarers ? 'Build 2 roads or ships for free.' : 'Build 2 roads for free.'),
-      full: (o) => [`Place 2 ${o.seafarers ? 'roads or ships' : 'roads'} for free.`, `The usual rules apply: each one must join ${o.seafarers ? 'what you’ve already built' : 'one of your roads or buildings'}.`] },
+      short: (o) => `Place 2 roads${o.seafarers ? ' or ships' : ''} at no cost.`,
+      full: (o) => [`Place 2 roads${o.seafarers ? ' or ships, in any combination,' : ''} at no cost.`,
+        o.seafarers ? 'All standard placement rules apply.' : 'Each road must connect to one of your existing roads, settlements or cities.'] },
     yearOfPlenty: { name: 'Year of plenty',
-      short: () => 'Take any 2 cards from the bank.',
-      full: () => ['Take any 2 resource cards from the bank.', 'They can be the same or different.'] },
+      short: () => 'Take 2 resource cards from the bank.',
+      full: () => ['Take 2 resource cards of your choice from the bank.', 'The 2 cards may be the same resource or different resources.'] },
     monopoly: { name: 'Monopoly',
-      short: () => 'Everyone gives you all of one resource.',
-      full: () => ['Name a resource.', 'Every other player gives you all the cards of it they hold.'] },
+      short: () => 'Name 1 resource. Collect it from all players.',
+      full: () => ['Name 1 resource.', 'Every other player must give you all of their resource cards of that type.'] },
     victoryPoint: { name: 'Victory point',
-      short: () => 'Worth 1 point. Keep it secret.',
-      full: () => ['Worth 1 point.', 'Keep it secret. It counts by itself, so you never play it.'] },
+      short: () => 'Worth 1 victory point.',
+      full: () => ['This card is worth 1 victory point.', 'Keep this card hidden. It is counted automatically and is never played.'] },
   };
   const ORDER = Object.keys(CARDS);
 
@@ -118,7 +120,7 @@
     return of(newDevs, true).concat(of(devs, false));
   }
 
-  const api = { CARDS, ORDER, ART, html, stacks };
+  const api = { shapes: { pine }, CARDS, ORDER, ART, html, stacks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.DEVCARDS = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -7,7 +7,7 @@
   const { RES, COST, FISH_COST, FIGHT, COINS, RAID } = window.RULES;
   const ICON = { wood: '🌲', brick: '🧱', wool: '🐑', grain: '🌾', ore: '⛰️' };
   const RES_NAME = { wood: 'Wood', brick: 'Brick', wool: 'Wool', grain: 'Grain', ore: 'Ore' };
-  const DEV = window.DEVCARDS;
+  const DEV = window.DEVCARDS, BUILDART = window.BUILDART;
   const PIECE = { road: 'road', settlement: 'settlement', city: 'city', robber: 'robber', ship: 'ship', bridge: 'bridge', camel: 'camel' };
   // what fish buy: name and what happens
   const FISH = {
@@ -246,7 +246,7 @@
     if (v.mine && v.phase === 'steal') { p.innerHTML = ''; p.appendChild(stealBox(v)); return; }
     if (rolling) {
       const knight = v.options.playable.includes('knight');
-      p.innerHTML = knight ? `<div class="box pre-roll"><button class="peek" data-read="knight" aria-label="Read the knight card">${DEV.html('knight')}</button><div><p>Before you roll you may play a knight.</p><button class="small" data-play="knight">Play knight</button></div></div>` : '';
+      p.innerHTML = knight ? `<div class="box pre-roll"><button class="peek" data-read="knight" aria-label="Read the knight card">${DEV.html('knight')}</button><div><p>A Knight card may be played before rolling the dice.</p><button class="small" data-play="knight">Play Knight</button></div></div>` : '';
       return;
     }
     if (m().rolling) { p.innerHTML = '<div class="box quiet"><p>Watch the tablet: the dice are still rolling.</p></div>'; return; }
@@ -697,23 +697,29 @@
         ? { id: 'end', label: v.builtInWindow ? 'Done' : 'Skip', cost: '', on: o.passBuild && !m().pending, fn: () => { S.sheet = null; act({ t: 'passBuild' }); } }
         : { id: 'end', label: 'End turn', cost: '', on: o.endTurn && !m().pending, fn: () => { S.sheet = null; act({ t: 'endTurn' }); } },
     ].filter(Boolean);
+    // two groups: what you can build, as little cards with art, and below them the turn's own buttons
     el.innerHTML = '';
     el.classList.toggle('idle', !v.mine || v.phase === 'over');
-    // 8 buttons fit in two rows of 4, up to 10 in rows of 5, and more take a third row
-    el.classList.toggle('five', items.length === 9 || items.length === 10);
-    $('game').classList.toggle('tall', items.length > 10);
+    el.style.setProperty('--me', S.m.you.color);
+    const group = (cls, label) => { const d = document.createElement('div'); d.className = cls; d.setAttribute('role', 'group'); d.setAttribute('aria-label', label); el.appendChild(d); return d; };
+    const build = group('build', 'Build'), turn = group('turn', 'Your turn');
+    const tiles = items.filter((it) => BUILDART.ART[it.id]).length;
+    build.style.setProperty('--cols', tiles > 5 ? 4 : tiles);
+    build.classList.toggle('two', tiles > 5); // Seafarers and rivers add more: two rows of shorter ones
     const why = Object.assign({}, o.buildWhy || {}, { moveShip: o.moveWhy, fight: o.fightWhy, fish: v.phase === 'main' ? 'You need at least 2 fish. They come from fishing grounds and the lake.' : '' });
     for (const it of items) {
       const b = document.createElement('button');
       b.className = `act act-${it.id}`;
-      b.innerHTML = `<b>${it.label}</b>${it.cost ? `<small>${it.cost}</small>` : ''}`;
+      const art = BUILDART.ART[it.id];
+      b.innerHTML = `${art ? BUILDART.svg(it.id) : ''}<b>${it.label}</b>${it.cost ? `<small>${it.cost}</small>` : ''}`;
       // a build that can't happen still answers a tap, with the reason
       const reason = !it.on && v.mine && (v.phase === 'main' || v.phase === 'special') && why[it.id];
       b.disabled = !it.on && !reason;
       b.classList.toggle('off', !it.on);
       b.addEventListener('click', it.on ? it.fn : () => toast(reason));
-      el.appendChild(b);
+      (art ? build : turn).appendChild(b);
     }
+    document.body.style.setProperty('--dock', `${el.offsetHeight}px`); // the page scrolls clear of it
   }
 
   // ---- development cards: a row of real cards; tap one to open it up, read it and play it -----
@@ -768,12 +774,12 @@
 
   // why the card in the middle can't be played right now
   function whyNot(v, card, fresh) {
-    if (card === 'victoryPoint') return 'This one counts by itself.';
-    if (fresh) return 'You just bought this one. You can play it from your next turn.';
-    if (!v.mine || v.phase === 'special') return 'You can play it on your turn.';
-    if (v.phase === 'roll' && card !== 'knight') return 'Roll the dice first, then you can play it.';
-    if (v.phase === 'roll' || v.phase === 'main') return 'You’ve already played a card this turn.';
-    return 'Finish what you’re doing first.';
+    if (card === 'victoryPoint') return 'This card is counted automatically. It is never played.';
+    if (fresh) return 'Purchased this turn. This card may be played from your next turn.';
+    if (!v.mine || v.phase === 'special') return 'This card may only be played during your turn.';
+    if (v.phase === 'roll' && card !== 'knight') return 'Roll the dice before playing this card.';
+    if (v.phase === 'roll' || v.phase === 'main') return 'Only 1 development card may be played per turn.';
+    return 'Complete the current action first.';
   }
 
   function drawViewerFoot(v) {
@@ -794,16 +800,16 @@
     const play = (a) => { act(Object.assign({ t: 'play', card }, a)); buzz(20); closeViewer(); window.scrollTo(0, 0); };
     if (!can) { line(whyNot(v, card, fresh)); return; }
     if (!pick) {
-      button(`Play ${DEV.CARDS[card].name.toLowerCase()}`, 'big', () => {
+      button(`Play ${DEV.CARDS[card].name}`, 'big', () => {
         if (card === 'yearOfPlenty' || card === 'monopoly') { S.view.pick = []; drawViewerFoot(S.m.view); } else play({});
       });
       return;
     }
     if (card === 'monopoly') {
-      line('Everyone gives you all of their…');
+      line('Select 1 resource to collect from every other player.');
       foot.appendChild(resourceRow(() => true, (r) => play({ res: r })));
     } else {
-      line(pick.length ? `${RES_NAME[pick[0]]} ${ICON[pick[0]]} and…` : 'Pick your first card');
+      line(pick.length ? `First card: ${RES_NAME[pick[0]]} ${ICON[pick[0]]}. Select the second card.` : 'Select the first card.');
       foot.appendChild(resourceRow((r) => v.bank[r] > pick.filter((x) => x === r).length, (r) => {
         if (pick.length) { play({ res: pick[0], res2: r }); return; }
         S.view.pick = [r];

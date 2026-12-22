@@ -79,6 +79,7 @@ web/games/settlers/
   js/cpu.js, js/seats.js       the CPU player and who sits where
   js/rig.js, js/edges.js, js/dicepath.js   camera, edge layout and dice paths (tested)
   js/devcards.js, css/devcards.css   the development cards' art, words and look (phone and tablet)
+  js/buildart.js               the pictures on the phone's build buttons (pieces in the player's color)
   js/view/                     three.js island, pieces, camera, dice, overlay, sounds
   js/view/cutscene.js          the cutscenes (incl. Seafarers' discovery and pirate): borrows the camera, holds the CPUs, tap to skip
   js/vendor/three.module.min.js   three.js 0.187.0 (MIT, see LICENSE-three.txt)
