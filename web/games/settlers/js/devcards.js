@@ -104,6 +104,17 @@
   };
   const ORDER = Object.keys(CARDS);
 
+  // the back, the same on every card: the island's hexagon round a gold star, on purple
+  const hex = (r) => Array.from({ length: 6 }, (_, i) => { const a = (i / 6) * Math.PI * 2 - Math.PI / 2; return `${(50 + r * Math.cos(a)).toFixed(1)} ${(71 + r * Math.sin(a)).toFixed(1)}`; }).join(' ');
+  const corner = '<path d="M12 34V20q0-8 8-8h14M18 28q10 0 10-10M12 40l3-3-3-3-3 3z" fill="none" stroke="#e3b341" stroke-width="1.6"/><circle cx="21" cy="21" r="2.4" fill="#ffcf6b"/>';
+  const BACK = `<rect width="100" height="142" rx="7.5" fill="#f4ecd8"/><rect x="4.5" y="4.5" width="91" height="133" rx="4.5" fill="#4a3578"/>` +
+    `<svg x="4.5" y="4.5" width="91" height="133" viewBox="4.5 4.5 91 133"><g stroke="#5a4390" stroke-width="1.2">${Array.from({ length: 12 }, (_, i) => `<path d="M0 ${i * 20 - 60}l100 57.7M100 ${i * 20 - 60}l-100 57.7"/>`).join('')}</g></svg>` +
+    `<rect x="8" y="8" width="84" height="126" rx="3" fill="none" stroke="#e3b341" stroke-width="1.2"/>` +
+    `${['', 'translate(100 0) scale(-1 1)', 'translate(0 142) scale(1 -1)', 'translate(100 142) scale(-1 -1)'].map((t) => `<g transform="${t}">${corner}</g>`).join('')}` +
+    `<polygon points="${hex(33)}" fill="#e3b341"/><polygon points="${hex(30.5)}" fill="#33235a"/><polygon points="${hex(26.5)}" fill="none" stroke="#e3b341" stroke-width="1"/>` +
+    `<path d="${Array.from({ length: 16 }, (_, i) => { const a = (i / 16) * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 6.5 : i % 4 ? 14 : 23; return `${i ? 'L' : 'M'}${(50 + r * Math.cos(a)).toFixed(1)} ${(71 + r * Math.sin(a)).toFixed(1)}`; }).join('')}z" fill="#ffcf6b"/><circle cx="50" cy="71" r="4.2" fill="#33235a"/>`;
+  const back = () => `<svg class="dc-back" viewBox="0 0 100 142" aria-hidden="true">${BACK}</svg>`;
+
   // one card's HTML. o: { full: the whole rules text, seafarers, fresh: bought this turn, n: how many }
   function html(card, o = {}) {
     const c = CARDS[card];
@@ -120,7 +131,7 @@
     return of(newDevs, true).concat(of(devs, false));
   }
 
-  const api = { shapes: { pine }, CARDS, ORDER, ART, html, stacks };
+  const api = { shapes: { pine }, CARDS, ORDER, ART, BACK, back, html, stacks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.DEVCARDS = api;
 })(typeof window !== 'undefined' ? window : globalThis);
