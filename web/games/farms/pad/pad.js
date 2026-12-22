@@ -141,7 +141,7 @@
     $('end').classList.toggle('hidden', !(free && st.step === 'after'));
     const who = st.farms[st.turn];
     let s;
-    if (st.busy) s = 'Watch the TV…';
+    if (st.busy) s = 'One moment…';
     else if (mine && st.step === 'office') s = 'Your turn! Buy a deal or visit the bank first if you like, then roll.';
     else if (mine) s = st.hand.length ? 'Buy a deal if you want one, then end your turn.' : 'All done? End your turn.';
     else s = who.cpu ? `${who.name} (CPU) is farming…` : `${who.name}’s turn.`;

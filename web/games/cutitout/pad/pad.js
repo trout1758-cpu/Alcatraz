@@ -126,7 +126,7 @@
     if (st.phase === 'lobby') { renderLobby(st); return; }
     show('game');
     $('p-round').textContent = st.round ? `Round ${st.round}` : '';
-    $('p-prompt').textContent = st.prompt || (st.phase === 'intro' ? 'Look at the TV for the prompt…' : '');
+    $('p-prompt').textContent = st.prompt || '';
     const player = isPlayer();
     $('pile').classList.toggle('hidden', !player);
     const w = writing();
@@ -347,10 +347,10 @@
     const solo = (title, text) => { panel.classList.add('solo'); panel.innerHTML = `<div><h2>${title}</h2><p class="lead">${text}</p></div>`; };
     const me = st.you >= 0 ? st.players[st.you] : null;
     switch (st.phase) {
-      case 'intro': solo(`Round ${st.round}`, 'Here comes the prompt. Look at the TV!'); break;
-      case 'write': solo('Watch the TV', 'The players are making their notes.'); break;
+      case 'intro': solo(`Round ${st.round}`, 'Here comes the prompt!'); break;
+      case 'write': solo('Writing time', 'The players are making their notes.'); break;
       case 'timeup': solo('Time’s up!', 'Hands off the paper.'); break;
-      case 'reveal': solo('Look at the TV', `Reading note ${st.reading.n} of ${st.reading.of}.`); break;
+      case 'reveal': solo('Reading the notes', `Note ${st.reading.n} of ${st.reading.of}.`); break;
       case 'tie': solo('It’s a tie!', 'Get ready to vote again on just the tied notes.'); break;
       case 'vote':
       case 'revote':
@@ -383,7 +383,7 @@
         if (lobby) lobby.onclick = () => send({ t: 'lobby' });
         break;
       }
-      default: solo('Look at the TV', '');
+      default: solo('One moment…', '');
     }
   }
 
@@ -391,7 +391,7 @@
     const live = st.entries.filter((e) => e.live);
     const picked = kind === 'vote' ? st.myVote : null;
     const can = live.some((e) => !e.mine);
-    panel.innerHTML = `<h2>${title}</h2><p>${can ? (picked ? 'Got it. You can change your vote until time’s up.' : 'Tap the note you like best. The letters match the TV.') : 'Your note is the only one left, so sit this one out.'}</p><div class="votes"></div>`;
+    panel.innerHTML = `<h2>${title}</h2><p>${can ? (picked ? 'Got it. You can change your vote until time’s up.' : 'Tap the note you like best.') : 'Your note is the only one left, so sit this one out.'}</p><div class="votes"></div>`;
     const list = panel.querySelector('.votes');
     if (live.length <= 2) list.classList.add('wide');
     for (const e of live) {
