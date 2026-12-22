@@ -606,3 +606,20 @@ test('without a fixed first player, who starts is random but turns still go cloc
   }
   assert.ok(firsts.size >= 3, `several different first players (${[...firsts]})`);
 });
+
+test('5-6 players: when everyone in the window skips, the next turn starts at once', () => {
+  const r = fiveMain();
+  give(r.T.state, 1, { grain: 3, ore: 4, wool: 1 }); // a card, and a city after it
+  give(r.T.state, 2, { wool: 1, grain: 1, ore: 1 });
+  r.T.message(padOf(r, 0), { t: 'act', a: { t: 'endTurn' } });
+  assert.deepEqual(r.T.state.special.open, [1, 2]);
+  assert.equal(r.last(padOf(r, 1), 'state').view.builtInWindow, false); // the phone offers Skip
+  r.T.message(padOf(r, 2), { t: 'act', a: { t: 'passBuild' } });
+  assert.equal(r.T.state.phase, 'special');
+  // seat 1 buys a card first: its button turns into Done
+  r.T.message(padOf(r, 1), { t: 'act', a: { t: 'buyDev' } });
+  assert.equal(r.last(padOf(r, 1), 'state').view.builtInWindow, true);
+  r.T.message(padOf(r, 1), { t: 'act', a: { t: 'passBuild' } });
+  assert.equal(r.T.state.phase, 'roll'); // no waiting out the clock
+  assert.equal(r.T.state.turn, 1);
+});

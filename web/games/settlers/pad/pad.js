@@ -255,7 +255,12 @@
     }
     if (m().rolling) { p.innerHTML = '<div class="box quiet"><p>Watch the tablet: the dice are still rolling.</p></div>'; return; }
     if (S.sheet) { p.innerHTML = ''; p.appendChild(sheetBox(v)); return; }
-    if (v.mine && v.phase === 'special') p.innerHTML = `<div class="box quiet"><p>${esc(nameOf(v.turn))}’s turn is over. For about 10 seconds, everyone who can may build a settlement or a city, or buy a development card, all at once. Roads and ships wait for your own turn. Tap Done when you’re finished.</p></div>`;
+    if (v.mine && v.phase === 'special') {
+      // building between turns: build below, or skip straight away. Once everyone who could
+      // build has skipped (or finished), the next turn starts without waiting out the clock.
+      const done = v.builtInWindow;
+      p.innerHTML = `<div class="box"><p>${done ? 'Anything else? Build more below, or you’re done.' : `${esc(nameOf(v.turn))}’s turn is over. You can build a settlement or a city, or buy a development card, now (roads and ships wait for your own turn).`}</p><button class="small" data-pass>${done ? 'Done building' : 'Skip, I don’t want to build'}</button></div>`;
+    }
     else if (v.phase === 'special') p.innerHTML = '<div class="box quiet"><p>Building time: anyone who can afford a settlement, a city or a development card may build it now. It only takes a few seconds.</p></div>';
     else if (v.mine && v.phase === 'main') p.innerHTML = '<div class="box quiet"><p>Build, trade or play a card below. Building: choose it here, tap a glowing spot on the tablet, then Confirm.</p></div>';
     else if (v.mine && v.phase === 'discard') p.innerHTML = '<div class="box quiet"><p>Waiting for everyone with more than 7 cards to give back half.</p></div>';
@@ -762,7 +767,7 @@
       { id: 'trade', label: 'Trade', cost: '', on: o.trade && !busy, fn: () => { if (S.sheet === 'trade' || S.sheet === 'bank') { S.sheet = null; draw(); } else { S.bank.give = null; openTrade(); } } },
       { id: 'play', label: 'Play card', cost: '', on: o.playable.length > 0 && v.phase === 'main', fn: () => { S.sheet = S.sheet === 'play' ? null : 'play'; draw(); } },
       v.phase === 'special'
-        ? { id: 'end', label: 'Done', cost: '', on: o.passBuild && !m().pending, fn: () => { S.sheet = null; act({ t: 'passBuild' }); } }
+        ? { id: 'end', label: v.builtInWindow ? 'Done' : 'Skip', cost: '', on: o.passBuild && !m().pending, fn: () => { S.sheet = null; act({ t: 'passBuild' }); } }
         : { id: 'end', label: 'End turn', cost: '', on: o.endTurn && !m().pending, fn: () => { S.sheet = null; act({ t: 'endTurn' }); } },
     ].filter(Boolean);
     el.innerHTML = '';
@@ -797,6 +802,7 @@
   $('panel').addEventListener('click', (e) => {
     const b = e.target.closest('[data-play]');
     if (b) act({ t: 'play', card: b.dataset.play });
+    if (e.target.closest('[data-pass]')) { S.sheet = null; act({ t: 'passBuild' }); }
   });
 
   // ---- the dice: drag them around, shake, and flick them up off the top -----------------
