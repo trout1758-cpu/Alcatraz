@@ -30,7 +30,7 @@ const edgeAngle = (edge) => Math.atan2(NORMAL[edge][0], NORMAL[edge][1]);
 
 // the same shot turned on the screen so that its near side is at one edge of the tablet:
 // the person on that edge sees it the right way up
-const ROLL = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+const ROLL = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
 function rolled(p, edge) {
   const r = ROLL[edge] || 0;
   if (!r) return p;
