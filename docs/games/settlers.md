@@ -18,12 +18,13 @@ A tabletop island trading game for **3 or 4 players** (or **5 or 6** with the 5�
 - **Your badge** sits on your edge of the tablet: your points, how many cards and development cards you hold, and the longest road / largest army if you have them. It glows on your turn.
 - **Roll** by picking up the dice on your phone: drag them around, give them a shake, and flick them up off the top of the screen. They tumble onto the tablet from your side. (There's a small **Or tap to roll** button too.) What each player earns floats up from their badge.
 - **Setting up:** on your setup turns, tap a glowing corner for your settlement, then one of the glowing roads next to it, and press **Confirm** once on your phone for both. **Clear spot** lets you pick a different corner.
-- **Build** by choosing Road, Settlement or City on your phone. The spots you can use glow on the tablet: tap one (a see-through piece appears), then press **Confirm** on your phone. The cards are taken for you. Anyone can tap the tablet, but only your own phone can confirm.
+- **Your phone** keeps your resource cards across the top at all times. Under them are three tiles, **Build**, **Trade** and **Dev Cards** (and **Fish** with Fishermen), and **End turn** on its own at the bottom. A tile changes the middle of the screen to that action; the arrow goes back.
+- **Build** lists everything you can build in two columns, each with a picture of the real 3D piece in your color, what it costs (hollow resources are ones you're short of), the points it's worth and how many you have left. Tap one and its spots glow on the tablet: tap a spot (a see-through piece appears), then press **Confirm** on your phone. The cards are taken for you. Anyone can tap the tablet, but only your own phone can confirm.
 - **Trade** from your phone. *With players:* pick what you give and what you want and who to offer it to. They get **Accept**, **Counter** or **Decline** on their phones, and the offer shows over your badge on the tablet. Press **Trade** next to whoever accepted. *With the bank:* 4 of a kind for 1, or 3:1 / 2:1 at a harbor you've built on.
 - **The robber:** on a 7, anyone with more than 7 cards picks half to give back on their phone. The roller taps a tile on the tablet to move the robber, confirms, then picks who to take from (with how many cards they hold) and taps one of their face-down cards.
-- **Development cards:** buy them from the action bar and play them with **Play card** (one per turn, not the turn you bought it). A knight can be played before you roll. They're real cards in your hand on your phone, each with its own picture and what it does; a new one turns over in front of you when you buy it. **Tap a card** to open it up big, swipe between them, and play it from there. A card someone plays is laid by their badge on the tablet for a few seconds.
+- **Development cards:** buy them on the **Build** screen; a new one turns over in front of you. The **Dev Cards** screen shows your cards in two columns, with how many you hold of each. **Tap a card** to bring it to the middle, read it in full and **Play** it, or see why it can't be played now (one per turn, not the turn you bought it). A knight can be played before you roll. A card someone plays is laid by their badge on the tablet for a few seconds.
 - **Phones wait for the dice:** nobody's phone shows what was rolled (or the cards it earned) until the dice land on the tablet. After a steal, the thief and the victim are each told which card it was.
-- **A greyed-out build button** tells you why when you tap it (not enough cards, or no legal spot yet).
+- **A greyed-out build tile** tells you why when you tap it (not enough cards, or no legal spot yet).
 - First to **10 points** on their own turn wins.
 
 ## Expansions
@@ -34,7 +35,7 @@ Expansions are boxes to tick in the lobby's **Expansions** dropdown. So far ther
 
 - **Seafarers.** The usual island sits in **open sea**, 9 tiles across and 7 deep, with **fog banks** over 14 tiles round it: four islets of three in the corners and one tile at each end of the middle row. You set up on the home island as usual, and **12 points** win. **With 5–6 players** too, it's the big island out at sea: a ring of open water round it, then a second ring with the fog islets in the same places (70 tiles in all), with the 5–6 player bank, deck and building window (ships wait for your own turn, like roads).
   - **Ships** (🌲 wood + 🐑 wool, 15 each) are roads on the water: they go on any edge with water on one side (the board's rim counts as water), out from a coastal settlement or city or from the end of your own ships. A line of roads and a line of ships only join at your own settlement or city, both for building and for the **longest trade route** (roads and ships counted together, still "Longest road" on the badge).
-  - **Move ship:** once on your turn, one ship at the open end of a line (not built this turn, not beside the pirate) can sail to any other spot a new ship could go. Tap **Move ship**, tap a glowing ship on the tablet, tap where it goes, Confirm.
+  - **Move ship:** once on your turn, one ship at the open end of a line (not built this turn, not beside the pirate) can sail to any other spot a new ship could go. Tap **Move ship** on the Build screen, tap a glowing ship on the tablet, tap where it goes, Confirm.
   - **The fog:** a road or ship touching a fog tile turns it over, with a **"Land ho!"** cutscene: the clouds blow away and the tile rises out of the sea. Under the fog are 2 forests, 2 pastures, 2 fields, 1 hills, 2 mountains, **2 gold fields** and 3 open sea, in random order, with number tokens 3 4 4 5 5 6 8 9 10 10 11. Land pays its finder one card of it (gold: one card of their choice); open sea pays nothing.
   - **Gold fields** pay any resource: when one comes up, each player with a building on it picks their cards on their phone (1 per settlement, 2 per city) before the turn goes on. A phone that's away has them picked after 30 seconds.
   - **The pirate:** on a 7 (or a knight), tap a land tile for the robber or a sea tile for the **pirate**. He starts off the board, sails in with a cutscene, darkens his tile, blocks building and moving ships on its six edges, and robs someone with a ship there.
@@ -45,7 +46,7 @@ Expansions are boxes to tick in the lobby's **Expansions** dropdown. So far ther
   - **Fishermen:** six **fishing grounds** on the coast between the harbors (eight on the big island), each with a number, pay the three corners along them; a **lake** takes the desert's place and pays on 2, 3, 11 and 12 (unless the robber is there). A settlement catches 1 to 3 fish, a city twice. After rolling, **Fish** on the phone spends them: 2 send the robber home, 3 take a random card from a player, 4 take any card from the bank, 5 build a free road (or ship), 7 a development card. One catch is the **old boot**: its holder needs 1 more point to win, and can give it to anyone with at least as many points.
   - **Rivers:** two rivers (three on the big island) run from a spring to the sea. Only a **bridge** (1 wood, 2 brick, 3 each) can go where a river crosses an edge; it counts as a road. A road or settlement on a river tile earns 1 **coin**, a bridge 3. In the bank's trade sheet 2 coins buy any card, twice a turn. The **richest** player (3 coins or more, ties stay put) has 1 point.
   - **Caravans:** three trails leave the desert (or the lake). Whoever builds a settlement or city places a **camel** at the end of one. A road beside a camel counts double for the longest road; a building between two camels is worth 1 more point. The original's bidding for each camel is left out to keep turns quick.
-  - **Barbarian raids:** each new settlement or city (after setup) and each 7 lands a **raider** on a random coast tile. Two on a tile stop it paying. **Fight** (1 wool, 1 ore) captures one beside your buildings; every 3 captured are worth a point.
+  - **Barbarian raids:** each new settlement or city (after setup) and each 7 lands a **raider** on a random coast tile. Two on a tile stop it paying. **Fight raiders** on the Build screen (1 wool, 1 ore) captures one beside your buildings; every 3 captured are worth a point.
   - **Harbormaster:** harbor settlements count 1, cities 2. The first to 3 gets 2 points, and keeps them until someone has more.
 
 Expansions stack: each one should work with the others ticked, 5–6 players included (Seafarers picks its board from `BOARD.graph('sea')` or `'bigsea'`).
@@ -79,11 +80,14 @@ web/games/settlers/
   js/cpu.js, js/seats.js       the CPU player and who sits where
   js/rig.js, js/edges.js, js/dicepath.js   camera, edge layout and dice paths (tested)
   js/devcards.js, css/devcards.css   the development cards' art, words and look (phone and tablet)
-  js/buildart.js               the pictures on the phone's build buttons (pieces in the player's color)
+  js/buildart.js               the pictures on the phone's action tiles and Build screen
   js/view/                     three.js island, pieces, camera, dice, overlay, sounds
   js/view/cutscene.js          the cutscenes (incl. Seafarers' discovery and pirate): borrows the camera, holds the CPUs, tap to skip
   js/vendor/three.module.min.js   three.js 0.187.0 (MIT, see LICENSE-three.txt)
   pad/                         the phone page
+  pad/pieces/                  photographs of the 3D pieces in every player color, made by tools/settlers/piece-pictures.js
 ```
+
+After changing a piece's model, the terrain or the player colors, run `node tools/settlers/piece-pictures.js` (needs Playwright) to take the pictures again.
 
 Run the tests with `node --test test/*/*.test.js`.
