@@ -108,7 +108,6 @@ body.my-turn .top .status { animation: glow 1.6s ease-in-out infinite; }
 .box.win h2 { color: #8a5a12; text-shadow: none; }
 .row { display: flex; gap: 8px; }
 .row .big { margin-top: 8px; min-width: 0; }
-.offer .row .big { padding: 14px 6px; font-size: 17px; }
 .col { display: grid; gap: 8px; }
 .col .big { margin: 0; text-align: left; }
 .note { font-size: 15px; color: #6b5a40; }
@@ -126,13 +125,6 @@ body.my-turn .top .status { animation: glow 1.6s ease-in-out infinite; }
 /* sheets */
 .sheet-head { display: flex; align-items: center; }
 .sheet-head .x { margin-left: auto; border: 0; background: #0000000f; width: 36px; height: 36px; border-radius: 50%; color: var(--paper-ink); }
-.tabs { display: flex; gap: 6px; margin: 6px 0; }
-.tabs button { flex: 1; border: 0; border-radius: 10px; padding: 10px; background: #0000000f; color: var(--paper-ink); font-weight: 700; }
-.tabs button.on { background: var(--paper-ink); color: var(--paper); }
-.to { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.to .label { width: 100%; }
-.chip { border: 0; border-radius: 999px; padding: 8px 12px; background: #0000000f; color: var(--paper-ink); opacity: .55; }
-.chip.on { opacity: 1; box-shadow: inset 0 0 0 2px var(--paper-ink); }
 .pickrow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .pick { border: 0; border-radius: 12px; padding: 10px 2px; display: grid; justify-items: center; gap: 2px; color: #fff; text-shadow: 0 1px 2px #0008; }
 .pick .ic { font-size: 24px; }
@@ -146,13 +138,6 @@ body.my-turn .top .status { animation: glow 1.6s ease-in-out infinite; }
 .back { width: 56px; height: 80px; border: 0; border-radius: 10px; background: repeating-linear-gradient(45deg, #1d5f80 0 8px, #184e6a 8px 16px); box-shadow: inset 0 0 0 3px #f4ecd8, 0 6px 12px #0005; }
 .back:active { transform: translateY(-6px); }
 
-/* offers */
-.offer h3 { display: flex; gap: 6px; align-items: center; }
-.ans-row { display: flex; align-items: center; gap: 8px; }
-.ans-row .small { margin: 0 0 0 auto; }
-.ans { font-size: 14px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #0000000f; }
-.ans.accept { background: var(--good); }
-.ans.decline { background: var(--bad); }
 
 /* the hand */
 .hand { flex: none; padding: 0 12px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
@@ -202,7 +187,7 @@ body.my-turn .top .status { animation: glow 1.6s ease-in-out infinite; }
 /* the dice tray: it fills the middle, under the knight if there is one */
 .body.rolling .mid { flex: none; }
 .body.rolling .mid { padding-bottom: 10px; }
-.body.rolling .mid:not(:has(.pre-roll, .offer)) { padding: 0; }
+.body.rolling .mid:not(:has(.pre-roll)) { padding: 0; }
 .body.rolling .foot { display: none; }
 .tray {
   position: relative; flex: 1; min-height: 0; z-index: 30; touch-action: none;

@@ -162,10 +162,15 @@
       return { left, badge, tap };
     }
     function say(why) { if (why) io.toast(why); io.redraw(); }
+    function put(x, r, v) {
+      const why = lay(x, r, v);
+      if (why === null) dropped = { side: 'give', r };
+      say(why);
+    }
     function tapHand(v, r) {
       const m = mode(v);
-      if (m === 'make') { if (!t) t = table(others(v)); say(lay(t, r, v)); }
-      else if (m === 'reply' && !incoming(v).answers[v.seat]) { counter(v); say(lay(reply, r, v)); }
+      if (m === 'make') { if (!t) t = table(others(v)); put(t, r, v); }
+      else if (m === 'reply' && !incoming(v).answers[v.seat]) { counter(v); put(reply, r, v); }
     }
     // start changing an offer: the same cards, seen from this side
     function counter(v) {
@@ -195,40 +200,44 @@
     const BANK = '<svg viewBox="0 0 26 22" aria-hidden="true"><path fill="currentColor" d="M13 0 25 7H1zM3 9h4v8H3zm8 0h4v8h-4zm8 0h4v8h-4zM1 19h24v3H1z"/></svg>';
 
     // a pile: every card while they fit, one of each with a count when they don't
-    function pile(label, cards, off) {
+    function pile(side, cards, off) {
       const half = el('div', 'tt-half');
-      half.appendChild(el('div', 'tt-label', label));
+      half.appendChild(el('div', 'tt-label', side === 'give' ? 'You give' : 'You get'));
       const row = el('div', 'tt-pile');
       const each = total(cards) <= 4;
       const list = each ? RES.flatMap((r) => Array(cards[r] || 0).fill([r, 1])) : RES.filter((r) => cards[r]).map((r) => [r, cards[r]]);
       row.style.setProperty('--n', Math.max(1, list.length));
-      for (const [r, n] of list) {
-        const b = el(off ? 'span' : 'button', `tt-card res-${r}`, `<span class="ic">${ICON[r]}</span>${n > 1 ? `<b>×${n}</b>` : ''}`);
+      list.forEach(([r, n], i) => {
+        // the card just laid drops in
+        const now = dropped && dropped.side === side && dropped.r === r && !(list[i + 1] && list[i + 1][0] === r);
+        const b = el(off ? 'span' : 'button', `tt-card res-${r}${now ? ' new' : ''}`, `<span class="ic">${ICON[r]}</span>${n > 1 ? `<b>×${n}</b>` : ''}`);
         if (!off) {
           b.type = 'button';
           b.setAttribute('aria-label', `Take back 1 ${NAME[r].toLowerCase()}`);
-          b.addEventListener('click', () => off !== true && takeBack(cards, r));
+          b.addEventListener('click', () => takeBack(side, r));
         } else b.title = `${n} ${NAME[r]}`;
         row.appendChild(b);
-      }
+      });
       half.appendChild(row);
       return half;
     }
     let takeBack = () => {};
+    let dropped = null;        // the card laid by the last tap: { side, r }
     function tableBox(give, get, off, paid) {
       const box = el('div', 'tt');
-      const left = pile('You give', give, off);
+      const left = pile('give', give, off);
       if (paid) {
         const b = button('tt-card tt-paid', '', () => { t.pay = null; io.redraw(); });
         b.innerHTML = paid === 'coins' ? `<span class="ic">🪙</span><b>×${COINS}</b>` : `<span class="ic">🐟</span><b>×${FISH}</b>`;
         b.setAttribute('aria-label', 'Take back');
         left.lastChild.appendChild(b);
       }
-      box.append(left, pile('You get', get, off), el('div', 'tt-swap', SWAP));
+      box.append(left, pile('get', get, off), el('div', 'tt-swap', SWAP));
       return box;
     }
     // the five cards to ask for
-    function wants(to, bank) {
+    function wants(bank) {
+      const to = reply || t;
       const row = el('div', 'tt-wants');
       for (const r of RES) {
         const b = el('button', `tt-want res-${r}`, `<span class="ic">${ICON[r]}</span>`);
@@ -236,16 +245,20 @@
         b.setAttribute('aria-label', `Ask for 1 ${NAME[r].toLowerCase()}`);
         const none = bank && bank[r] < 1;
         b.classList.toggle('off', !!(to.give[r] || none));
-        b.addEventListener('click', () => say(none ? `The bank has no ${NAME[r].toLowerCase()} left.` : want(to, r)));
+        b.addEventListener('click', () => {
+          const why = none ? `The bank has no ${NAME[r].toLowerCase()} left.` : want(reply || t, r);
+          if (!why) dropped = { side: 'get', r };
+          say(why);
+        });
         row.appendChild(b);
       }
       return row;
     }
     const label = (text) => el('div', 'tt-label', text);
 
-    function make(v, box) {
+    function make(v, box, foot) {
       if (!t) t = table(others(v));
-      takeBack = (cards, r) => { if (t.bank && cards === t.give) t.give = zero(); else cards[r]--; io.redraw(); };
+      takeBack = (side, r) => { if (t.bank && side === 'give') t.give = zero(); else if (t[side][r]) t[side][r]--; io.redraw(); };
       // coins and fish are laid down like cards, when there are enough for one
       const goods = el('div', 'tt-goods');
       const good = (kind, text, on) => {
@@ -253,11 +266,11 @@
         b.setAttribute('aria-pressed', t.pay === kind);
         goods.appendChild(b);
       };
-      if (v.expansions.rivers) good('coins', `🪙 ${v.coins} coin${v.coins === 1 ? '' : 's'}`, v.options.coinTrades > 0);
-      if (v.expansions.fishermen) good('fish', `🐟 ${v.fish} fish`, v.options.fish.includes('bank'));
+      if (v.expansions.rivers) good('coins', `Pay ${COINS} 🪙`, v.options.coinTrades > 0);
+      if (v.expansions.fishermen) good('fish', `Pay ${FISH} 🐟`, v.options.fish.includes('bank'));
       if (goods.children.length) box.appendChild(goods);
       box.appendChild(tableBox(t.give, t.get, false, t.pay));
-      box.append(label('Cards you want'), wants(t, t.bank ? v.bank : null), label('Trade with'));
+      box.append(label('Cards you want'), wants(t.bank ? v.bank : null), label('Trade with'));
       const seats = others(v), row = el('div', 'tt-with');
       row.style.setProperty('--cols', seats.length < 4 ? seats.length + 1 : 3);
       for (const k of seats) {
@@ -275,13 +288,13 @@
       row.appendChild(b);
       box.appendChild(row);
       const d = t.bank && deal(t, v);
-      box.appendChild(t.bank
-        ? button('big tt-go', 'Trade with the bank', () => { io.act(d); io.buzz(20); t.give = zero(); t.get = zero(); t.pay = null; io.redraw(); }, !d)
-        : button('big tt-go', 'Send offer', () => { io.act({ t: 'offer', give: Object.assign({}, t.give), get: Object.assign({}, t.get), to: [...t.to] }); io.buzz(15); }, !offerable(t)));
+      foot.appendChild(t.bank
+        ? button('big', 'Trade with the bank', () => { io.act(d); io.buzz(20); t.give = zero(); t.get = zero(); t.pay = null; io.redraw(); }, !d)
+        : button('big', 'Send offer', () => { io.act({ t: 'offer', give: Object.assign({}, t.give), get: Object.assign({}, t.get), to: [...t.to] }); io.buzz(15); }, !offerable(t)));
     }
 
     const cards = (c) => RES.filter((r) => c[r]).map((r) => `<span>${c[r]} ${ICON[r]}</span>`).join(' ');
-    function answers(v, box) {
+    function answers(v, box, foot) {
       const { mine, back } = live(v, hidden);
       if (mine) box.appendChild(tableBox(full(mine.give), full(mine.get), true));
       box.appendChild(label(mine ? 'Answers' : 'Offers to you'));
@@ -308,41 +321,42 @@
       box.appendChild(list);
       const done = mine && !back.length && mine.to.every((k) => mine.answers[k] === 'decline');
       if (mine) {
-        box.appendChild(button('big quiet tt-go', done ? 'Change offer' : 'Withdraw offer', () => {
+        foot.appendChild(button('big quiet', done ? 'Change offer' : 'Withdraw offer', () => {
           for (const o of back) hidden.add(o.id);
           io.act({ t: 'cancelOffer', offer: mine.id }); // the cards stay on the table, to try again
         }));
       }
     }
 
-    function answer(v, box) {
+    function answer(v, box, foot) {
       const o = incoming(v), said = o.answers[v.seat];
       const now = reply || { give: full(o.get), get: full(o.give) };
-      takeBack = (c, r) => { const g = c === now.give; counter(v); const side = g ? reply.give : reply.get; if (side[r]) side[r]--; io.redraw(); };
+      takeBack = (side, r) => { counter(v); if (reply[side][r]) reply[side][r]--; io.redraw(); };
       box.appendChild(tableBox(now.give, now.get, !!said));
       if (said) { box.appendChild(el('p', 'tt-wait', 'Accepted')); return; }
       if (reply) {
-        box.append(label('Cards you want'), wants(reply));
+        box.append(label('Cards you want'), wants(null));
         const changed = !(same(reply.give, o.get) && same(reply.get, o.give));
-        box.appendChild(button('big tt-go', 'Send counter-offer', () => {
+        foot.appendChild(button('big', 'Send counter-offer', () => {
           io.act({ t: 'counter', offer: o.id, give: Object.assign({}, reply.give), get: Object.assign({}, reply.get) });
           io.buzz(15);
         }, !changed || !total(reply.give) || !total(reply.get)));
-        box.appendChild(button('big quiet', 'Back to their offer', () => { reply = null; io.redraw(); }));
+        foot.appendChild(button('big quiet', 'Back to their offer', () => { reply = null; io.redraw(); }));
         return;
       }
       const row = el('div', 'tt-row');
       row.append(button('big quiet', 'Counter', () => { counter(v); io.redraw(); }), button('big quiet', 'Decline', () => io.act({ t: 'answer', offer: o.id, answer: 'decline' })));
-      box.append(button('big tt-go', 'Accept', () => { io.act({ t: 'answer', offer: o.id, answer: 'accept' }); io.buzz(15); }, !has(v.hand, o.get)), row);
+      foot.append(button('big', 'Accept', () => { io.act({ t: 'answer', offer: o.id, answer: 'accept' }); io.buzz(15); }, !has(v.hand, o.get)), row);
     }
 
-    // the middle of the screen, or null when there's nothing to trade
+    // the middle of the screen and the buttons for its foot, or null when there's nothing to trade
     function draw(v) {
       const m = mode(v);
       if (!m) return null;
-      const box = el('div', `trade trade-${m}`);
-      ({ make, answers, reply: answer })[m](v, box);
-      return box;
+      const box = el('div', `trade trade-${m}`), foot = el('div', 'tt-foot');
+      ({ make, answers, reply: answer })[m](v, box, foot);
+      dropped = null;
+      return { box, foot };
     }
     return { take, mode, ready, title, hand, tapHand, draw };
   }
