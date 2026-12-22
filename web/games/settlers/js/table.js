@@ -18,7 +18,9 @@
   const CPU_STEP = 2200;      // ms between CPU moves: slow enough to follow on the tablet
   const CPU_AFTER_ROLL = 3600; // let the dice land and the cards fly first
   const CPU_ANSWER = 2000;    // a CPU "thinks" before answering an offer
-  const CPU_PASS = 700;       // a CPU with nothing to special-build passes quickly
+  const CPU_PASS = 700;       // a CPU with nothing to build between turns passes quickly
+  const WINDOW_MS = 10000;    // the building window between turns (5-6 players)
+  const WINDOW_GRACE = 10000; // ...kept open up to this much longer while someone has a spot picked
   const DICE_HIDE = 2100;     // phones see the roll only once the dice have landed
   const AWAY_DISCARD = 30000;
   // what a phone may pass straight to the rules
@@ -39,6 +41,9 @@
     // expansions are boxes ticked in the lobby (RULES.EXPANSIONS); a game saved before
     // there were any has none
     T.opts.expansions = Object.assign({}, ...RULES.EXPANSIONS.map((x) => ({ [x.id]: false })), T.opts.expansions || {});
+    // the building window: each builder's own placement, seat -> { seat, kind, at, spots, since }
+    T.wpend = {};
+    let windowKey = '', windowEnds = 0;
     const pads = new Map(); // pad -> { phone, name }
     let cpuAt = 0;
     const offerSeen = {};   // offer id -> when it was first seen
@@ -110,8 +115,18 @@
         }
         if (!next.spots.length) next = null;
       }
-      const changed = JSON.stringify(old) !== JSON.stringify(next);
+      let changed = JSON.stringify(old) !== JSON.stringify(next);
       T.pending = next;
+      // the building window: drop placements that can't happen any more, refresh the rest
+      const was = JSON.stringify(T.wpend);
+      for (const k of Object.keys(T.wpend)) {
+        const w = T.wpend[k];
+        const v = s && s.phase === 'special' && !T.veil ? RULES.view(s, w.seat) : null;
+        if (!v || !v.special || !v.options.buildable[w.kind]) { delete T.wpend[k]; continue; }
+        w.spots = RULES.spots(s, w.seat, w.kind);
+        if (!w.spots.includes(w.at)) w.at = null;
+      }
+      if (JSON.stringify(T.wpend) !== was) changed = true;
       if (changed) deps.emit({ t: 'pending' });
     }
 
@@ -129,7 +144,7 @@
       deps.send(pad, { t: 'lobby', you: you(seat), seats: names(), canStart: canStart(), host: seat === hostSeat(), most: most() });
     }
     function sendState(pad, seat) {
-      const q = T.pending;
+      const q = T.wpend[seat] || T.pending;
       let p = null;
       if (q && q.seat === seat) {
         p = TWO_STEP[q.kind]
@@ -275,6 +290,8 @@
       T.seats.started = false;
       T.state = null;
       T.pending = null;
+      T.wpend = {};
+      windowKey = '';
       T.seed = (Math.imul(T.seed, 1664525) + 1013904223) >>> 0;
       for (const k of Object.keys(awaySince)) delete awaySince[k];
       turnKey = '';
@@ -285,6 +302,7 @@
     // ---- the board ------------------------------------------------------------------
     T.tap = (kind, id) => {
       const p = T.pending;
+      if ((!p || robot(p.seat)) && windowTap(kind, id)) return true;
       if (!p || robot(p.seat)) return false;
       if (p.kind === 'setup') {
         if (kind === 'vertex' && p.spots.includes(id)) { p.at = id; p.roadSpots = secondSpots('setup', id, p.seat); p.road = null; }
@@ -303,7 +321,26 @@
       return true;
     };
 
+    // a tap in the building window goes to whoever's placement glows there; if two people
+    // could build on the same spot, to whoever chose to build most recently
+    function windowTap(kind, id) {
+      const fits = Object.values(T.wpend).filter((w) => !robot(w.seat) && TAP_KIND[w.kind] === kind && w.spots.includes(id));
+      if (!fits.length) return false;
+      const w = fits.sort((a, b) => b.since - a.since)[0];
+      w.at = id;
+      deps.emit({ t: 'pending' });
+      for (const pad of padsOfSeat(w.seat)) sendTo(pad);
+      return true;
+    }
+
     function confirm(seat) {
+      const w = T.wpend[seat];
+      if (w) {
+        if (w.at === null) return;
+        const r = run(seat, { t: 'build', piece: w.kind, at: w.at });
+        if (r.ok) { delete T.wpend[seat]; changed(); }
+        return;
+      }
       const p = T.pending;
       if (!p || p.seat !== seat || p.at === null) return;
       if (p.kind === 'setup') {
@@ -352,7 +389,7 @@
       if (!T.state || T.state.phase === 'over') return;
       switch (m.t) {
         case 'want': {
-          if (actor() !== seat) return;
+          if (actor() !== seat && !(T.state.special && T.state.special.open.includes(seat))) return;
           const v = RULES.view(T.state, seat);
           // free roads (road building): switch between a road and a ship
           if (T.state.phase === 'roadBuilding') {
@@ -361,7 +398,15 @@
             changed();
             return;
           }
-          if (T.state.phase !== 'main' && T.state.phase !== 'special') return;
+          if (T.state.phase === 'special') {
+            // the building window: everyone in it places their own piece at the same time
+            if (!v.special) return;
+            if (!v.options.buildable[m.piece]) { deps.send(pad, { t: 'oops', why: (v.options.buildWhy || {})[m.piece] || "You can't build that now" }); return; }
+            T.wpend[seat] = { seat, kind: m.piece, at: null, spots: RULES.spots(T.state, seat, m.piece), since: now() };
+            changed();
+            return;
+          }
+          if (T.state.phase !== 'main') return;
           if (m.piece === 'moveShip') {
             if (!v.options.moveShip) { deps.send(pad, { t: 'oops', why: "You can't move a ship now" }); return; }
           } else if (m.piece === 'fight') {
@@ -372,6 +417,7 @@
           return;
         }
         case 'cancel':
+          if (T.wpend[seat]) { delete T.wpend[seat]; changed(); return; }
           if (T.pending && T.pending.seat === seat) {
             if (T.pending.auto) { T.pending.at = null; if (T.pending.kind === 'setup') { T.pending.road = null; T.pending.roadSpots = []; } }
             else if (T.pending.kind === 'moveShip' && T.pending.at !== null && m.step) { T.pending.at = null; T.pending.road = null; T.pending.roadSpots = []; }
@@ -403,7 +449,7 @@
     T.badge = (seat, choice) => {
       if (!T.state || !entry(seat)) return false;
       if (choice === 'skip') {
-        if (actor() !== seat) return false;
+        if (actor() !== seat && !T.inWindow(seat)) return false;
         return run(-1, { t: 'skipTurn', seat }).ok;
       }
       if (choice === 'cpu') {
@@ -434,8 +480,20 @@
       const t = now();
 
       // whose turn it is changed: restart the turn timer
-      const key = s.phase === 'setup' ? `s${s.setup.index}` : s.special ? `t${s.turnNo}b${s.special.seat}` : `t${s.turnNo}`;
+      const key = s.phase === 'setup' ? `s${s.setup.index}` : s.special ? `t${s.turnNo}w${s.special.by}` : `t${s.turnNo}`;
       if (key !== turnKey) { turnKey = key; turnAt = t; }
+
+      // the building window between turns: open for WINDOW_MS, a little longer while someone
+      // has picked a spot and is about to confirm it
+      if (s.phase === 'special') {
+        if (windowKey !== `w${s.turnNo}`) { windowKey = `w${s.turnNo}`; windowEnds = t + WINDOW_MS; }
+        const picking = Object.values(T.wpend).some((w) => w.at !== null);
+        if (t >= windowEnds && !(picking && t < windowEnds + WINDOW_GRACE)) {
+          T.wpend = {};
+          run(-1, { t: 'closeWindow' });
+          return;
+        }
+      }
 
       // CPU answers to offers
       for (const o of s.offers) {
@@ -466,7 +524,7 @@
 
       // CPU moves, one at a time
       if (t < cpuAt) return;
-      const movers = Object.keys(s.owed).concat(Object.keys(s.gold || {})).map(Number).concat(a === null ? [] : [a]);
+      const movers = RULES.acting(s);
       for (const k of movers) {
         if (!robot(k)) continue;
         const act = CPU.next(s, k);
@@ -483,8 +541,18 @@
       const t = now(), until = t + ms;
       cpuAt = Math.max(cpuAt, until);
       // the turn timer gets back only the time newly held
-      if (until > heldUntil) { turnAt += until - Math.max(heldUntil, t); heldUntil = until; }
+      if (until > heldUntil) {
+        const more = until - Math.max(heldUntil, t);
+        turnAt += more;
+        // the building window gets it back too
+        if (T.state && T.state.phase === 'special') windowEnds += more;
+        heldUntil = until;
+      }
     };
+
+    // the building window: is this seat in it, and how long is left (ms, or null)
+    T.inWindow = (seat) => !!(T.state && T.state.phase === 'special' && T.state.special.open.includes(seat));
+    T.windowLeft = () => (T.state && T.state.phase === 'special' && windowKey === `w${T.state.turnNo}` ? Math.max(0, windowEnds - now()) : null);
 
     // the badges keep their old card counts while the dice tumble
     T.badges = () => (T.state ? (T.veil ? T.veil.badges.map((b) => Object.assign({}, b)) : RULES.badges(T.state)) : []).map((b) => {

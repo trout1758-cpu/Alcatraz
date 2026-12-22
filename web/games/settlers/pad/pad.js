@@ -201,7 +201,7 @@
     if (v.phase === 'gold') return 'Waiting for gold to be picked';
     if (!v.mine) {
       if (v.phase === 'setup') return `${nameOf(v.actor)} is setting up`;
-      if (v.phase === 'special') return `${nameOf(v.actor)} may build`;
+      if (v.phase === 'special') return 'Building time between turns';
       if (v.phase === 'caravan') return `${nameOf(v.actor)} is sending out a camel`;
       return `${nameOf(v.turn)}’s turn`;
     }
@@ -213,7 +213,7 @@
       case 'steal': return 'Take a card';
       case 'caravan': return 'Send out a camel';
       case 'roadBuilding': return `Build ${v.freeRoads} free road${v.freeRoads === 1 ? '' : 's'}`;
-      case 'special': return 'Your go to build';
+      case 'special': return 'Building time: build now';
       default: return 'Your turn: build, trade or end';
     }
   }
@@ -255,7 +255,8 @@
     }
     if (m().rolling) { p.innerHTML = '<div class="box quiet"><p>Watch the tablet: the dice are still rolling.</p></div>'; return; }
     if (S.sheet) { p.innerHTML = ''; p.appendChild(sheetBox(v)); return; }
-    if (v.mine && v.phase === 'special') p.innerHTML = `<div class="box quiet"><p>${esc(nameOf(v.turn))}’s turn is over. Before the next one you may build or buy a development card (no trading or playing cards). Tap Done when you’re finished.</p></div>`;
+    if (v.mine && v.phase === 'special') p.innerHTML = `<div class="box quiet"><p>${esc(nameOf(v.turn))}’s turn is over. For about 10 seconds, everyone who can may build a settlement or a city, or buy a development card, all at once. Roads and ships wait for your own turn. Tap Done when you’re finished.</p></div>`;
+    else if (v.phase === 'special') p.innerHTML = '<div class="box quiet"><p>Building time: anyone who can afford a settlement, a city or a development card may build it now. It only takes a few seconds.</p></div>';
     else if (v.mine && v.phase === 'main') p.innerHTML = '<div class="box quiet"><p>Build, trade or play a card below. Building: choose it here, tap a glowing spot on the tablet, then Confirm.</p></div>';
     else if (v.mine && v.phase === 'discard') p.innerHTML = '<div class="box quiet"><p>Waiting for everyone with more than 7 cards to give back half.</p></div>';
     else if (v.phase === 'gold') p.innerHTML = '<div class="box quiet"><p>Someone struck gold and is picking their cards.</p></div>';

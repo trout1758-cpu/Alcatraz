@@ -62,7 +62,7 @@ export function createOverlay(hud, on) {
       place(a, spots[e.seat].edge, spots[e.seat].pos);
       const t = a.tag;
       t.className = `seat-tag ${mode}`;
-      t.classList.toggle('active', opts.active === e.seat);
+      t.classList.toggle('active', opts.active === e.seat || (opts.window || []).includes(e.seat));
       t.classList.toggle('off', !e.online && !e.cpu && !e.auto);
       t.classList.toggle('gone', !!e.removed);
       t.style.setProperty('--seat', e.color);
@@ -90,6 +90,8 @@ export function createOverlay(hud, on) {
         if (e.islands) row.appendChild(el('span', 'stat', `🏝 ${e.islands}`)).title = 'New islands settled (2 points each)';
         if (e.longest) row.appendChild(el('span', 'mark', '🛤 Longest road'));
         if (e.army) row.appendChild(el('span', 'mark', '🛡 Largest army'));
+        // the building window between turns: this player may build, and for how long
+        if (opts.window && opts.window.includes(e.seat)) row.appendChild(el('span', 'mark build', opts.left === null || opts.left === undefined ? '🔨 Build now' : `🔨 Build · ${Math.ceil(opts.left / 1000)}s`)).title = 'Building between turns: a settlement, a city or a development card';
         t.appendChild(row);
         // what the Traders & Barbarians boxes add
         const more = el('div', 'stats more');
@@ -161,7 +163,7 @@ export function createOverlay(hud, on) {
       menu.appendChild(b);
       return b;
     };
-    if (info.canSkip) btn('Skip this turn', '', () => { closeMenu(); on.badge(seat, 'skip'); });
+    if (info.canSkip) btn(info.skipLabel || 'Skip this turn', '', () => { closeMenu(); on.badge(seat, 'skip'); });
     if (info.canCpu) btn('CPU takes over', '', () => { closeMenu(); on.badge(seat, 'cpu'); });
     if (info.canRemove) {
       const r = btn('Remove player', 'danger', () => {

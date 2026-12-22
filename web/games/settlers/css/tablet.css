@@ -127,6 +127,7 @@ body { touch-action: none; user-select: none; -webkit-user-select: none; }
   font: 400 clamp(30px, 4vw, 54px)/1 Bungee, Rubik, sans-serif; color: #fff; padding: 18px 34px; border-radius: 20px;
   background: color-mix(in srgb, var(--seat, #ffcf6b) 55%, #10162acc); text-shadow: 0 3px 0 #0006; opacity: 0;
 }
+.seat-tag .mark.build { color: #2a1a06; background: var(--pk-lamp); border-radius: 999px; padding: 3px 8px; font-variant-numeric: tabular-nums; }
 .banner.show { animation: banner 1.7s ease forwards; }
 @keyframes banner { 0% { opacity: 0; } 15% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
 

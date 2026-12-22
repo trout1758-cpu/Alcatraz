@@ -366,18 +366,15 @@
     return { t: 'endTurn' };
   }
 
-  // the special build phase (5-6 players): build only what moves the plan along
+  // the building window between turns (5-6 players): a settlement or city whenever it
+  // can, a card when it is saving for one or holds a hand a 7 would cut. Roads and ships
+  // wait for its own turn.
   function specialMove(s, seat) {
     const p = s.seats[seat];
     const o = RULES.view(s, seat).options;
     if (o.buildable.city) return { t: 'build', piece: 'city', at: best(RULES.spots(s, seat, 'city'), (x) => cornerValue(s, seat, x)) };
     if (o.buildable.settlement) return { t: 'build', piece: 'settlement', at: best(RULES.spots(s, seat, 'settlement'), (x) => cornerValue(s, seat, x)) };
-    const g = goal(s, seat);
-    if (g === 'road' && o.buildable.road) return { t: 'build', piece: 'road', at: roadPlan(s, seat).e };
-    if (g === 'bridge' && o.buildable.bridge) return { t: 'build', piece: 'bridge', at: roadPlan(s, seat, 'bridge').e };
-    if (g === 'ship' && o.buildable.ship) return { t: 'build', piece: 'ship', at: shipPlan(s, seat).e };
-    // a big hand is a target for the next 7
-    if (o.buyDev && (g === 'dev' || total(p.hand) > 7)) return { t: 'buyDev' };
+    if (o.buyDev && (goal(s, seat) === 'dev' || total(p.hand) > 7)) return { t: 'buyDev' };
     return { t: 'passBuild' };
   }
 
@@ -387,7 +384,7 @@
     if (s.phase === 'discard') return s.owed[seat] ? discardMove(s, seat) : null;
     if (s.phase === 'gold') return s.gold[seat] ? goldMove(s, seat) : null;
     if (s.phase === 'caravan') return RULES.actor(s) === seat ? camelMove(s, seat) : null;
-    if (s.phase === 'special') return s.special.seat === seat ? specialMove(s, seat) : null;
+    if (s.phase === 'special') return s.special.open.includes(seat) ? specialMove(s, seat) : null;
     if (s.turn !== seat) return null;
     switch (s.phase) {
       case 'roll': return devMove(s, seat, 'roll') || { t: 'roll' };

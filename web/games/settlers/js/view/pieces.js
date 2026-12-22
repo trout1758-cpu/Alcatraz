@@ -299,6 +299,9 @@ export function createPieces(world, island, fx) {
   }
 
   function showGhost(kind, at, color, slot = 0) {
+    // slots 0-1: the actor's piece (setup: a settlement and its road); 2+: one per seat
+    // placing in the building window between turns
+    if (!ghosts[slot]) ghosts[slot] = { obj: null, key: '' };
     const ghost = ghosts[slot];
     const key = kind ? `${kind}:${at}:${color}` : '';
     if (key === ghost.key) return;

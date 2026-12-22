@@ -829,7 +829,7 @@ export function buildIsland(world, board, fx = null) {
     glowing = { kind, ids: ids || [], at };
     if (!kind) return;
     for (const id of glowing.ids) {
-      const sel = id === at;
+      const sel = Array.isArray(at) ? at.includes(id) : id === at; // (the building window: several picked at once)
       let marker, hit;
       if (kind === 'vertex') {
         marker = new THREE.Mesh(GLOW.ring, sel ? selMat : glowMat);

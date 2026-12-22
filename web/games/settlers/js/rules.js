@@ -7,7 +7,7 @@
 //   newGame(opts)              a fresh game: { seats: 3..6, layout, tokens, seed, expansions }
 //                              expansions: { fiveSix: true } plays on the big island
 //                              with a bigger bank, more development cards and a
-//                              special build phase after every turn; { seafarers: true }
+//                              building window after every turn; { seafarers: true }
 //                              plays the base island out at sea, with ships, fog-covered
 //                              islets, gold and the pirate (see EXPANSIONS)
 //   apply(state, seat, action) checks an action and, if it is allowed, does it.
@@ -40,8 +40,10 @@
   // what each expansion changes. The lobby lists them (in EXPANSIONS order) as
   // boxes to tick; newGame reads the ticked ones.
   //   fiveSix   5-6 players: the big island (30 tiles, 11 harbors), 24 of each card in
-  //             the bank, 9 more development cards, and after each turn a special
-  //             build phase in which everyone else, in turn, may build or buy a card
+  //             the bank, 9 more development cards, and after each turn a building
+  //             window: everyone else who can afford a settlement, a city or a card may
+  //             build it, all at once (roads and ships wait for their own turn). The
+  //             tablet closes the window after a few seconds (closeWindow).
   //   seafarers the base island out in open sea (BOARD.graph('sea')). Ships (wood + wool)
   //             are roads on the water; one open-ended ship may move each turn. Fog covers
   //             the islets round the island: a road or ship touching a fog tile turns it
@@ -140,7 +142,7 @@
       afterCaravan: 'main',
       raids: {},        // Barbarian raids: hex -> raiders on it
       harbormaster: null,
-      special: null, // the special build phase: { seat } of whoever may build now
+      special: null, // the building window between turns: { open: [seats still building], by: last builder }
       ships: {},     // Seafarers: edge -> seat
       fog: fog,      // Seafarers: what the fog still hides, { terrain: [], tokens: [] } (never shown)
       newShips: [],  // ships built this turn (they can't move yet)
@@ -309,14 +311,28 @@
   // ---- dice, production, 7s and the robber ----------------------------------------
   const count = (hand) => RES.reduce((n, r) => n + hand[r], 0);
   const isTurn = (s, seat) => seat === s.turn;
-  // the special build phase (5-6 players): is it this seat's go?
-  const builder = (s, seat) => s.phase === 'special' && !!s.special && s.special.seat === seat;
-  // who acts now: the setup player, the special builder, or whoever's turn it is
+  // the building window between turns (5-6 players): may this seat build now?
+  const builder = (s, seat) => s.phase === 'special' && !!s.special && s.special.open.includes(seat);
+  // what may be built in the window: no roads, ships or bridges, which could cut
+  // off someone's path out of turn
+  const WINDOW = ['settlement', 'city'];
+  // who acts now: the setup player or whoever's turn it is. In the building window
+  // several people act at once, so nobody does (null) until one of them has a camel to
+  // place for what they built.
   function actor(s) {
     if (s.phase === 'setup') return setupSeat(s);
-    // (gold being picked or a camel being placed in a special build: still the builder's go)
-    if (s.special) return s.special.seat;
+    if (s.special) return s.phase === 'special' ? null : s.special.by;
     return s.turn;
+  }
+
+  // everyone who may act now: those owing a discard or a gold pick, everyone in the
+  // building window, and the actor
+  function acting(s) {
+    const out = Object.keys(s.owed || {}).concat(Object.keys(s.gold || {})).map(Number);
+    if (s.phase === 'special' && s.special) out.push(...s.special.open);
+    const a = actor(s);
+    if (a !== null) out.push(a);
+    return [...new Set(out)];
   }
 
   // pay out a roll. A resource the bank can't cover for everyone owed goes to
@@ -491,7 +507,11 @@
 
   H.build = (s, seat, a) => {
     const free = s.phase === 'roadBuilding' && route(a.piece);
-    if (s.phase === 'special') { if (!builder(s, seat)) return 'Wait for your go to build'; }
+    if (s.phase === 'special') {
+      if (!builder(s, seat)) return "You can't build in this window";
+      if (!WINDOW.includes(a.piece)) return 'Roads and ships wait for your own turn';
+      s.special.by = seat;
+    }
     else if (s.phase !== 'main' && !free) return 'Roll the dice first';
     else if (!isTurn(s, seat)) return 'Not your turn';
     const p = s.seats[seat];
@@ -928,7 +948,7 @@
 
   // ---- development cards -------------------------------------------------------------
   H.buyDev = (s, seat) => {
-    if (s.phase === 'special') { if (!builder(s, seat)) return 'Wait for your go to build'; }
+    if (s.phase === 'special') { if (!builder(s, seat)) return "You can't build in this window"; }
     else if (s.phase !== 'main') return 'Roll the dice first';
     else if (!isTurn(s, seat)) return 'Not your turn';
     if (!s.deck.length) return 'No development cards left';
@@ -1064,7 +1084,7 @@
   };
 
   // ---- ending a turn -------------------------------------------------------------------
-  // cards bought this turn (or in a special build) can be played from the next turn on
+  // cards bought this turn (or in the building window) can be played from the next turn on
   function settleDevs(p) {
     p.devs.push(...p.newDevs);
     p.newDevs = [];
@@ -1088,39 +1108,48 @@
     s.turnNo++;
   }
 
-  // the next live seat after `from` that may still special-build, or null once the
-  // builds have gone all the way round to the player whose turn just ended
-  function nextBuilder(s, from) {
-    const n = s.seats.length;
-    for (let k = 1; k < n; k++) {
-      const seat = (from + k) % n;
-      if (seat === s.turn) return null;
-      if (!s.seats[seat].removed) return seat;
-    }
-    return null;
+  // can this seat use the building window: a settlement or city it can pay for and
+  // place, or a development card it can buy?
+  function canWindow(s, seat) {
+    if (seat === s.turn || !live(s, seat)) return false;
+    const p = s.seats[seat];
+    if (s.deck.length && afford(p.hand, COST.dev)) return true;
+    return WINDOW.some((piece) => p.pieces[piece] > 0 && afford(p.hand, COST[piece]) && spots(s, seat, piece).length > 0);
   }
 
-  // the turn is over: with 5-6 players everyone else gets a go at building first
+  // the turn is over: with 5-6 players a building window opens for everyone else who can
+  // build something; nobody can, and the next turn starts straight away
   function endOfTurn(s) {
     if (!s.expansions || !s.expansions.fiveSix) { nextTurn(s); return [{ t: 'turn', seat: s.turn }]; }
     settleDevs(s.seats[s.turn]);
     s.offers = [];
     s.dice = null;
-    const first = nextBuilder(s, s.turn);
-    if (first === null) { nextTurn(s); return [{ t: 'turn', seat: s.turn }]; }
+    const open = s.seats.map((p, k) => k).filter((k) => canWindow(s, k));
+    if (!open.length) { nextTurn(s); return [{ t: 'turn', seat: s.turn }]; }
     s.phase = 'special';
-    s.special = { seat: first };
-    return [{ t: 'special', seat: first }];
+    s.special = { open, by: null };
+    return [{ t: 'window', seats: open.slice() }];
   }
 
-  // a special builder is done: on to the next, or to the next turn
-  function passBuild(s) {
-    settleDevs(s.seats[s.special.seat]);
-    s.phase = 'special';
-    const next = nextBuilder(s, s.special.seat);
-    if (next === null) { nextTurn(s); return [{ t: 'turn', seat: s.turn }]; }
-    s.special.seat = next;
-    return [{ t: 'special', seat: next }];
+  // close the window: cards bought in it can be played from each buyer's next turn
+  function closeWindow(s) {
+    s.seats.forEach((p, k) => { if (k !== s.turn) settleDevs(p); });
+    nextTurn(s);
+    return [{ t: 'turn', seat: s.turn }];
+  }
+
+  // after anything happens in the window: whoever can't build any more is done, and once
+  // nobody is left the next turn starts
+  function tidyWindow(s) {
+    if (s.phase !== 'special' || !s.special) return [];
+    s.special.open = s.special.open.filter((k) => canWindow(s, k));
+    return s.special.open.length ? [] : closeWindow(s);
+  }
+
+  // one builder is done
+  function passBuild(s, seat) {
+    s.special.open = s.special.open.filter((k) => k !== seat);
+    return [{ t: 'passBuild', seat }].concat(tidyWindow(s));
   }
 
   H.endTurn = (s, seat) => {
@@ -1130,12 +1159,18 @@
   };
 
   H.passBuild = (s, seat) => {
-    if (!builder(s, seat)) return 'Not your go to build';
-    return passBuild(s);
+    if (!builder(s, seat)) return "You aren't building now";
+    return passBuild(s, seat);
+  };
+
+  // the tablet's clock ran out on the window
+  H.closeWindow = (s) => {
+    if (s.phase !== 'special') return 'No building window open';
+    return closeWindow(s);
   };
 
   // ---- table actions (seat -1: the tablet) ------------------------------------------
-  const TABLE = ['removeSeat', 'autoDiscard', 'autoGold', 'skipTurn'];
+  const TABLE = ['removeSeat', 'autoDiscard', 'autoGold', 'skipTurn', 'closeWindow'];
 
   function randomCards(s, hand, n) {
     const row = rshuffle(s, RES.flatMap((r) => Array(hand[r]).fill(r)));
@@ -1161,7 +1196,7 @@
     const p = s.seats[k];
     const wasTurn = s.phase !== 'setup' && !s.special && s.turn === k;
     const wasSetup = s.phase === 'setup' && setupSeat(s) === k;
-    const wasBuilding = !!s.special && s.special.seat === k;
+    const wasBuilding = !!s.special && s.special.open.includes(k);
     move(p.hand, p.hand, s.bank);
     p.devs = []; p.newDevs = [];
     p.removed = true;
@@ -1174,7 +1209,7 @@
     const events = [{ t: 'removed', seat: k }].concat(roadsChanged(s), armyChanged(s), baronChanged(s), harborsChanged(s));
     if (wasSetup) nextSetup(s);
     else if (wasTurn) { nextTurn(s); events.push({ t: 'turn', seat: s.turn }); }
-    else if (wasBuilding) events.push(...passBuild(s));
+    else if (wasBuilding && s.phase === 'special') events.push(...passBuild(s, k));
     else {
       doneDiscarding(s);
       doneGold(s);
@@ -1188,6 +1223,8 @@
   H.skipTurn = (s, seat, a) => {
     const k = a.seat;
     const mine = () => actor(s) === k;
+    // in the building window: they're done building
+    if (s.phase === 'special' && builder(s, k)) return passBuild(s, k);
     if (!live(s, k) || !mine()) return 'Not their turn';
     const pick = (xs) => xs[rint(s, xs.length)];
     const events = [];
@@ -1199,10 +1236,8 @@
         out = s.setup.step === 'settlement'
           ? H.placeSettlement(s, k, { v: pick(spots(s, k, 'settlement')) })
           : H.placeRoad(s, k, { e: pick(spots(s, k, 'road')) });
-      } else if (s.phase === 'special') {
-        if (!mine()) break;
-        out = passBuild(s);
-      } else if (s.phase === 'caravan') {
+      } else if (s.phase === 'special') break;
+      else if (s.phase === 'caravan') {
         if (!mine()) break;
         out = H.placeCamel(s, k, { e: pick(camelSpots(s)) });
       } else if (s.phase === 'gold' && s.gold[k]) out = H.autoGold(s, -1, { seat: k });
@@ -1221,7 +1256,7 @@
       else out = endOfTurn(s);
       if (typeof out === 'string') return out;
       events.push(...out);
-      if ((s.phase === 'roll' && s.turn !== k) || (s.phase === 'special' && !mine())) break;
+      if ((s.phase === 'roll' && s.turn !== k) || s.phase === 'special') break;
     }
     return events;
   };
@@ -1229,10 +1264,10 @@
   // ---- what each phone and the badges show -------------------------------------------
   function view(s, seat) {
     const p = s.seats[seat];
-    const mine = actor(s) === seat;
-    const main = mine && s.phase === 'main';
     const special = builder(s, seat);
-    const canBuild = (piece) => (main || special) && p.pieces[piece] > 0 && afford(p.hand, COST[piece]) && spots(s, seat, piece).length > 0;
+    const mine = actor(s) === seat || special;
+    const main = mine && s.phase === 'main';
+    const canBuild = (piece) => (main || (special && WINDOW.includes(piece))) && p.pieces[piece] > 0 && afford(p.hand, COST[piece]) && spots(s, seat, piece).length > 0;
     const sea = isSea(s);
     const freeRoad = mine && s.phase === 'roadBuilding';
     // why a build button is off, in words for the phone ('' when it is on)
@@ -1247,6 +1282,7 @@
       if (!mine) return "It's not your turn.";
       if (s.phase === 'roll') return 'Roll the dice first.';
       if (!main && !special) return 'Finish what you are doing first.';
+      if (special && !WINDOW.includes(piece)) return `${piece === 'ship' ? 'Ships' : piece === 'bridge' ? 'Bridges' : 'Roads'} wait for your own turn: between turns only settlements, cities and development cards.`;
       if (!p.pieces[piece]) return `You have no ${piece === 'city' ? 'cities' : piece + 's'} left.`;
       if (!afford(p.hand, COST[piece])) return `You need ${Object.entries(COST[piece]).map(([r, n]) => `${n} ${r}`).join(', ')}.`;
       if (!spots(s, seat, piece).length) return NOSPOT[piece];
@@ -1266,6 +1302,7 @@
       turn: s.turn,
       actor: actor(s),
       special: special,
+      window: s.phase === 'special' && s.special ? s.special.open.slice() : [],
       mine,
       owe: s.owed[seat] || 0,
       dice: s.dice,
@@ -1343,13 +1380,14 @@
     const s = clone(state);
     const out = H[action.t](s, seat, action);
     if (typeof out === 'string') return { ok: false, why: out };
+    out.push(...tidyWindow(s));
     out.push(...checkWin(s));
     for (const k of Object.keys(state)) delete state[k];
     Object.assign(state, s);
     return { ok: true, events: out };
   }
 
-  const RULES = { RES, BANK, WIN, PIECES, COST, DECK, EXPANSIONS, SEA, FISH_COST, FIGHT, COINS, RAID, HARBOR, winFor, winAt, newGame, apply, spots, setupSeat, setupRoads, robberSpots, moveSpots, moveTargets, overrun, harborPoints, actor, rates, roadLength, longestPath, score, view, badges };
+  const RULES = { RES, BANK, WIN, PIECES, COST, DECK, EXPANSIONS, SEA, FISH_COST, FIGHT, COINS, RAID, HARBOR, winFor, winAt, newGame, apply, spots, setupSeat, setupRoads, robberSpots, moveSpots, moveTargets, overrun, harborPoints, actor, acting, rates, roadLength, longestPath, score, view, badges };
   if (typeof module === 'object' && module.exports) module.exports = RULES;
   else root.RULES = RULES;
 })(this);

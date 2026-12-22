@@ -84,113 +84,143 @@ test('the setup round snakes through all six players', () => {
   assert.equal(s.phase, 'roll');
 });
 
-test('after a turn everyone else gets a special build, in turn order, then the next turn', () => {
+// a corner where seat k could put a settlement, after laying roads out to one (test
+// arrangement: the roads are put down directly, as it isn't seat k's turn)
+function settleSpot(s, k) {
+  const lay = (e) => { s.roads[e] = k; s.seats[k].pieces.road--; };
+  const lift = (e) => { delete s.roads[e]; s.seats[k].pieces.road++; };
+  for (const e of RULES.spots(s, k, 'road')) {
+    lay(e);
+    if (RULES.spots(s, k, 'settlement').length) break;
+    const f = RULES.spots(s, k, 'road').find((x) => { lay(x); const okay = RULES.spots(s, k, 'settlement').length > 0; if (!okay) lift(x); return okay; });
+    if (f !== undefined) break;
+    lift(e);
+  }
+  return RULES.spots(s, k, 'settlement')[0];
+}
+
+test('after a turn the window opens only for those who can build, all at once', () => {
   const s = bigMain();
+  give(s, 2, { grain: 2, ore: 3 });          // a city
+  give(s, 4, { wool: 1, grain: 1, ore: 1 }); // a card
+  give(s, 5, { wood: 1, brick: 1 });         // only a road: not in the window
   const r = ok(s, 0, { t: 'endTurn' });
   assert.equal(s.phase, 'special');
-  assert.deepEqual(r.events, [{ t: 'special', seat: 1 }]);
-  assert.equal(RULES.actor(s), 1);
-  const builders = [];
-  while (s.phase === 'special') { builders.push(s.special.seat); ok(s, s.special.seat, { t: 'passBuild' }); }
-  assert.deepEqual(builders, [1, 2, 3, 4, 5]);
-  assert.equal(s.phase, 'roll');
+  assert.deepEqual(r.events, [{ t: 'window', seats: [2, 4] }]);
+  assert.equal(RULES.actor(s), null);
+  assert.deepEqual(RULES.acting(s), [2, 4]);
+  assert.equal(RULES.view(s, 2).mine, true);
+  assert.deepEqual(RULES.view(s, 2).window, [2, 4]);
+  assert.equal(RULES.view(s, 5).mine, false);
+  assert.equal(RULES.view(s, 0).mine, false);
+  // either may go first
+  ok(s, 4, { t: 'buyDev' });
+  assert.deepEqual(s.special.open, [2]);     // seat 4 can't build anything more
+  ok(s, 2, { t: 'build', piece: 'city', at: RULES.spots(s, 2, 'city')[0] });
+  assert.equal(s.phase, 'roll');             // nobody left: the next turn
   assert.equal(s.turn, 1);
+  assert.equal(s.seats[4].devs.length, 1);   // playable from seat 4's own turn
 });
 
-test('special builders may build and buy cards, but not trade, play cards or go out of turn', () => {
+test('nobody able to build: no window, straight on to the next turn', () => {
   const s = bigMain();
+  give(s, 3, { wood: 1, brick: 1 });
+  const r = ok(s, 0, { t: 'endTurn' });
+  assert.deepEqual(r.events, [{ t: 'turn', seat: 1 }]);
+  assert.equal(s.phase, 'roll');
+});
+
+test('in the window: settlements, cities and cards, but no roads, trades, cards played or the player whose turn ended', () => {
+  const s = bigMain();
+  const corner = settleSpot(s, 1);
+  empty(s, 1);
+  give(s, 1, { wood: 2, brick: 2, wool: 2, grain: 2, ore: 1 });
+  give(s, 0, { wood: 1, brick: 1, wool: 1, grain: 1 });
   ok(s, 0, { t: 'endTurn' });
-  // seat 1 builds a road and buys a card
-  give(s, 1, { wood: 1, brick: 1, wool: 1, grain: 1, ore: 1 });
+  assert.ok(s.special.open.includes(1));
+  assert.ok(!s.special.open.includes(0));
   const v = RULES.view(s, 1);
-  assert.equal(v.mine, true);
-  assert.equal(v.special, true);
-  assert.equal(v.options.buildable.road, true);
-  assert.equal(v.options.passBuild, true);
+  assert.equal(v.options.buildable.road, false);
+  assert.match(v.options.buildWhy.road, /own turn/);
+  assert.equal(v.options.buildable.settlement, true);
   assert.equal(v.options.trade, false);
   assert.equal(v.options.endTurn, false);
+  assert.equal(v.options.passBuild, true);
   assert.deepEqual(v.options.playable, []);
-  const road = RULES.spots(s, 1, 'road')[0];
-  ok(s, 1, { t: 'build', piece: 'road', at: road });
-  assert.equal(s.roads[road], 1);
-  ok(s, 1, { t: 'buyDev' });
-  assert.equal(s.seats[1].newDevs.length, 1);
+  assert.match(RULES.apply(s, 1, { t: 'build', piece: 'road', at: RULES.spots(s, 1, 'road')[0] }).why, /own turn/);
   assert.equal(RULES.apply(s, 1, { t: 'bankTrade', give: 'wood', get: 'ore' }).ok, false);
-  assert.equal(RULES.apply(s, 1, { t: 'offer', give: { wood: 1 }, get: { ore: 1 }, to: [2] }).ok, false);
-  // nobody else builds now, not even the player whose turn just ended
-  give(s, 0, { wood: 1, brick: 1 });
-  give(s, 2, { wood: 1, brick: 1 });
-  assert.equal(RULES.apply(s, 0, { t: 'build', piece: 'road', at: RULES.spots(s, 0, 'road')[0] }).ok, false);
-  assert.equal(RULES.apply(s, 2, { t: 'build', piece: 'road', at: RULES.spots(s, 2, 'road')[0] }).ok, false);
-  assert.equal(RULES.apply(s, 0, { t: 'endTurn' }).ok, false);
-  assert.equal(RULES.apply(s, 2, { t: 'passBuild' }).ok, false);
-  assert.equal(RULES.view(s, 0).mine, false);
-  // the card bought in the special build can be played from seat 1's own turn
-  ok(s, 1, { t: 'passBuild' });
-  assert.equal(s.seats[1].devs.length, 1);
+  assert.equal(RULES.apply(s, 0, { t: 'build', piece: 'settlement', at: corner }).ok, false);
+  ok(s, 1, { t: 'build', piece: 'settlement', at: corner });
+  ok(s, 1, { t: 'buyDev' });
+  // nothing more seat 1 can build, and nobody else was in the window: next turn
+  assert.equal(s.phase, 'roll');
+  assert.ok(s.seats[1].devs.length >= 1);
 });
 
-test('a special build that reaches 10 points waits for its own turn to win', () => {
+test('Done, and the clock running out, end the window', () => {
   const s = bigMain();
+  give(s, 2, { grain: 2, ore: 3 });
+  give(s, 3, { grain: 2, ore: 3 });
   ok(s, 0, { t: 'endTurn' });
-  ok(s, 1, { t: 'passBuild' });
+  ok(s, 2, { t: 'passBuild' });
+  assert.deepEqual(s.special.open, [3]);
+  assert.equal(RULES.apply(s, 2, { t: 'passBuild' }).ok, false);
+  assert.equal(RULES.apply(s, 3, { t: 'closeWindow' }).ok, false); // only the tablet
+  ok(s, -1, { t: 'closeWindow' });
+  assert.equal(s.phase, 'roll');
+  assert.equal(s.turn, 1);
+  assert.equal(RULES.apply(s, -1, { t: 'closeWindow' }).ok, false);
+});
+
+test('a window build that reaches 10 points waits for its own turn to win', () => {
+  const s = bigMain();
   // seat 2 is one point short (2 settlements + 7 hidden points); a city makes 10
   const p = s.seats[2];
   p.newDevs = [];
   p.devs = Array(7).fill('victoryPoint').concat(p.devs);
   for (let i = 0; i < 7; i++) s.deck.pop();
-  assert.equal(RULES.score(s, 2, { hidden: true }), 9);
-  give(s, 2, { grain: 2, ore: 3 });
+  give(s, 2, { grain: 4, ore: 6 });
+  ok(s, 0, { t: 'endTurn' });
   ok(s, 2, { t: 'build', piece: 'city', at: RULES.spots(s, 2, 'city')[0] });
-  assert.ok(RULES.score(s, 2, { hidden: true }) >= 10);
+  assert.equal(RULES.score(s, 2, { hidden: true }), 10);
   assert.equal(s.phase, 'special');
   assert.equal(s.winner, null);
-  while (s.phase === 'special') ok(s, s.special.seat, { t: 'passBuild' });
+  ok(s, -1, { t: 'closeWindow' });
   // seat 1 plays its turn; seat 2 wins the moment its own turn comes round
   rigDice(s, 2);
   ok(s, 1, { t: 'roll' });
+  empty(s, 1);
   ok(s, 1, { t: 'endTurn' });
-  while (s.phase === 'special') ok(s, s.special.seat, { t: 'passBuild' });
+  if (s.phase === 'special') ok(s, -1, { t: 'closeWindow' });
   assert.equal(s.turn, 2);
   assert.equal(s.phase, 'over');
   assert.equal(s.winner, 2);
 });
 
-test('special builds skip removed players, and removing the builder moves on', () => {
+test('removing or skipping someone in the window takes them out of it', () => {
   const s = bigMain();
-  ok(s, -1, { t: 'removeSeat', seat: 2 });
+  for (const k of [2, 3, 4]) give(s, k, { grain: 2, ore: 3 });
   ok(s, 0, { t: 'endTurn' });
-  ok(s, 1, { t: 'passBuild' });
-  assert.equal(s.special.seat, 3);
   ok(s, -1, { t: 'removeSeat', seat: 3 });
-  assert.equal(s.special.seat, 4);
-  // the tablet can skip a special builder too
-  ok(s, -1, { t: 'skipTurn', seat: 4 });
-  assert.equal(s.special.seat, 5);
-  ok(s, 5, { t: 'passBuild' });
+  assert.deepEqual(s.special.open, [2, 4]);
+  ok(s, -1, { t: 'skipTurn', seat: 2 });
+  assert.deepEqual(s.special.open, [4]);
+  ok(s, -1, { t: 'removeSeat', seat: 4 });
   assert.equal(s.phase, 'roll');
   assert.equal(s.turn, 1);
 });
 
-test('skipping a whole turn with 5-6 players stops at the first special builder', () => {
-  const s = setup(big());
-  ok(s, -1, { t: 'skipTurn', seat: 0 });
-  // the robber may have needed discards; otherwise seat 1 is up to special-build
-  if (s.phase === 'discard') return;
-  assert.equal(s.phase, 'special');
-  assert.equal(s.special.seat, 1);
-});
-
-test('CPUs special-build what they are saving for, and pass otherwise', () => {
+test('CPUs build in the window what they can, and pass otherwise', () => {
   const s = bigMain();
-  ok(s, 0, { t: 'endTurn' });
-  assert.deepEqual(CPU.next(s, 1), { t: 'passBuild' });
-  assert.equal(CPU.next(s, 2), null);
-  assert.equal(CPU.next(s, 0), null);
   give(s, 1, { grain: 2, ore: 3 });
+  give(s, 2, { wool: 1, grain: 1, ore: 1 });
+  ok(s, 0, { t: 'endTurn' });
+  assert.equal(CPU.next(s, 0), null);
+  assert.equal(CPU.next(s, 3), null);
   const a = CPU.next(s, 1);
   assert.equal(a.piece, 'city');
   ok(s, 1, a);
+  assert.ok(['buyDev', 'passBuild'].includes(CPU.next(s, 2).t));
 });
 
 test('six CPUs play a whole game on the big island', () => {
@@ -198,8 +228,7 @@ test('six CPUs play a whole game on the big island', () => {
     const s = big({ seed, layout: 'random', tokens: 'random' });
     let guard = 0;
     while (s.phase !== 'over' && guard++ < 40000) {
-      const movers = Object.keys(s.owed).map(Number);
-      if (!movers.length) movers.push(RULES.actor(s));
+      const movers = RULES.acting(s);
       let moved = false;
       for (const k of movers) {
         const a = CPU.next(s, k);

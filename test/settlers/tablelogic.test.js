@@ -505,37 +505,79 @@ test('a roll that pays out does not change the badges before the dice land', () 
 });
 
 // ---- 5-6 players --------------------------------------------------------------------
-test('5-6 players: after a turn each phone gets a special build: want, tap, confirm, Done', () => {
+// five phones at a 5-6 player table, seat 0 rolled and every hand empty
+function fiveMain() {
   const r = rig(6);
   for (let i = 1; i <= 5; i++) r.T.join({ pad: i, phone: 'ph' + i, name: 'P' + i });
   assert.equal(r.T.opts.expansions.fiveSix, true);
   assert.equal(r.T.start(), true);
   toMain(r);
-  assert.equal(r.T.state.board.size, 'big');
+  for (let k = 0; k < 5; k++) empty(r.T.state, k);
+  return r;
+}
+
+test('5-6 players: the building window lets two phones place cities at the same time', () => {
+  const r = fiveMain();
+  give(r.T.state, 1, { grain: 2, ore: 3 });
+  give(r.T.state, 3, { grain: 2, ore: 3 });
   r.T.message(padOf(r, 0), { t: 'act', a: { t: 'endTurn' } });
   assert.equal(r.T.state.phase, 'special');
-  assert.equal(r.T.state.special.seat, 1);
-  const pad = padOf(r, 1);
-  const view = r.last(pad, 'state').view;
-  assert.equal(view.mine, true);
-  assert.equal(view.options.passBuild, true);
-  // seat 0's turn is over: its phone can't build now
-  give(r.T.state, 0, { wood: 1, brick: 1 });
-  r.T.message(padOf(r, 0), { t: 'want', piece: 'road' });
-  assert.equal(r.T.pending, null);
-  // seat 1 builds a road in its special build
-  give(r.T.state, 1, { wood: 1, brick: 1 });
-  r.T.message(pad, { t: 'want', piece: 'road' });
-  assert.equal(r.T.pending.kind, 'road');
-  const e = r.T.pending.spots[0];
-  r.T.tap('edge', e);
-  r.T.message(pad, { t: 'confirm' });
-  assert.equal(r.T.state.roads[e], 1);
-  r.T.message(pad, { t: 'act', a: { t: 'passBuild' } });
-  assert.equal(r.T.state.special.seat, 2);
-  for (let k = 2; k <= 4; k++) r.T.message(padOf(r, k), { t: 'act', a: { t: 'passBuild' } });
-  assert.equal(r.T.state.phase, 'roll');
+  assert.deepEqual(r.T.state.special.open, [1, 3]);
+  assert.equal(r.last(padOf(r, 1), 'state').view.mine, true);
+  assert.equal(r.last(padOf(r, 2), 'state').view.mine, false);
+  // both choose City; each tap goes to the player whose settlement it is
+  r.T.message(padOf(r, 1), { t: 'want', piece: 'city' });
+  r.T.message(padOf(r, 3), { t: 'want', piece: 'city' });
+  r.T.message(padOf(r, 2), { t: 'want', piece: 'city' }); // not in the window
+  assert.deepEqual(Object.keys(r.T.wpend).map(Number), [1, 3]);
+  const c1 = r.T.wpend[1].spots[0], c3 = r.T.wpend[3].spots[0];
+  assert.equal(r.T.tap('vertex', c3), true);
+  assert.equal(r.T.tap('vertex', c1), true);
+  assert.equal(r.T.wpend[1].at, c1);
+  assert.equal(r.T.wpend[3].at, c3);
+  assert.equal(r.last(padOf(r, 3), 'state').pending.ready, true);
+  // roads wait for your own turn
+  r.T.message(padOf(r, 1), { t: 'want', piece: 'road' });
+  assert.equal(r.T.wpend[1].kind, 'city');
+  r.T.message(padOf(r, 3), { t: 'confirm' });
+  assert.equal(r.T.state.buildings[c3].kind, 'city');
+  assert.equal(r.T.state.phase, 'special');
+  r.T.message(padOf(r, 1), { t: 'confirm' });
+  assert.equal(r.T.state.buildings[c1].kind, 'city');
+  assert.equal(r.T.state.phase, 'roll'); // nobody can build more: straight to the next turn
   assert.equal(r.T.state.turn, 1);
+});
+
+test('5-6 players: Done takes a phone out of the window; the clock closes it after 10 seconds', () => {
+  const r = fiveMain();
+  give(r.T.state, 1, { wool: 1, grain: 1, ore: 1 });
+  give(r.T.state, 2, { wool: 1, grain: 1, ore: 1 });
+  r.T.message(padOf(r, 0), { t: 'act', a: { t: 'endTurn' } });
+  r.T.message(padOf(r, 1), { t: 'act', a: { t: 'passBuild' } });
+  assert.deepEqual(r.T.state.special.open, [2]);
+  r.run(500);
+  assert.ok(r.T.windowLeft() > 8000);
+  r.run(9000);
+  assert.equal(r.T.state.phase, 'special');
+  r.run(1000);
+  assert.equal(r.T.state.phase, 'roll');
+  assert.equal(r.T.windowLeft(), null);
+});
+
+test('5-6 players: a spot picked just before the bell still gets its Confirm', () => {
+  const r = fiveMain();
+  give(r.T.state, 2, { grain: 2, ore: 3, wool: 1 });
+  r.T.message(padOf(r, 0), { t: 'act', a: { t: 'endTurn' } });
+  r.run(9000);
+  r.T.message(padOf(r, 2), { t: 'want', piece: 'city' });
+  const c = r.T.wpend[2].spots[0];
+  r.T.tap('vertex', c);
+  r.run(3000);
+  assert.equal(r.T.state.phase, 'special');
+  r.T.message(padOf(r, 2), { t: 'confirm' });
+  assert.equal(r.T.state.buildings[c].kind, 'city');
+  r.run(500);
+  assert.equal(r.T.state.phase, 'roll');
 });
 
 test('5-6 players: six CPUs play a whole game on the big island via tick', () => {
@@ -544,19 +586,9 @@ test('5-6 players: six CPUs play a whole game on the big island via tick', () =>
   assert.equal(r.T.start(), true);
   for (let i = 0; i < 8000 && r.T.state.phase !== 'over'; i++) r.run(1000);
   assert.equal(r.T.state.phase, 'over');
+  assert.ok(r.events.some((e) => e.t === 'rules' && e.events.some((x) => x.t === 'window')));
 });
 
-test('5-6 players: the turn timer skips a slow special builder', () => {
-  const r = rig(6);
-  for (let i = 1; i <= 5; i++) r.T.join({ pad: i, phone: 'ph' + i, name: 'P' + i });
-  r.T.setOption('timer', 60);
-  r.T.start();
-  toMain(r);
-  r.T.message(padOf(r, 0), { t: 'act', a: { t: 'endTurn' } });
-  assert.equal(r.T.state.special.seat, 1);
-  r.run(61000);
-  assert.equal(r.T.state.special.seat, 2);
-});
 
 test('without a fixed first player, who starts is random but turns still go clockwise', () => {
   const firsts = new Set();

@@ -310,7 +310,7 @@ test('every combination of expansions: CPUs finish the game and no card is lost'
     const s = game(ex, { seats, seed: mask + 1, layout: mask % 3 ? 'random' : 'beginner', tokens: 'random' });
     const bank = ex.fiveSix ? 24 : 19;
     for (let n = 0; s.phase !== 'over' && n < 8000; n++) {
-      const movers = Object.keys(s.owed).concat(Object.keys(s.gold)).map(Number).concat([RULES.actor(s)]);
+      const movers = RULES.acting(s);
       const k = movers.find((x) => CPU.next(s, x));
       assert.ok(k !== undefined, `${name}: nobody can move in ${s.phase}`);
       const a = CPU.next(s, k);
@@ -323,7 +323,7 @@ test('every combination of expansions: CPUs finish the game and no card is lost'
     assert.equal(s.phase, 'over', `${name} never ended`);
     assert.ok(RULES.score(s, s.winner, { hidden: true }) >= RULES.winAt(s, s.winner), name);
   }
-  for (const t of ['fish', 'boot', 'coins', 'coinTrade', 'baron', 'camel', 'raid', 'fight', 'harbormaster', 'discover', 'special']) assert.ok(seen[t] > 0, `never saw ${t}`);
+  for (const t of ['fish', 'boot', 'coins', 'coinTrade', 'baron', 'camel', 'raid', 'fight', 'harbormaster', 'discover', 'window']) assert.ok(seen[t] > 0, `never saw ${t}`);
 });
 
 test('everything on: skipped turns and players leaving at any moment never jam the game', () => {
@@ -331,7 +331,8 @@ test('everything on: skipped turns and players leaving at any moment never jam t
     const s = game(pick(...IDS), { seats: 6, seed, layout: 'random', tokens: 'random' });
     const r = BOARD.rng(seed * 77);
     for (let n = 0; s.phase !== 'over' && n < 1500; n++) {
-      const a = RULES.actor(s);
+      // (in the building window between turns several people act, so nobody is "the" actor)
+      const a = RULES.actor(s) === null ? s.special.open[0] : RULES.actor(s);
       assert.ok(!s.seats[a].removed, `seed ${seed}: waiting on someone who left, in ${s.phase}`);
       if (r.int(150) === 0 && s.seats.filter((p) => !p.removed).length > 2) {
         let k = r.int(2) ? a : r.int(6);
@@ -340,7 +341,7 @@ test('everything on: skipped turns and players leaving at any moment never jam t
         continue;
       }
       if (r.int(12) === 0 && !Object.keys(s.owed).length && !Object.keys(s.gold).length) { ok(s, -1, { t: 'skipTurn', seat: a }); continue; }
-      const k = Object.keys(s.owed).concat(Object.keys(s.gold)).map(Number).concat([a]).find((x) => CPU.next(s, x));
+      const k = RULES.acting(s).find((x) => CPU.next(s, x));
       assert.ok(k !== undefined, `seed ${seed}: stuck in ${s.phase}`);
       ok(s, k, CPU.next(s, k));
     }
