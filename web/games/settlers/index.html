@@ -102,6 +102,20 @@
     <li><b>Barbarian raids.</b> Every new settlement or city, and every 7, lands a raider on a coast tile. Two raiders stop the tile paying. On your turn, 🐑 wool and ⛰️ ore capture one next to your buildings. Every 3 you capture are worth 1 point.</li>
     <li><b>Harbormaster.</b> Settlements on harbors count 1 and cities 2. The first to 3 is harbormaster, worth 2 points, until someone has more.</li>
   </ul>
+  <h3>Cities &amp; Knights (expansion)</h3>
+  <p>Adds <b>3 more points</b> to win. Everyone starts with a settlement and a city. Progress cards replace the development cards, and there is no largest army.</p>
+  <ul>
+    <li><b>Commodities.</b> A city on a forest, pasture or mountains tile earns 1 resource and 1 commodity: 📜 paper, 🧵 cloth or 💰 coin. Commodities trade and count toward your hand like any card.</li>
+    <li><b>City improvements.</b> Pay cloth for Trade, coin for Politics or paper for Science: 1 for the first level, up to 5 for the last. Level 3 of each has a power. The first player to reach level 4 of a track places its <b>metropolis</b>, worth 2 more points. A player who reaches level 5 first takes it.</li>
+    <li><b>Knights</b> (🐑 wool, ⛰️ ore) stand on the corners of your roads. 🌾 1 grain activates a knight. From the next turn an active knight may move along your roads, drive out a weaker knight or chase the robber, and then rests again. Strengthening costs 🐑 wool and ⛰️ ore. Knights block other players' roads and buildings.</li>
+    <li><b>The event die</b> is rolled with the other two. A ship moves the <b>barbarians</b> 1 step closer. A colored side lets players draw from that deck if the red die is low enough for their level.</li>
+    <li><b>The barbarians</b> attack on their 7th step, as strong as the number of cities on the island. If the active knights are at least as strong, the player with the most strength becomes Defender of the Island (1 point). If they tie, each draws a progress card. Otherwise, whoever gave the least strength loses a city. A metropolis cannot be lost. Then all knights rest.</li>
+    <li><b>Progress cards.</b> Play any number on your turn. You may hold 4.</li>
+    <li><b>City walls</b> (🧱🧱 2 brick, 3 each) let you hold 2 more cards when a 7 is rolled.</li>
+    <li>The robber stays where it is until the barbarians have attacked once.</li>
+  </ul>
+  <h3>Friendly Robber (expansion)</h3>
+  <p>The robber may not be placed next to another player who still has only their starting points: 2, or 3 with Cities &amp; Knights. The same goes for the pirate.</p>
   <h3>The board</h3>
   <p>Pinch out to look closer, pinch in to step back, double-tap a tile for a close-up. Each new turn the view turns toward that player. Tap a player's name tag to skip their turn, hand them to the CPU, or remove them.</p>
 </template>
@@ -111,6 +125,7 @@
 <script src="../../shared/music.js"></script>
 <script src="js/songs.js"></script>
 <script src="js/board.js"></script>
+<script src="js/cities.js"></script>
 <script src="js/rules.js"></script>
 <script src="js/cpu.js"></script>
 <script src="js/seats.js"></script>
@@ -119,6 +134,7 @@
 <script src="js/dicepath.js"></script>
 <script src="js/edges.js"></script>
 <script src="js/devcards.js"></script>
+<script src="js/progresscards.js"></script>
 <script type="module" src="js/tablet.js"></script>
 </body>
 </html>

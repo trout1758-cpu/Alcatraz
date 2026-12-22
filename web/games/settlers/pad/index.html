@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="../css/devcards.css">
 <link rel="stylesheet" href="pad.css">
 <link rel="stylesheet" href="trade.css">
+<link rel="stylesheet" href="cities.css">
 </head>
 <body>
 
@@ -73,10 +74,10 @@
     <div id="foot" class="foot"></div>
     <div id="tray" class="tray hidden" aria-label="Dice: drag them, shake, and flick them up off the top">
       <div class="tray-hint">Shake the dice, then flick them up</div>
-      <div id="die-a" class="die"></div><div id="die-b" class="die"></div>
+      <div id="die-a" class="die"></div><div id="die-b" class="die"></div><div id="die-c" class="die event hidden" aria-hidden="true">⛵</div>
       <button id="tray-roll" class="small quiet">Or tap to roll</button>
     </div>
-    <div id="viewer" class="viewer hidden" role="dialog" aria-label="Development card">
+    <div id="viewer" class="viewer hidden" role="dialog" aria-label="Card">
       <div id="viewer-card" class="viewer-card"></div>
       <div id="viewer-foot" class="viewer-foot"></div>
       <button class="x" aria-label="Close">✕</button>
@@ -89,10 +90,13 @@
 
 <script src="../../../shared/phone.js"></script>
 <script src="../js/board.js"></script>
+<script src="../js/cities.js"></script>
 <script src="../js/rules.js"></script>
 <script src="../js/devcards.js"></script>
+<script src="../js/progresscards.js"></script>
 <script src="../js/buildart.js"></script>
 <script src="trade.js"></script>
+<script src="cities.js"></script>
 <script src="pad.js"></script>
 </body>
 </html>

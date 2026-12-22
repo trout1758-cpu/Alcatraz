@@ -7,6 +7,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { TILE_H, PIECE_Y } from './island.js';
 import { woodMaterial, grained } from './grain.js';
+import { realmShape, isRealm, createVoyage } from './realm.js';
 
 const roofGeo = (w, d, h) => {
   // a pitched roof: a triangular prism
@@ -99,6 +100,24 @@ const GHOST_ROBBER = new THREE.MeshStandardMaterial({ color: '#2b2b30', transpar
 
 // returns the group and, for buildings, where the chimney top is (for smoke)
 export function shape(kind, color, ghost) {
+  if (isRealm(kind)) return realmShape(kind, color, ghost);
+  if (kind === 'metropolis' || kind === 'chase') {
+    // for the phone's pictures: a city with its tower; a knight facing the robber
+    const g = new THREE.Group();
+    if (kind === 'metropolis') g.add(shape('city', color, ghost), realmShape('metro-trade', color, ghost));
+    else {
+      const man = realmShape('man1a', color, ghost), rob = new THREE.Group(), dark = woodMaterial('#4b4b53', { roughness: 0.42 });
+      const body = new THREE.Mesh(GEO.pawnBody, dark), head = new THREE.Mesh(GEO.pawnHead, dark);
+      body.castShadow = head.castShadow = true;
+      head.position.y = 0.5;
+      rob.add(body, head);
+      rob.position.set(0.24, 0, -0.1);
+      man.position.set(-0.16, 0, 0.08);
+      man.rotation.y = 0.7;
+      g.add(rob, man);
+    }
+    return g;
+  }
   const m = wood(color, ghost);
   const g = new THREE.Group();
   const add = (geo, x, y, z = 0, mm = m) => { const o = new THREE.Mesh(geo, mm); o.position.set(x, y, z); o.castShadow = !ghost; o.receiveShadow = true; g.add(o); return o; };
@@ -195,9 +214,15 @@ export function createPieces(world, island, fx) {
       obj.position.copy(island.raiderPos(hex, i));
       obj.rotation.y = i ? 0.5 : -0.3;
     }
+    else if (kind === 'merchant') { obj.position.copy(merchantPos(at)); }
     else if (kind === 'ship') { obj.position.copy(island.shipPos(at)); obj.rotation.y = island.edgeAngle(at); }
     else obj.position.copy(island.vertexPos(at, PIECE_Y));
   }
+
+  // the merchant's tent: in front of the number, clear of the robber beside it
+  function merchantPos(hex) { const p = island.hexPos(hex, TILE_H - 0.05); p.z += 0.52; p.x += 0.06; return p; }
+  // Cities & Knights: the barbarians' ship (made when the game has one)
+  let voyage = null;
 
   // tiles the raiders have overrun (Barbarian raids) are scorched red
   const scorch = new Map();
@@ -233,6 +258,14 @@ export function createPieces(world, island, fx) {
   const claims = new Set();
   function claim(kind, at) { claims.add(`${kind}:${at}`); }
 
+  // what Cities & Knights has on the board
+  function wantRealm(state, want) {
+    for (const [v, m] of Object.entries(state.men || {})) want.set(`man${m.level}${m.active ? 'a' : 'r'}:${v}:${m.seat}`, { kind: `man${m.level}${m.active ? 'a' : 'r'}`, at: +v, seat: m.seat });
+    for (const [v, b] of Object.entries(state.buildings)) if (b.wall) want.set(`wall:${v}:${b.seat}`, { kind: 'wall', at: +v, seat: b.seat });
+    for (const [t, x] of Object.entries(state.metro || {})) if (x && state.buildings[x.v]) want.set(`metro-${t}:${x.v}:${x.seat}`, { kind: `metro-${t}`, at: x.v, seat: x.seat });
+    if (state.merchant) want.set(`merchant:${state.merchant.hex}:${state.merchant.seat}`, { kind: 'merchant', at: state.merchant.hex, seat: state.merchant.seat });
+  }
+
   function sync(state, colors, instant = false) {
     const want = new Map();
     for (const [e, seat] of Object.entries(state.roads)) {
@@ -244,7 +277,13 @@ export function createPieces(world, island, fx) {
     syncScorch(state);
     for (const [e, seat] of Object.entries(state.ships || {})) want.set(`ship:${e}:${seat}`, { kind: 'ship', at: +e, seat });
     for (const [v, b] of Object.entries(state.buildings)) want.set(`${b.kind}:${v}:${b.seat}`, { kind: b.kind, at: +v, seat: b.seat });
-    for (const [k, p] of placed) if (!want.has(k)) { root.remove(p.obj); placed.delete(k); }
+    if (state.men) {
+      wantRealm(state, want);
+      if (!voyage) voyage = createVoyage(world, root, window.BOARD.graph(state.board.size).reach, fx);
+      voyage.sync(state.ship, instant);
+    }
+    const left = []; // knights that are gone from where they stood: moved, or changed there
+    for (const [k, p] of placed) if (!want.has(k)) { root.remove(p.obj); placed.delete(k); if (p.man) left.push(p); }
     const fresh = [];
     const now = world.time;
     let i = 0;
@@ -257,9 +296,19 @@ export function createPieces(world, island, fx) {
       if (claimed) obj.visible = false;
       // a few new at once (setup's pair) land one after the other
       const born = instant || claimed ? now - 10 : now + 0.12 * i++;
-      if (!instant && !claimed) obj.position.y = base + 1.4;
       root.add(obj);
-      placed.set(k, { obj, born, kind: w.kind, base, landed: instant || claimed, thumped: claimed, nextSmoke: now + Math.random() * 2, phase: Math.random() * 6 });
+      const man = w.kind.startsWith('man') ? w : null;
+      // a knight that woke, stood down or rose a rank changes where it stands; one that moved walks over
+      const was = man && !instant && (left.find((p) => p.man.at === w.at && p.man.seat === w.seat) || left.find((p) => p.man.seat === w.seat && p.man.kind[3] === w.kind[3] && !want.has(`${p.man.kind}:${p.man.at}:${p.man.seat}`)));
+      if (was) {
+        left.splice(left.indexOf(was), 1);
+        placed.set(k, { obj, born: now, kind: w.kind, base, landed: true, man, step: { from: was.obj.position.clone(), to: obj.position.clone(), start: now, dur: was.man.at === w.at ? 0.4 : 0.9 } });
+        obj.position.copy(was.obj.position);
+        fresh.push(w);
+        continue;
+      }
+      if (!instant && !claimed) obj.position.y = base + 1.4;
+      placed.set(k, { obj, born, kind: w.kind, base, landed: instant || claimed, thumped: claimed, nextSmoke: now + Math.random() * 2, phase: Math.random() * 6, man });
       fresh.push(w);
     }
     if (fresh.length) world.wake(1.2);
@@ -332,7 +381,15 @@ export function createPieces(world, island, fx) {
 
   const smokeAt = new THREE.Vector3();
   const off = world.onFrame((t) => {
+    if (voyage) voyage.frame(t);
     for (const p of placed.values()) {
+      if (p.step) {
+        const a = Math.min(1, (t - p.step.start) / p.step.dur);
+        p.obj.position.lerpVectors(p.step.from, p.step.to, a);
+        p.obj.position.y += Math.sin(a * Math.PI) * (p.step.dur < 0.5 ? 0.14 : 0.45);
+        if (a >= 1) { p.step = null; if (fx) fx.dust(p.obj.position, 6); }
+        continue;
+      }
       if (!p.landed) {
         // fall, land, squash and settle
         const a = (t - p.born) / 0.42;
@@ -403,6 +460,7 @@ export function createPieces(world, island, fx) {
     ray.setFromCamera(new THREE.Vector2(((px - r.left) / r.width) * 2 - 1, -((py - r.top) / r.height) * 2 + 1), world.camera);
     const objs = [robber, pirate];
     for (const p of placed.values()) objs.push(p.obj);
+    if (voyage) objs.push(voyage.ship);
     const hit = ray.intersectObjects(objs, true)[0];
     if (!hit) return null;
     let o = hit.object;
@@ -432,5 +490,5 @@ export function createPieces(world, island, fx) {
   // a leap already waiting starts at world time t instead (a cutscene began early or was skipped)
   function robberStart(t) { if (hop.from && world.time < hop.start) { hop.start = t; world.wake(t - world.time + hop.dur + 0.5); } }
 
-  return { claim, sync, ghost: showGhost, robber, pirate, pirateWait, pirateStart, pieceAt, dispose, find, ofSeat, robberLeap, robberStart, get robberLanding() { return hop.from ? hop.start + hop.dur : 0; } };
+  return { get voyage() { return voyage; }, claim, sync, ghost: showGhost, robber, pirate, pirateWait, pirateStart, pieceAt, dispose, find, ofSeat, robberLeap, robberStart, get robberLanding() { return hop.from ? hop.start + hop.dur : 0; } };
 }

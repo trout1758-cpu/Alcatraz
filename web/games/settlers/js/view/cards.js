@@ -2,8 +2,8 @@
 // They lift off the tile, arc up toward the camera and fly to the player's badge.
 import * as THREE from '../vendor/three.module.min.js';
 
-const ICON = { wood: '🌲', brick: '🧱', wool: '🐑', grain: '🌾', ore: '⛰️' };
-const COLOR = { wood: '#2f6b34', brick: '#b5532d', wool: '#8fbf5a', grain: '#e2b93b', ore: '#7d8a97' };
+const ICON = { wood: '🌲', brick: '🧱', wool: '🐑', grain: '🌾', ore: '⛰️', paper: '📜', cloth: '🧵', coin: '💰' };
+const COLOR = { wood: '#2f6b34', brick: '#b5532d', wool: '#8fbf5a', grain: '#e2b93b', ore: '#7d8a97', paper: '#a08a55', cloth: '#a8385a', coin: '#c28a1c' };
 
 function cardTexture(res) {
   const c = document.createElement('canvas');

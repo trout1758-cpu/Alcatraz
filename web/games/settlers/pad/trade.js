@@ -6,17 +6,21 @@
 (function (root) {
   'use strict';
   const RES = ['wood', 'brick', 'wool', 'grain', 'ore'];
-  const NAME = { wood: 'Wood', brick: 'Brick', wool: 'Wool', grain: 'Grain', ore: 'Ore' };
-  const ICON = { wood: '🌲', brick: '🧱', wool: '🐑', grain: '🌾', ore: '⛰️' };
+  const COM = ['paper', 'cloth', 'coin'];  // commodities, held only with Cities & Knights
+  const ALL = RES.concat(COM);
+  const NAME = { wood: 'Wood', brick: 'Brick', wool: 'Wool', grain: 'Grain', ore: 'Ore', paper: 'Paper', cloth: 'Cloth', coin: 'Coin' };
+  const ICON = { wood: '🌲', brick: '🧱', wool: '🐑', grain: '🌾', ore: '⛰️', paper: '📜', cloth: '🧵', coin: '💰' };
   const COINS = 2, FISH = 4;   // what one card costs in each (RULES.COINS.price, RULES.FISH_COST.bank)
   const MOST = 19;             // of one resource in an offer
 
   const zero = () => ({ wood: 0, brick: 0, wool: 0, grain: 0, ore: 0 });
   const full = (c) => Object.assign(zero(), c || {});
-  const total = (c) => RES.reduce((n, r) => n + ((c && c[r]) || 0), 0);
-  const kinds = (c) => RES.filter((r) => c[r]);
-  const has = (hand, c) => RES.every((r) => ((c && c[r]) || 0) <= hand[r]);
-  const same = (a, b) => RES.every((r) => ((a && a[r]) || 0) === ((b && b[r]) || 0));
+  const total = (c) => ALL.reduce((n, r) => n + ((c && c[r]) || 0), 0);
+  const kinds = (c) => ALL.filter((r) => c[r]);
+  const has = (hand, c) => ALL.every((r) => ((c && c[r]) || 0) <= (hand[r] || 0));
+  const same = (a, b) => ALL.every((r) => ((a && a[r]) || 0) === ((b && b[r]) || 0));
+
+  const inPlay = (v) => ALL.filter((r) => r in v.hand); // the kinds of card this game has
 
   // ---- the table itself: no page needed --------------------------------------------------
   // t: { give, get, pay: null, 'coins' or 'fish', bank: is the bank picked, to: Set of seats }
@@ -26,7 +30,7 @@
   function deal(t, v) {
     if (total(t.get) !== 1) return null;
     const want = kinds(t.get)[0];
-    if (v.bank[want] < 1) return null;
+    if (!(v.bank[want] > 0) || (t.pay && COM.includes(want))) return null; // (coins and fish buy resources only)
     if (t.pay === 'coins') return v.options.coinTrades > 0 ? { t: 'coinTrade', get: want } : null;
     if (t.pay === 'fish') return v.options.fish.includes('bank') ? { t: 'fish', use: 'bank', res: want } : null;
     const give = kinds(t.give);
@@ -43,8 +47,8 @@
       if (v.hand[r] < n) return `The bank takes ${n} ${NAME[r].toLowerCase()} for 1 card.`;
       t.give = zero();
       t.give[r] = n;
-    } else if (t.give[r] >= v.hand[r]) return '';
-    else t.give[r]++;
+    } else if ((t.give[r] || 0) >= v.hand[r]) return '';
+    else t.give[r] = (t.give[r] || 0) + 1;
     t.pay = null;
     return null;
   }
@@ -52,7 +56,7 @@
   function want(t, r) {
     if (t.give[r]) return 'A resource cannot be traded for itself.';
     if (t.bank) t.get = zero();
-    if (t.get[r] < MOST) t.get[r]++;
+    if ((t.get[r] || 0) < MOST) t.get[r] = (t.get[r] || 0) + 1;
     return null;
   }
   // coins and fish go to the bank, never to a player
@@ -109,9 +113,9 @@
       if (!v.mine || v.phase === 'over') { t = null; taking = null; hidden.clear(); }
       const o = incoming(v);
       if (reply && (!o || o.id !== reply.id || o.answers[v.seat])) reply = null;
-      if (reply) for (const r of RES) reply.give[r] = Math.min(reply.give[r], v.hand[r]);
+      if (reply) for (const r of kinds(reply.give)) reply.give[r] = Math.min(reply.give[r], v.hand[r]);
       if (t) {
-        for (const r of RES) t.give[r] = Math.min(t.give[r], v.hand[r]);
+        for (const r of kinds(t.give)) t.give[r] = Math.min(t.give[r], v.hand[r]);
         for (const k of [...t.to]) if (!names[k]) t.to.delete(k);
         if (t.pay === 'coins' && !(v.options.coinTrades > 0)) t.pay = null;
         if (t.pay === 'fish' && !v.options.fish.includes('bank')) t.pay = null;
@@ -150,7 +154,7 @@
         if (!t) t = table(others(v));
         down = t.give;
         tap = true;
-        for (const r of RES) if (v.options.bankRates[r] < 4 || t.bank) badge[r] = `${v.options.bankRates[r]}:1`;
+        for (const r of inPlay(v)) if (v.options.bankRates[r] < 4 || t.bank) badge[r] = `${v.options.bankRates[r]}:1`;
       } else if (m === 'answers') down = (live(v, hidden).mine || {}).give;
       else if (m === 'reply') {
         const o = incoming(v);
@@ -158,7 +162,7 @@
         tap = !o.answers[v.seat];
       }
       const left = {};
-      for (const r of RES) left[r] = Math.max(0, v.hand[r] - ((down && down[r]) || 0));
+      for (const r of inPlay(v)) left[r] = Math.max(0, v.hand[r] - ((down && down[r]) || 0));
       return { left, badge, tap };
     }
     function say(why) { if (why) io.toast(why); io.redraw(); }
@@ -177,7 +181,7 @@
       if (reply) return;
       const o = incoming(v);
       reply = { id: o.id, give: full(o.get), get: full(o.give), pay: null, bank: false };
-      for (const r of RES) reply.give[r] = Math.min(reply.give[r], v.hand[r]);
+      for (const r of kinds(reply.give)) reply.give[r] = Math.min(reply.give[r], v.hand[r]);
     }
 
     // ---- drawing ------------------------------------------------------------------------------
@@ -205,7 +209,7 @@
       half.appendChild(el('div', 'tt-label', side === 'give' ? 'You give' : 'You get'));
       const row = el('div', 'tt-pile');
       const each = total(cards) <= 4;
-      const list = each ? RES.flatMap((r) => Array(cards[r] || 0).fill([r, 1])) : RES.filter((r) => cards[r]).map((r) => [r, cards[r]]);
+      const list = each ? ALL.flatMap((r) => Array(cards[r] || 0).fill([r, 1])) : ALL.filter((r) => cards[r]).map((r) => [r, cards[r]]);
       row.style.setProperty('--n', Math.max(1, list.length));
       list.forEach(([r, n], i) => {
         // the card just laid drops in
@@ -235,18 +239,18 @@
       box.append(left, pile('get', get, off), el('div', 'tt-swap', SWAP));
       return box;
     }
-    // the five cards to ask for
-    function wants(bank) {
+    // the cards to ask for: the five resources, and the commodities under them
+    function wants(v, bank) {
       const to = reply || t;
       const row = el('div', 'tt-wants');
-      for (const r of RES) {
-        const b = el('button', `tt-want res-${r}`, `<span class="ic">${ICON[r]}</span>`);
+      for (const r of inPlay(v)) {
+        const b = el('button', `tt-want${COM.includes(r) ? ' com' : ''} res-${r}`, `<span class="ic">${ICON[r]}</span>`);
         b.type = 'button';
         b.setAttribute('aria-label', `Ask for 1 ${NAME[r].toLowerCase()}`);
-        const none = bank && bank[r] < 1;
+        const none = bank && (bank[r] < 1 || (to.pay && COM.includes(r)));
         b.classList.toggle('off', !!(to.give[r] || none));
         b.addEventListener('click', () => {
-          const why = none ? `The bank has no ${NAME[r].toLowerCase()} left.` : want(reply || t, r);
+          const why = none && bank[r] ? `The bank only takes that for a resource card.` : none ? `The bank has no ${NAME[r].toLowerCase()} left.` : want(reply || t, r);
           if (!why) dropped = { side: 'get', r };
           say(why);
         });
@@ -270,7 +274,7 @@
       if (v.expansions.fishermen) good('fish', `Pay ${FISH} 🐟`, v.options.fish.includes('bank'));
       if (goods.children.length) box.appendChild(goods);
       box.appendChild(tableBox(t.give, t.get, false, t.pay));
-      box.append(label('Cards you want'), wants(t.bank ? v.bank : null), label('Trade with'));
+      box.append(label('Cards you want'), wants(v, t.bank ? v.bank : null), label('Trade with'));
       const seats = others(v), row = el('div', 'tt-with');
       row.style.setProperty('--cols', seats.length < 4 ? seats.length + 1 : 3);
       for (const k of seats) {
@@ -293,7 +297,7 @@
         : button('big', 'Send offer', () => { io.act({ t: 'offer', give: Object.assign({}, t.give), get: Object.assign({}, t.get), to: [...t.to] }); io.buzz(15); }, !offerable(t)));
     }
 
-    const cards = (c) => RES.filter((r) => c[r]).map((r) => `<span>${c[r]} ${ICON[r]}</span>`).join(' ');
+    const cards = (c) => ALL.filter((r) => c[r]).map((r) => `<span>${c[r]} ${ICON[r]}</span>`).join(' ');
     function answers(v, box, foot) {
       const { mine, back } = live(v, hidden);
       if (mine) box.appendChild(tableBox(full(mine.give), full(mine.get), true));
@@ -338,7 +342,7 @@
       box.appendChild(tableBox(now.give, now.get, !!said));
       if (said) { box.appendChild(el('p', 'tt-wait', 'Accepted')); return; }
       if (reply) {
-        box.append(label('Cards you want'), wants(null));
+        box.append(label('Cards you want'), wants(v, null));
         const changed = !(same(reply.give, o.get) && same(reply.get, o.give));
         foot.appendChild(button('big', 'Send counter-offer', () => {
           io.act({ t: 'counter', offer: o.id, give: Object.assign({}, reply.give), get: Object.assign({}, reply.get) });

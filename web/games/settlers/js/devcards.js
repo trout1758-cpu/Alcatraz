@@ -115,14 +115,18 @@
     `<path d="${Array.from({ length: 16 }, (_, i) => { const a = (i / 16) * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 6.5 : i % 4 ? 14 : 23; return `${i ? 'L' : 'M'}${(50 + r * Math.cos(a)).toFixed(1)} ${(71 + r * Math.sin(a)).toFixed(1)}`; }).join('')}z" fill="#ffcf6b"/><circle cx="50" cy="71" r="4.2" fill="#33235a"/>`;
   const back = () => `<svg class="dc-back" viewBox="0 0 100 142" aria-hidden="true">${BACK}</svg>`;
 
-  // one card's HTML. o: { full: the whole rules text, seafarers, fresh: bought this turn, n: how many }
+  // a card's HTML from its parts, for this deck and for the progress cards (js/progresscards.js).
+  // text: a list of sentences. o: { full: the whole rules text, fresh: bought this turn, n: how many }
+  function face(cls, art, name, text, o = {}) {
+    return `<span class="dc ${cls}${o.full ? ' dc-full' : ''}"><span class="dc-in">` +
+      `<svg class="dc-art" viewBox="0 0 200 140" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${art}</svg>` +
+      `<span class="dc-name">${name}</span><span class="dc-text">${text.map((t) => `<p>${t}</p>`).join('')}</span></span>` +
+      `${o.fresh ? '<span class="dc-new">New</span>' : ''}${o.n > 1 ? `<span class="dc-n">×${o.n}</span>` : ''}</span>`;
+  }
+  // one card's HTML. o: as above, and seafarers
   function html(card, o = {}) {
     const c = CARDS[card];
-    const text = o.full ? c.full(o).map((t) => `<p>${t}</p>`).join('') : `<p>${c.short(o)}</p>`;
-    return `<span class="dc dc-${card}${o.full ? ' dc-full' : ''}"><span class="dc-in">` +
-      `<svg class="dc-art" viewBox="0 0 200 140" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${ART[card]}</svg>` +
-      `<span class="dc-name">${c.name}</span><span class="dc-text">${text}</span></span>` +
-      `${o.fresh ? '<span class="dc-new">New</span>' : ''}${o.n > 1 ? `<span class="dc-n">×${o.n}</span>` : ''}</span>`;
+    return face(`dc-${card}`, ART[card], c.name, o.full ? c.full(o) : [c.short(o)], o);
   }
 
   // a hand as stacks of the same card: the ones bought this turn first, since they can't be played yet
@@ -131,7 +135,7 @@
     return of(newDevs, true).concat(of(devs, false));
   }
 
-  const api = { shapes: { pine }, CARDS, ORDER, ART, BACK, back, html, stacks };
+  const api = { shapes: { pine, house, wheat, sack, rays }, CARDS, ORDER, ART, BACK, back, face, html, stacks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.DEVCARDS = api;
 })(typeof window !== 'undefined' ? window : globalThis);

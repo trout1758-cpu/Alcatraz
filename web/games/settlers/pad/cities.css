@@ -1,0 +1,90 @@
+/* Settlers — Cities & Knights on the phone (cities.js, and the pieces of pad.js it changes). */
+:root { --paper-card: #a08a55; --cloth-card: #a8385a; --coin-card: #c28a1c; --trade: #c48d22; --politics: #3b78b8; --science: #4c9950; }
+.res-paper { background: linear-gradient(160deg, #c2ab72, var(--paper-card)); }
+.res-cloth { background: linear-gradient(160deg, #cf5f80, var(--cloth-card)); }
+.res-coin { background: linear-gradient(160deg, #e5b444, var(--coin-card)); }
+
+/* the commodities: three lower cards under the five resources */
+.coms { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.coms .card { aspect-ratio: auto; height: 44px; display: flex; align-items: center; justify-content: center; gap: 7px; border-radius: 10px; box-shadow: inset 0 0 0 2.5px #ffffff40, 0 5px 10px #0005; }
+.coms .card .ic { font-size: 19px; }
+.coms .card b { font-size: 21px; }
+.coms .card small { font-size: 12px; }
+
+/* the barbarians on their way */
+.good small { opacity: .75; font-weight: 600; }
+.good.safe { color: var(--good); }
+.good.risk { color: #ffb3a8; }
+.sail { display: inline-flex; gap: 3px; margin-left: 5px; vertical-align: 0; }
+.sail i { width: 9px; height: 9px; border-radius: 50%; background: #ffffff2b; }
+.sail i.on { background: #ff8072; }
+
+/* five tiles: three and two; with fish, three and three */
+.tiles.n5, .tiles.n6 { grid-template-columns: repeat(6, 1fr); gap: 22px 8px; }
+.tiles.n5 .tile, .tiles.n6 .tile { grid-column: span 2; }
+.tiles.n5 .tile:nth-child(4) { grid-column: 2 / span 2; }
+.tiles.n5 .art, .tiles.n6 .art { height: clamp(74px, 14.5vh, 130px); }
+.tiles.n5 .tile > b, .tiles.n6 .tile > b { font-size: 15px; padding-top: 8px; }
+.tiles.n5 .tile-build img, .tiles.n6 .tile-build img { transform: scale(1.12); }
+
+/* city improvements */
+.tracks { display: grid; gap: 12px; }
+.grid + .tracks { margin-top: 20px; }
+.track { --tone: var(--trade); display: grid; grid-template-columns: 1fr auto; gap: 7px 10px; align-items: start; width: 100%; padding: 12px 14px 13px; border: 0; border-radius: 16px; text-align: left; color: var(--ink); background: #0b2131b8; box-shadow: inset 0 0 0 2px var(--tone); }
+.track:active { transform: translateY(2px); }
+.track.off { opacity: 1; }
+.track.off .track-head .cost { opacity: .75; }
+.track-politics { --tone: var(--politics); }
+.track-science { --tone: var(--science); }
+.track-head { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; }
+.track-head b { font: 400 18px/1 Bungee, Rubik, sans-serif; }
+.track-head .cost { margin: 0; }
+.levels { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.levels i { height: 11px; border-radius: 4px; background: #ffffff1f; }
+.levels i.on { background: var(--tone); }
+.levels i.next { box-shadow: inset 0 0 0 2px var(--tone); }
+.track-next { font-weight: 800; font-size: 16px; line-height: 1.25; }
+.track-next em { display: block; font-style: normal; font-size: 13px; color: var(--lamp); }
+.track-gain { font-size: 13.5px; line-height: 1.3; color: #c3d5e0; text-align: right; max-width: 190px; }
+
+/* knights */
+.men { display: grid; align-content: center; justify-items: center; text-align: center; font-weight: 700; }
+.men b { font: 400 52px/1 Bungee, Rubik, sans-serif; color: var(--lamp); }
+.men small { color: var(--dim); font-weight: 600; margin-top: 4px; }
+
+/* progress cards */
+.backs { display: flex; justify-content: center; margin: 6px 0 14px; }
+.backs .dc-back { width: 92px; margin: 0 -9px; opacity: .8; }
+.backs .dc-back:first-child { transform: rotate(-9deg) translateY(6px); }
+.backs .dc-back:last-child { transform: rotate(9deg) translateY(6px); }
+.decks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+.deck { border: 0; background: none; padding: 0; color: inherit; }
+.deck b { display: block; margin-top: 6px; }
+.deck .dc-back { width: 100%; filter: drop-shadow(0 4px 6px #0005); }
+.choose { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; justify-items: center; margin-top: 8px; }
+.choose .dc { --w: calc((min(100vw, 560px) - 84px) / 2); }
+.choose .dev.on { outline: 4px solid var(--lamp); outline-offset: 2px; border-radius: 14px; }
+.choose + .big { position: sticky; bottom: 0; }
+.choose + .big:disabled { opacity: 1; background: #ddcfae; color: #8d7f62; box-shadow: 0 4px 0 #bfb08c; }
+.pick { position: relative; }
+.pick > b { position: absolute; right: -4px; top: -7px; min-width: 24px; height: 24px; border-radius: 12px; background: var(--paper); color: var(--paper-ink); text-shadow: none; display: grid; place-items: center; font-size: 14px; }
+.viewer-foot .pickrow { gap: 7px; }
+.viewer-foot .pickrow:has(:nth-child(6)) { grid-template-columns: repeat(4, 1fr); }
+.pickrow:not(:has(:nth-child(4))) { grid-template-columns: repeat(3, 1fr); }
+.viewer-foot .pick { padding: 7px 2px; }
+.picking .viewer-card .dc { --w: min(60cqw, 280px, calc((100cqh - 262px) / 1.42)); }
+
+/* the Alchemist: one face on each die */
+.dice-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; margin: 8px 0; }
+.die-pick { aspect-ratio: 1; border: 0; border-radius: 10px; padding: 6px; background: #fbf7ee; display: grid; grid-template-columns: repeat(3, 1fr); opacity: .55; box-shadow: inset 0 -3px 0 #d9cfbb; }
+.die-pick i { border-radius: 50%; margin: 1.5px; }
+.die-pick i.on { background: #2a2420; }
+.dice-row.red .die-pick, .die.red { background: #cf3b32; box-shadow: inset 0 -5px 0 #972722, 0 6px 12px #0005; }
+.dice-row.red .die-pick i.on, .die.red i.on { background: #ffe7a3; }
+.die-pick.on { opacity: 1; outline: 3px solid var(--lamp); outline-offset: 2px; }
+.die.event { background: #f4ecd8; display: grid; place-items: center; grid-template-columns: 1fr; font-size: 38px; }
+
+/* with other expansions' goods beside it, the strip uses signs instead of words */
+.goods em { font-style: normal; }
+.goods em.brief, .goods.tight em { display: none; }
+.goods.tight em.brief { display: inline; }

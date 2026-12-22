@@ -158,8 +158,7 @@ body.my-turn .top .status { animation: glow 1.6s ease-in-out infinite; }
 .res-grain { background: linear-gradient(160deg, #f0cf5c, var(--grain)); }
 .res-ore { background: linear-gradient(160deg, #98a6b4, var(--ore)); }
 /* fish, coins, captured raiders */
-.goods { flex: none; display: flex; gap: 6px; padding: 10px 12px 0; overflow-x: auto; scrollbar-width: none; }
-.goods::-webkit-scrollbar { display: none; }
+.goods { flex: none; display: flex; gap: 6px; padding: 10px 12px 0; flex-wrap: wrap; }
 .goods:empty { display: none; }
 .good { flex: 1 0 auto; text-align: center; white-space: nowrap; background: #0b2131b0; padding: 6px 10px; border-radius: 10px; font-size: 14px; font-weight: 700; box-shadow: inset 0 0 0 2px #ffffff1f; }
 /* before the roll: a knight can be played */

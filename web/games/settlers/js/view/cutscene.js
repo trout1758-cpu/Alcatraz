@@ -4,6 +4,7 @@
 //   army(seat, from, knights)        the player's knights march toward the robber
 //   win(seat, done)                  a slow turn round the island, the winner's pieces dance, fireworks
 //   discover(seat, hex, terrain, token, gains)   Seafarers: the fog blows off a tile and it rises from the sea
+//   attack(ev, by)                  Cities & Knights: the barbarians land and meet the active knights
 //   pirate(hex, seat)                Seafarers: the pirate's ship sails to its new tile
 // One plays at a time; later ones wait in line. A tap anywhere skips the one playing.
 // While a scene plays it borrows the camera (camera.hold / takeBack) and asks the
@@ -571,7 +572,7 @@ export function createCutscenes(deps) {
 
   // Seafarers: a road or ship reaches a fog tile. The camera drops to it, the clouds blow
   // away, and the tile rises out of the sea (or there's only open water)
-  const ICON = { wood: '🌲', brick: '🧱', wool: '🐑', grain: '🌾', ore: '⛰️' };
+  const ICON = { wood: '🌲', brick: '🧱', wool: '🐑', grain: '🌾', ore: '⛰️', paper: '📜', cloth: '🧵', coin: '💰' };
   const FOUND = { forest: 'a forest', pasture: 'a pasture', fields: 'wheat fields', hills: 'clay hills', mountains: 'mountains', desert: 'a desert', gold: 'a gold field' };
   function discover(seat, hex, terrain, token, gains) {
     const island = deps.island();
@@ -669,6 +670,142 @@ export function createCutscenes(deps) {
     });
   }
 
+  // Cities & Knights: the longship runs onto the beach, the raiders storm ashore and meet the
+  // knights who were active. They are thrown back into the sea, or they break through.
+  // ev: the attack event; by: [{ seat, n }] each player's active strength; done: after it
+  function attack(ev, by, done) {
+    const island = deps.island(), pieces = deps.pieces(), v = pieces && pieces.voyage;
+    if (!island || !v) { if (done) done(); return; }
+    const edge = viewEdge(ev.hero);
+    const beach = v.spot(window.CITIES.SAIL);
+    const inland = v.dir.clone().negate(), side = new THREE.Vector3(-inland.z, 0, inland.x);
+    // the battle is on the tile nearest to where they land
+    const board = deps.board(), g = window.BOARD.graph(board.size);
+    let field = null, near = 1e9;
+    for (const h of g.hexes) {
+      if (!window.BOARD.isLand(board.terrain[h.id])) continue;
+      const p = island.hexPos(h.id, TILE_H - 0.03), d = p.distanceTo(beach);
+      if (d < near) { near = d; field = p; }
+    }
+    if (!field) { v.leave(); if (done) done(); return; }
+    const group = new THREE.Group();
+    const row = (n, i, wide) => { const per = Math.min(n, wide), r = Math.floor(i / per), inRow = Math.min(per, n - r * per); return { x: (i % per) - (inRow - 1) / 2, r }; };
+    const foes = [], men = [];
+    const nf = clamp(ev.strength, 2, 9), total = by.reduce((n, x) => n + x.n, 0);
+    const line = field.clone().addScaledVector(inland, -0.12);
+    for (let i = 0; i < nf; i++) {
+      const m = shape('raider', '#fff', false), q = row(nf, i, 5);
+      m.rotation.y = Math.atan2(inland.x, inland.z);
+      const off = side.clone().multiplyScalar(q.x * 0.27).addScaledVector(inland, -q.r * 0.27);
+      foes.push({ m, stand: line.clone().addScaledVector(inland, -0.17).add(off), off, fly: new THREE.Vector3((Math.random() - 0.5) * 1.2, 1.4 + Math.random(), (Math.random() - 0.5) * 1.2) });
+      group.add(m);
+    }
+    const nm = Math.min(9, total);
+    const colors = by.flatMap((x) => Array(x.n).fill(deps.color(x.seat)));
+    for (let i = 0; i < nm; i++) {
+      const m = shape('man1a', colors[Math.floor((i * total) / nm)], false), q = row(nm, i, 5);
+      m.rotation.y = Math.atan2(-inland.x, -inland.z);
+      m.scale.setScalar(0.95);
+      men.push({ m, stand: line.clone().addScaledVector(inland, 0.2).add(side.clone().multiplyScalar(q.x * 0.31)).addScaledVector(inland, q.r * 0.3) });
+      group.add(m);
+    }
+    for (const x of foes.concat(men)) x.m.visible = false;
+    const SAILS = 0.9, LAND = 2.2, MEET = 3.3, BREAK = 4.6, len = 7.2;
+    const start = v.ship.position.clone();
+    const mid = field.clone().lerp(beach, 0.3).setY(0.15);
+    const ang = Math.atan2(side.x, side.z) + (NORMAL[edge][0] * side.x + NORMAL[edge][1] * side.z < 0 ? Math.PI : 0); // side on, from the nearer flank
+    let hit = 0, said = 0;
+    play({
+      len, edge,
+      shots: () => [
+        { at: 1.0, pose: orbit(beach.clone().lerp(field, 0.25), ang + 0.2, 58, 6.2) },
+        { at: MEET, pose: orbit(mid, ang, 60, 4.7) },
+        { at: len, pose: orbit(mid, ang - 0.25, 56, 4.4) },
+      ],
+      begin: () => { world.scene.add(group); sfx.play('lurk'); caption('The barbarians attack!', `Strength ${ev.strength} against ${ev.defence}`, edge, '#ff8072'); },
+      frame: (k) => {
+        v.ship.position.lerpVectors(start, beach, ease((k - SAILS) / (LAND - SAILS)));
+        if (said === 0 && k > LAND) { said = 1; card.classList.remove('show'); shake = 0.3; sfx.play('slam'); if (fx) fx.dust(beach.clone().setY(0), 12, '#ffffff'); }
+        foes.forEach((f, i) => {
+          const a = clamp((k - LAND - i * 0.06) / 0.9, 0, 1);
+          f.m.visible = a > 0;
+          f.m.position.copy(beach).add(f.off).lerp(f.stand, a).setY(a < 0.4 ? 0.05 : f.stand.y);
+          f.m.position.y = 0.05 + (f.stand.y - 0.05) * Math.min(1, a * 1.6) + (a < 1 ? Math.abs(Math.sin(k * 10 + i)) * 0.07 : 0);
+          if (k > MEET && k < BREAK) f.m.position.addScaledVector(inland, Math.sin((k - MEET) * 14 + i * 1.3) * 0.035);
+          if (k >= BREAK) {
+            const b = k - BREAK - i * 0.05;
+            if (b > 0) {
+              if (ev.won) { // back into the sea
+                f.m.position.addScaledVector(inland, -b * 2.6).add(f.fly.clone().multiplyScalar(Math.min(1, b) * 0.5));
+                f.m.position.y = f.stand.y + b * 2.6 - b * b * 3.4;
+                f.m.rotation.x = -b * 6;
+                if (f.m.position.y < -0.25) f.m.visible = false;
+              } else f.m.position.addScaledVector(inland, Math.min(1.7, b * 1.5)).setY(f.stand.y + Math.abs(Math.sin(k * 11 + i)) * 0.06);
+            }
+          }
+        });
+        men.forEach((q, i) => {
+          const a = clamp((k - LAND + 0.2 - i * 0.05) / 0.6, 0, 1);
+          q.m.visible = a > 0;
+          q.m.position.copy(q.stand).addScaledVector(inland, (1 - ease(a)) * 0.9);
+          if (a < 1) q.m.position.y += Math.abs(Math.sin(k * 11 + i)) * 0.06;
+          if (k > MEET && k < BREAK) q.m.position.addScaledVector(inland, -Math.sin((k - MEET) * 14 + i * 1.7) * 0.04);
+          if (k >= BREAK) {
+            const b = k - BREAK - i * 0.05;
+            if (ev.won) q.m.position.y += bump((k - BREAK - 0.5 - i * 0.05) / 0.45) * 0.26 + bump((k - BREAK - 1.1 - i * 0.05) / 0.45) * 0.18;
+            else if (b > 0) { q.m.rotation.order = 'YXZ'; q.m.rotation.x = -Math.min(1.45, b * 4); }
+          }
+        });
+        if (k > MEET && k < BREAK && k >= hit) {
+          hit = k + 0.24;
+          sfx.play('hammer');
+          const at = line.clone().addScaledVector(side, (Math.random() - 0.5) * 1.1).setY(field.y + 0.25);
+          glitter(at, '#fff0c0', 4);
+          if (fx) fx.dust(at.clone().setY(field.y), 5);
+        }
+        if (said === 1 && k >= BREAK + 0.5) {
+          said = 2;
+          sfx.play(ev.won ? 'award' : 'robber');
+          const names = (list) => list.map(deps.name).join(', ').replace(/, ([^,]*)$/, ' and $1');
+          if (ev.won) caption('The island holds!', ev.hero !== null ? `${deps.name(ev.hero)} is Defender of the Island  ·  +1 point` : ev.tied.length ? `${names(ev.tied)} each draw a progress card` : 'There was nothing to defend', edge, ev.hero !== null ? deps.color(ev.hero) : '#7fd88f');
+          else caption('The barbarians break through!', ev.lost.length ? `${names(ev.lost)} ${ev.lost.length > 1 ? 'lose' : 'loses'} a city` : 'They find no city to pillage', edge, '#ff8072');
+        }
+      },
+      finish: () => { world.scene.remove(group); shake = 0; v.leave(); if (done) done(); },
+    });
+  }
+
+  // Cities & Knights: a metropolis rises. The tower goes up over the city's roof
+  function metropolis(seat, track, at, from) {
+    const island = deps.island(), pieces = deps.pieces();
+    if (!island || !pieces) return;
+    const kind = `metro-${track}`, edge = viewEdge(seat), color = deps.color(seat);
+    pieces.claim(kind, at);
+    const spot = island.vertexPos(at, PIECE_Y), look = spot.clone();
+    look.y += 0.28;
+    const ang = edgeAngle(edge) + 0.5;
+    let obj = null, said = false, knocks = 0;
+    const T = window.CITIES.TRACKS[track];
+    play({
+      len: 4.4, edge,
+      shots: () => [{ at: 0.8, pose: orbit(look, ang, 58, 3.1) }, { at: 4.4, pose: orbit(look, ang + 0.8, 62, 2.7) }],
+      begin: () => sfx.play('whoosh'),
+      frame: (k) => {
+        if (!obj) { obj = pieces.find(kind, at); if (obj) { obj.visible = true; } }
+        const a = clamp((k - 0.9) / 1.5, 0, 1);
+        if (obj) { obj.visible = a > 0; obj.position.y = spot.y - 0.42 * (1 - ease(a)); }
+        if (a > 0 && a < 1 && k > knocks) { knocks = k + 0.25; sfx.play('hammer'); if (fx) fx.dust(spot, 5); }
+        if (!said && k >= 2.5) {
+          said = true;
+          sfx.play('award');
+          glitter(look.clone().setY(look.y + 0.45), '#ffd86b', 18);
+          caption(`${T.name} metropolis`, from !== null && from !== undefined ? `${deps.name(seat)} takes it from ${deps.name(from)}  ·  +2 points` : `${deps.name(seat)}  ·  +2 points`, edge, color);
+        }
+      },
+      finish: () => { const o = obj || pieces.find(kind, at); if (o) { o.visible = true; o.position.y = spot.y; } },
+    });
+  }
+
   // a new game or a resumed one: drop anything still playing
   function reset() {
     // a waiting construction still has to show its building
@@ -680,5 +817,5 @@ export function createCutscenes(deps) {
     pose = null;
   }
 
-  return { robber, longest, army, win, build, discover, pirate, skip, reset, eta, get playing() { return !!scene; } };
+  return { attack, metropolis, robber, longest, army, win, build, discover, pirate, skip, reset, eta, get playing() { return !!scene; } };
 }

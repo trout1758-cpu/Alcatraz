@@ -1,7 +1,8 @@
 // Settlers — how thrown dice fly, bounce and come to rest showing the rolled faces.
 // The roll is decided first (by the rules); this only plans a convincing tumble
 // that ends on it. Plain math (no three.js) so it can be tested.
-//   make({ edge, from?:[x,z], power 0..1, angle -1..1, faces:[a,b], seed }) -> two dice, each
+//   make({ edge, from?:[x,z], power 0..1, angle -1..1, faces:[a,b], seed }) -> a die for each face
+//     (a third is Cities & Knights' event die, which lands behind the other two), each
 //     { keys: [{ t seconds, pos:[x,y,z], quat:[x,y,z,w] }] }
 //   faceUp(quat) -> the number on top
 (function (root) {
@@ -72,13 +73,14 @@
     const dir = [-nx * Math.cos(swing) + nz * Math.sin(swing), -nz * Math.cos(swing) - nx * Math.sin(swing)];
     const side = [-dir[1], dir[0]];
     const reach = 4.4 + power * 4.5;
-    return [0, 1].map((i) => {
-      const off = i === 0 ? -0.34 : 0.34;
+    return o.faces.map((_, i) => {
+      const off = [-0.34, 0.34, 0][i], back = i === 2 ? 0.75 : 0;
       const start = [nx * 7 + side[0] * off, REST_Y + 2.2, nz * 7 + side[1] * off];
       let end = [start[0] + dir[0] * reach + side[0] * off * 0.6, REST_Y, start[2] + dir[1] * reach + side[1] * off * 0.6];
       // stay on the island
       const d = Math.hypot(end[0], end[2]);
       if (d > 3.6) { end = [end[0] * 3.6 / d, REST_Y, end[2] * 3.6 / d]; }
+      if (back) end = [end[0] - dir[0] * back, REST_Y, end[2] - dir[1] * back];
       // the last orientation: the rolled face up, turned any way around
       const finalQ = qmul(qaxis([0, 1, 0], r() * Math.PI * 2), qbetween(FACE[o.faces[i]], [0, 1, 0]));
       const axis = [r() - 0.5, r() - 0.5, r() - 0.5];

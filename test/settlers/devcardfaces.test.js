@@ -37,3 +37,27 @@ test('everything on the Build screen has a picture, in every player color', () =
     for (const c of COLORS) assert.ok(fs.existsSync(path.join(__dirname, '../../web/games/settlers/pad', ART.file(id, c))), `${id} ${c}`);
   }
 });
+
+test('every progress card has a picture, a name and its rules, and every track a back', () => {
+  const CITIES = require('../../web/games/settlers/js/cities.js');
+  const PROG = require('../../web/games/settlers/js/progresscards.js');
+  assert.deepEqual([...PROG.ORDER].sort(), Object.keys(CITIES.TRACK_OF).sort());
+  for (const c of PROG.ORDER) {
+    assert.ok(PROG.ART[c].length > 200, c);
+    for (const seafarers of [false, true]) for (const full of [false, true]) {
+      const h = PROG.html(c, { full, seafarers });
+      assert.ok(h.includes(PROG.CARDS[c].name) && h.includes('<p>'), c);
+      if (!seafarers) assert.doesNotMatch(h, /\bships?\b|pirate/, c);
+    }
+  }
+  for (const t of CITIES.TRACK_IDS) assert.match(PROG.back(t), /^<svg/);
+  assert.deepEqual(PROG.stacks(['spy', 'merchant', 'spy']), [{ card: 'merchant', n: 1 }, { card: 'spy', n: 2 }]);
+});
+
+test("Cities & Knights' pieces have a picture in every player color", () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const { COLORS } = require('../../web/games/settlers/js/seats.js');
+  for (const id of ['wall', 'knight', 'knight-active', 'knight-strong', 'chase', 'metropolis']) for (const c of COLORS) {
+    assert.ok(fs.existsSync(path.join(__dirname, '../../web/games/settlers/pad/pieces', `${c.replace('#', '')}-${id}.png`)), `${id} ${c}`);
+  }
+});

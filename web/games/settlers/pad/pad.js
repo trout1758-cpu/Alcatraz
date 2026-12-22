@@ -7,9 +7,11 @@
   const $ = (id) => document.getElementById(id);
   const enc = new TextEncoder(), dec = new TextDecoder();
   const { RES, COST, FISH_COST, FIGHT, RAID } = window.RULES;
-  const ICON = { wood: '🌲', brick: '🧱', wool: '🐑', grain: '🌾', ore: '⛰️' };
-  const RES_NAME = { wood: 'Wood', brick: 'Brick', wool: 'Wool', grain: 'Grain', ore: 'Ore' };
-  const DEV = window.DEVCARDS, BUILDART = window.BUILDART;
+  const { COM, COST: CITY_COST, BOARD_TASKS } = window.CITIES; // Cities & Knights: v.cities is set when it's on
+  const ALL = RES.concat(COM);
+  const ICON = { wood: '🌲', brick: '🧱', wool: '🐑', grain: '🌾', ore: '⛰️', paper: '📜', cloth: '🧵', coin: '💰' };
+  const RES_NAME = { wood: 'Wood', brick: 'Brick', wool: 'Wool', grain: 'Grain', ore: 'Ore', paper: 'Paper', cloth: 'Cloth', coin: 'Coin' };
+  const DEV = window.DEVCARDS, PROG = window.PROGRESSCARDS, BUILDART = window.BUILDART;
   const PIECE = { road: 'road', settlement: 'settlement', city: 'city', robber: 'robber', ship: 'ship', bridge: 'bridge', camel: 'camel' };
   // what fish buy: name and what happens
   const FISH = {
@@ -20,18 +22,18 @@
     dev: ['A development card', 'You can play it from your next turn.'],
   };
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const total = (c) => RES.reduce((n, r) => n + ((c && c[r]) || 0), 0);
+  const total = (c) => ALL.reduce((n, r) => n + ((c && c[r]) || 0), 0);
   const zero = () => ({ wood: 0, brick: 0, wool: 0, grain: 0, ore: 0 });
 
   const S = {
     ws: null, lastMsg: 0, rejected: false, joined: false,
     m: null,          // the last lobby or state message
-    sheet: null,      // what the middle shows instead of the action tiles: 'build', 'cards', 'trade' or 'fish'
+    sheet: null,      // what the middle shows instead of the action tiles: 'build', 'cards', 'trade', 'fish', 'upgrades' or 'knights'
     view: null,       // the development card opened up to read (see openViewer)
     discard: zero(),
     gold: zero(),     // gold picks (Seafarers)
     victim: null,     // steal: who
-    fishUse: null,    // the fish sheet: 'steal' or 'bank' while picking who or what
+    fishUse: null,    // the fish sheet: 'steal', 'bank' or 'deck' while picking who or what
     later: null,      // an offer put aside with Back, to look at something else first: its id
   };
 
@@ -188,7 +190,7 @@
       if (!v.mine) { S.sheet = null; closeViewer(); } // someone is waiting for an answer
     } else if (prev && answers > TR.ready(prev.view)) buzz(25);
     // something needs doing: the card being read goes back in the hand
-    const busy = (x) => !!(x && (x.view.owe || x.view.gold || x.view.phase === 'over' || (x.view.mine && ['robber', 'steal', 'roadBuilding', 'caravan'].includes(x.view.phase))));
+    const busy = (x) => !!(x && (x.view.owe || (x.view.cities && x.view.cities.task) || (x.pending && BOARD_TASKS.includes(x.pending.piece)) || x.view.gold || x.view.phase === 'over' || (x.view.mine && ['robber', 'steal', 'roadBuilding', 'caravan'].includes(x.view.phase))));
     if (S.view && busy(m) && !busy(prev)) closeViewer();
     draw();
     // a card you just bought turns over in front of you (not in the short building window, where it would be in the way)
@@ -196,6 +198,12 @@
       const had = prev.view.newDevs.slice();
       const got = v.newDevs.find((c) => { const i = had.indexOf(c); if (i < 0) return true; had.splice(i, 1); return false; });
       if (got) openViewer(got, true, true);
+    }
+    // the same for a progress card someone's roll just gave you
+    if (prev && v.cities && prev.view.cities && !busy(m)) {
+      const had = prev.view.cities.prog.concat(prev.view.cities.open);
+      const got = v.cities.prog.concat(v.cities.open).filter((c) => { const i = had.indexOf(c); if (i < 0) return true; had.splice(i, 1); return false; });
+      if (got.length) { openViewer(got[0], false, true); buzz(30); }
     }
   }
 
@@ -229,7 +237,8 @@
   const pics = {}; // file -> an address inside this page
   const asked = new Set();
   function preload(color) {
-    for (const f of BUILDART.files(color)) if (!asked.has(f)) { asked.add(f); fetchPic(f, 1000); }
+    const more = !!(S.m && S.m.view && S.m.view.cities);
+    for (const f of BUILDART.files(color, more)) if (!asked.has(f)) { asked.add(f); fetchPic(f, 1000); }
   }
   function fetchPic(f, wait) {
     fetch(f).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then((b) => {
@@ -249,16 +258,24 @@
     const rolling = v.options.roll && !v.owe && !pend && !m().rolling;
     $('tray').classList.toggle('hidden', !rolling);
     $('body').classList.toggle('rolling', !!rolling);
+    if (!!v.cities === dice[2].classList.contains('hidden')) {
+      dice[0].classList.toggle('red', !!v.cities);
+      dice[2].classList.toggle('hidden', !v.cities);
+      resetDice();
+    }
+    if (rolling && v.cities && v.cities.fixed && !thrown && !grab) v.cities.fixed.forEach((n, i) => face(dice[i], n)); // set by the Alchemist
     if (!rolling) resetDice();
     let shown = '', box = null, html = '', end = '';
     if (v.phase === 'over') { shown = 'over'; html = `<div class="box win"><h2>${v.winner === v.seat ? 'You win!' : `${esc(nameOf(v.winner))} wins!`}</h2></div>`; }
     else if (v.owe) { shown = 'owe'; box = discardBox(v); }
     else if (v.gold) { shown = 'gold'; box = goldBox(v); }
+    else if (v.cities && v.cities.task) { shown = 'task'; box = CP.taskBox(v); }
     else if (pend) { shown = 'place'; box = placeBox(v, pend); }
     else if (v.mine && v.phase === 'steal') { shown = 'steal'; box = stealBox(v); }
     else if (rolling) {
       shown = 'roll';
-      if (v.options.playable.includes('knight')) html = `<div class="pre-roll"><button class="peek" data-read="knight" aria-label="Read the knight card">${DEV.html('knight')}</button><p>A Knight may be played before rolling the dice.</p><button class="small" data-play="knight">Play Knight</button></div>`;
+      if (v.cities) html = v.cities.prog.includes('alchemist') && !v.cities.cardWhy.alchemist ? `<div class="pre-roll"><button class="peek" data-read="alchemist" aria-label="Read the Alchemist card">${PROG.html('alchemist')}</button><p>The Alchemist may be played before rolling the dice.</p><button class="small" data-read="alchemist">Play</button></div>` : '';
+      else if (v.options.playable.includes('knight')) html = `<div class="pre-roll"><button class="peek" data-read="knight" aria-label="Read the knight card">${DEV.html('knight')}</button><p>A Knight may be played before rolling the dice.</p><button class="small" data-play="knight">Play Knight</button></div>`;
     } else if (trading(v)) { shown = 'trade'; drawTrade(v); }
     else if (S.sheet === 'fish') { shown = 'fish'; box = fishBox(v); }
     if (shown !== 'trade') { tradeKey = null; if (box) fillWith(p, box); else fill(p, html); }
@@ -268,10 +285,12 @@
       // between turns: only what can be built now, and the way out. Once everyone who could
       // build has skipped (or finished), the next turn starts without waiting out the clock.
       shown = 'window';
-      fill(main, buildScreen(v, true));
+      fill(main, buildScreen(v, true) + (v.cities ? CP.upgrades(v) : ''));
       end = `<button class="big" data-do="pass">${v.builtInWindow ? 'Done' : 'Skip'}</button>`;
     } else if (S.sheet === 'build') { shown = 'build'; fill(main, buildScreen(v)); }
-    else if (S.sheet === 'cards') { shown = 'cards'; fill(main, cardsScreen(v)); }
+    else if (S.sheet === 'cards') { shown = 'cards'; fill(main, v.cities ? CP.cardsScreen(v) : cardsScreen(v)); }
+    else if (S.sheet === 'upgrades' && v.cities) { shown = 'upgrades'; fill(main, CP.upgradesScreen(v)); }
+    else if (S.sheet === 'knights' && v.cities) { shown = 'knights'; fill(main, CP.knightsScreen(v)); }
     else {
       shown = 'home';
       fill(main, homeScreen(v));
@@ -308,18 +327,28 @@
     if (b && trading(S.m.view)) TR.tapHand(S.m.view, b.dataset.res);
   });
 
+  // ---- Cities & Knights: cities.js draws its screens ----------------------------------------
+  const CP = CITIESPAD.create({
+    act, send, buzz, esc, who, nameOf, total,
+    redraw: () => draw(), nav: (t) => nav(t), art: (id) => BUILDART.html(id, m().you.color, pics),
+    chips: (cost, hand) => costChips(cost, hand), resourceRow: (...a) => resourceRow(...a), steppers: (...a) => steppers(...a), pips: (n) => pips(n),
+  });
+
   // ---- the action tiles --------------------------------------------------------------
   const busy = (v) => !!m().pending || !!m().rolling || !!v.owe || v.phase !== 'main' || !v.mine;
   // why nothing can be done with a tile right now
   const notNow = (v) => (m().rolling ? 'The dice are still rolling.' : !v.mine ? 'It’s not your turn.' : v.phase === 'roll' ? 'Roll the dice first.' : 'Finish what you are doing first.');
   const canTrade = (v) => !m().pending && !m().rolling && !v.owe && !!TR.mode(v);
   function homeScreen(v) {
-    const cards = v.devs.length + v.newDevs.length;
-    const wait = v.mine && v.phase === 'discard' ? 'Waiting for others to give back cards' : v.phase === 'gold' ? 'Waiting for gold to be picked' : '';
+    const cards = v.cities ? v.cities.prog.length + v.cities.open.length : v.devs.length + v.newDevs.length;
+    const others = v.cities ? v.cities.waiting.filter((k) => k !== v.seat) : [];
+    const wait = v.mine && v.phase === 'discard' ? 'Waiting for others to give back cards' : v.phase === 'gold' ? (v.cities ? 'Waiting for cards to be picked' : 'Waiting for gold to be picked') : others.length ? `Waiting for ${esc(nameOf(others[0]))}` : '';
     const tiles = [
       { id: 'build', art: 'settlement', label: 'Build', on: true },
       { id: 'trade', art: 'trade', label: 'Trade', on: canTrade(v), n: TR.mode(v) === 'reply' ? 1 : TR.ready(v) },
-      { id: 'cards', art: 'dev', label: 'Dev Cards', on: true, n: cards },
+      { id: 'cards', art: v.cities ? 'progress' : 'dev', label: v.cities ? 'Cards' : 'Dev Cards', on: true, n: cards },
+      v.cities && { id: 'upgrades', art: 'metropolis', label: 'Upgrades', on: true },
+      v.cities && { id: 'knights', art: 'knight', label: 'Knights', on: true },
       v.expansions.fishermen && { id: 'fish', art: 'fish', label: 'Fish', on: !busy(v) && (v.options.fish.length > 0 || v.boot), n: v.fish },
     ].filter(Boolean);
     return `${wait ? `<p class="wait-line">${wait}</p>` : ''}<div class="tiles n${tiles.length}">${tiles.map((t) =>
@@ -339,13 +368,14 @@
       piece('settlement', 'Settlement', 1),
       piece('city', 'City', 2),
       !between && x.rivers && piece('bridge', 'Bridge', 0),
-      { id: 'dev', label: 'Dev Card', cost: COST.dev, worth: '0 or 1 point', left: `${v.devLeft} left`, on: o.buyDev, why: devWhy },
+      x.cities && !between && { id: 'wall', label: 'City wall', cost: CITY_COST.wall, worth: 'Hold 2 more', left: `${v.pieces.wall} left`, on: !v.cities.why.wall, why: v.cities.why.wall },
+      !x.cities && { id: 'dev', label: 'Dev Card', cost: COST.dev, worth: '0 or 1 point', left: `${v.devLeft} left`, on: o.buyDev, why: devWhy },
       !between && v.seafarers && { id: 'moveShip', label: 'Move ship', cost: null, worth: 'Once a turn', left: '', on: o.moveShip && !busy(v), why: o.moveWhy },
       !between && x.raids && { id: 'fight', label: 'Fight raiders', cost: FIGHT, worth: `${RAID.trophies} for 1 point`, left: `${v.trophies} won`, on: o.fight && !busy(v), why: o.fightWhy },
     ].filter(Boolean);
   }
   // a cost as little resource cards; the ones you don't hold yet are hollow
-  const costChips = (cost, hand) => (cost ? RES.filter((r) => cost[r]).map((r) => `<span class="chip-res ${hand[r] >= cost[r] ? `res-${r}` : 'short'}" aria-label="${cost[r]} ${r}">${cost[r] > 1 ? `<b>${cost[r]}</b>` : ''}${ICON[r]}</span>`).join('') : '<span class="free">Free</span>');
+  const costChips = (cost, hand) => (cost && total(cost) ? ALL.filter((r) => cost[r]).map((r) => `<span class="chip-res ${hand[r] >= cost[r] ? `res-${r}` : 'short'}" aria-label="${cost[r]} ${r}">${cost[r] > 1 ? `<b>${cost[r]}</b>` : ''}${ICON[r]}</span>`).join('') : '<span class="free">Free</span>');
   function buildScreen(v, between) {
     return `${between ? '' : nav('Build')}<div class="grid">${buildItems(v, between).map((it) =>
       `<button class="tile piece${it.on ? '' : ' off'}" data-build="${it.id}"${it.on ? '' : ' aria-disabled="true"'}>${BUILDART.html(it.id, m().you.color, pics)}<b>${it.label}</b>` +
@@ -361,7 +391,7 @@
   }
 
   $('body').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-open], [data-build], [data-card], [data-do], [data-play], [data-read]');
+    const b = e.target.closest('[data-open], [data-build], [data-card], [data-do], [data-play], [data-read], [data-improve], [data-man]');
     if (!b) return;
     const v = S.m.view, d = b.dataset;
     if (d.open) {
@@ -379,6 +409,11 @@
       if (!it.on) toast(it.why || notNow(v));
       else if (it.id === 'dev') { act({ t: 'buyDev' }); buzz(15); }
       else send({ t: 'want', piece: it.id });
+    } else if (d.improve) {
+      const t = v.cities.tracks.find((x) => x.track === d.improve);
+      if (t.on) { act({ t: 'improve', track: t.track }); buzz(20); } else toast(t.why || notNow(v));
+    } else if (d.man) {
+      if (v.cities.why[d.man]) toast(v.cities.why[d.man]); else send({ t: 'want', piece: d.man });
     } else if (d.card) openViewer(d.card, !!d.fresh, false, b.querySelector('.dc'));
     else if (d.play) act({ t: 'play', card: d.play });
     else if (d.read) openViewer(d.read, false, false, b.querySelector('.dc'));
@@ -389,15 +424,15 @@
   function placeBox(v, pend) {
     const box = document.createElement('div');
     box.className = 'box place';
-    const title = { setup: 'Place a settlement and a road', robber: v.seafarers ? 'Move the robber or the pirate' : 'Move the robber', moveShip: 'Move a ship', fight: 'Fight the raiders' }[pend.piece] || `Place a ${PIECE[pend.piece]}`;
-    const art = pend.piece === 'setup' ? 'settlement' : BUILDART.PICTURE[pend.piece] ? pend.piece : null;
+    const title = CP.PLACE[pend.piece] || { setup: `Place a ${pend.city ? 'city' : 'settlement'} and a road`, robber: v.seafarers ? 'Move the robber or the pirate' : 'Move the robber', moveShip: 'Move a ship', fight: 'Fight the raiders' }[pend.piece] || `Place a ${PIECE[pend.piece]}`;
+    const art = pend.piece === 'setup' ? (pend.city ? 'city' : 'settlement') : BUILDART.PICTURE[pend.piece] ? pend.piece : null;
     box.innerHTML = `${art ? BUILDART.html(art, m().you.color, pics) : ''}<h3>${title}</h3>` +
       '<div class="row"><button class="big" id="p-confirm">Confirm</button><button class="big quiet" id="p-cancel">Cancel</button></div>';
     const ok = box.querySelector('#p-confirm');
     ok.disabled = !pend.ready;
     ok.addEventListener('click', () => { S.sheet = null; send({ t: 'confirm' }); buzz(15); });
     const cancel = box.querySelector('#p-cancel');
-    const fixed = v.phase === 'setup' || pend.piece === 'robber' || pend.piece === 'camel' || v.phase === 'roadBuilding';
+    const fixed = v.phase === 'setup' || pend.piece === 'robber' || pend.piece === 'camel' || v.phase === 'roadBuilding' || BOARD_TASKS.includes(pend.piece);
     // setup pieces, the robber and free roads must be placed: Cancel only clears the spot
     cancel.textContent = fixed ? 'Clear spot' : 'Cancel';
     cancel.disabled = fixed && !pend.ready && pend.step !== 'road';
@@ -428,7 +463,7 @@
     const box = document.createElement('div');
     box.className = 'box';
     const chosen = total(S.discard);
-    box.innerHTML = `<h3>Give back ${v.owe} cards</h3><p>You have more than 7 cards. Pick ${v.owe} to give back. (${chosen} of ${v.owe})</p>`;
+    box.innerHTML = `<h3>Give back ${v.owe} cards</h3><p>${v.cities ? '' : 'You have more than 7 cards. '}Pick ${v.owe} to give back. (${chosen} of ${v.owe})</p>`;
     box.appendChild(steppers(S.discard, v.hand, () => draw()));
     const b = document.createElement('button');
     b.className = 'big';
@@ -444,7 +479,9 @@
     const box = document.createElement('div');
     box.className = 'box gold';
     const chosen = total(S.gold);
-    box.innerHTML = `<h3>Gold! Pick ${v.gold} card${v.gold === 1 ? '' : 's'}</h3><p>A gold field pays any resource you like. (${chosen} of ${v.gold})</p>`;
+    const cards = `${v.gold} card${v.gold === 1 ? '' : 's'}`;
+    box.innerHTML = v.cities && v.cities.aqueduct ? `<h3>Aqueduct: pick ${cards}</h3><p>Take any resource from the bank. (${chosen} of ${v.gold})</p>`
+      : `<h3>Gold! Pick ${cards}</h3><p>A gold field pays any resource you like. (${chosen} of ${v.gold})</p>`;
     const cap = {};
     for (const r of RES) cap[r] = Math.min(v.bank[r], S.gold[r] + v.gold - chosen);
     box.appendChild(steppers(S.gold, cap, () => draw(), true));
@@ -499,7 +536,7 @@
   function steppers(into, max, changed, quiet) {
     const wrap = document.createElement('div');
     wrap.className = 'steps';
-    for (const r of RES) {
+    for (const r of max ? ALL.filter((x) => x in max && (max[x] || into[x] || (!COM.includes(x) && !('paper' in max)))) : RES) {
       const row = document.createElement('div');
       row.className = `step res-${r}`;
       const cap = max ? max[r] : 19;
@@ -509,11 +546,11 @@
       minus.disabled = !into[r];
       minus.addEventListener('click', () => { into[r]--; changed(); });
       const n = document.createElement('b');
-      n.textContent = into[r];
+      n.textContent = into[r] || 0;
       const plus = document.createElement('button');
       plus.textContent = '+';
-      plus.disabled = into[r] >= cap;
-      plus.addEventListener('click', () => { into[r]++; changed(); });
+      plus.disabled = (into[r] || 0) >= cap;
+      plus.addEventListener('click', () => { into[r] = (into[r] || 0) + 1; changed(); });
       row.append(minus, n, plus);
       wrap.appendChild(row);
     }
@@ -537,7 +574,7 @@
       h.appendChild(x);
       box.appendChild(h);
     };
-    head(S.fishUse === 'steal' ? 'Take a card from…' : S.fishUse === 'bank' ? 'Which card?' : `Spend fish (you have ${v.fish} 🐟)`);
+    head(S.fishUse === 'steal' ? 'Take a card from…' : S.fishUse === 'bank' ? 'Which card?' : S.fishUse === 'deck' ? 'Which deck?' : `Spend fish (you have ${v.fish} 🐟)`);
     const spend = (a) => { act(Object.assign({ t: 'fish' }, a)); buzz(20); S.fishUse = null; S.sheet = null; draw(); };
     const col = document.createElement('div');
     col.className = 'col';
@@ -550,12 +587,15 @@
       col.appendChild(b);
     };
     if (S.fishUse === 'bank') box.appendChild(resourceRow((r) => v.bank[r] > 0, (r) => spend({ use: 'bank', res: r })));
-    else if (S.fishUse === 'steal') {
+    else if (S.fishUse === 'deck') {
+      for (const t of window.CITIES.TRACK_IDS) button(`<b>${window.CITIES.TRACKS[t].name}</b>`, true, () => spend({ use: 'dev', deck: t }));
+    } else if (S.fishUse === 'steal') {
       for (const x of v.options.fishFrom) button(`<span>${who(x.seat)} <small>${x.cards} card${x.cards === 1 ? '' : 's'}</small></span>`, true, () => spend({ use: 'steal', victim: x.seat }));
     } else {
       for (const u of Object.keys(FISH)) {
-        button(`<b>${FISH_COST[u]} 🐟  ${FISH[u][0]}</b><small>${FISH[u][1]}</small>`, v.options.fish.includes(u), () => {
-          if (u === 'steal' || u === 'bank') { S.fishUse = u; draw(); } else spend({ use: u });
+        const says = u === 'dev' && v.cities ? ['A progress card', 'From the deck you pick.'] : FISH[u];
+        button(`<b>${FISH_COST[u]} 🐟  ${says[0]}</b><small>${says[1]}</small>`, v.options.fish.includes(u), () => {
+          if (u === 'steal' || u === 'bank' || (u === 'dev' && v.cities)) { S.fishUse = u === 'dev' ? 'deck' : u; draw(); } else spend({ use: u });
         });
       }
       if (v.boot) {
@@ -567,14 +607,14 @@
     return box;
   }
 
-  // a row of the five resources to tap
-  function resourceRow(enabled, picked) {
+  // a row of the five resources (or the kinds given) to tap; counts: how many of each are chosen
+  function resourceRow(enabled, picked, kinds, counts) {
     const row = document.createElement('div');
     row.className = 'pickrow';
-    for (const r of RES) {
+    for (const r of kinds || RES) {
       const b = document.createElement('button');
       b.className = `pick res-${r}`;
-      b.innerHTML = `<span class="ic">${ICON[r]}</span><small>${RES_NAME[r]}</small>`;
+      b.innerHTML = `<span class="ic">${ICON[r]}</span><small>${RES_NAME[r]}</small>${counts && counts[r] ? `<b>${counts[r]}</b>` : ''}`;
       b.disabled = !enabled(r);
       b.addEventListener('click', () => picked(r));
       row.appendChild(b);
@@ -586,14 +626,18 @@
   function drawHand(v) {
     // while trading, the cards laid on the table have left the hand, and a tap lays another
     const h = trading(v) ? TR.hand(v) : { left: v.hand, badge: {}, tap: false }, tag = h.tap ? 'button' : 'div';
-    fill($('hand'), RES.map((r) => `<${tag} class="card res-${r} ${h.left[r] ? '' : 'none'}"${h.tap ? ` data-res="${r}"` : ''}><span class="ic">${ICON[r]}</span><b>${h.left[r]}</b><small>${RES_NAME[r]}</small>${h.badge[r] ? `<span class="rate">${h.badge[r]}</span>` : ''}</${tag}>`).join(''));
+    const card = (r) => `<${tag} class="card res-${r} ${h.left[r] ? '' : 'none'}"${h.tap ? ` data-res="${r}"` : ''}><span class="ic">${ICON[r]}</span><b>${h.left[r]}</b><small>${RES_NAME[r]}</small>${h.badge[r] ? `<span class="rate">${h.badge[r]}</span>` : ''}</${tag}>`;
+    // the commodities stand in a smaller row under the resources
+    fill($('hand'), RES.map(card).join('') + (v.cities ? `<div class="coms">${COM.map(card).join('')}</div>` : ''));
     // fish, coins, captured raiders and the old boot
     const x = v.expansions, goods = [];
     const good = (text, says) => goods.push(`<span class="good" aria-label="${says}">${text}</span>`);
+    if (v.cities) goods.push(CP.strip(v));
     if (x.rivers) good(`🪙 ${v.coins}`, `${v.coins} coins`);
     if (x.raids) good(`🪓 ${v.trophies}`, `${v.trophies} raiders captured`);
     if (v.boot) good('🥾 Old boot', 'You have the old boot: 1 more point to win');
-    if (v.win !== 10) good(`🏆 ${v.win} to win`, `${v.win} points to win`);
+    if (v.win !== 10 && !v.cities) good(`🏆 ${v.win} to win`, `${v.win} points to win`);
+    $('goods').classList.toggle('tight', !!v.cities && goods.length > 1); // more to show: the words give way to signs
     $('goods').innerHTML = goods.join('');
   }
 
@@ -614,7 +658,7 @@
 
   function drawViewer(v) {
     if (!S.view) return;
-    const list = DEV.stacks(v.devs, v.newDevs);
+    const list = v.cities ? CP.list(v).map((c) => Object.assign(c, { fresh: false })) : DEV.stacks(v.devs, v.newDevs);
     // the card may have just turned from new to playable, or be gone
     const now = list.find((c) => c.card === S.view.card && c.fresh === S.view.fresh) || list.find((c) => c.card === S.view.card);
     if (!now) { closeViewer(); return; }
@@ -624,8 +668,8 @@
     const key = JSON.stringify([now, v.seafarers]);
     if (key !== viewKey) {
       viewKey = key;
-      const card = DEV.html(now.card, { full: true, n: now.n, fresh: now.fresh, seafarers: v.seafarers });
-      $('viewer-card').innerHTML = S.view.reveal ? `<span class="dc-flip">${card}${DEV.back()}</span>` : card;
+      const card = (v.cities ? PROG : DEV).html(now.card, { full: true, n: now.n, fresh: now.fresh, seafarers: v.seafarers });
+      $('viewer-card').innerHTML = S.view.reveal ? `<span class="dc-flip">${card}${v.cities ? PROG.back(window.CITIES.TRACK_OF[now.card]) : DEV.back()}</span>` : card;
       S.view.reveal = false;
     }
     drawViewerFoot(v);
@@ -633,7 +677,8 @@
 
   // why the card in the middle can't be played right now
   function whyNot(v, card, fresh) {
-    if (card === 'victoryPoint') return 'This card is counted automatically. It is never played.';
+    if (card === 'victoryPoint' || (v.cities && v.cities.open.includes(card))) return 'This card is counted automatically. It is never played.';
+    if (v.cities) return v.cities.cardWhy[card];
     if (fresh) return 'Purchased this turn. This card may be played from your next turn.';
     if (!v.mine || v.phase === 'special') return 'This card may only be played during your turn.';
     if (v.phase === 'roll' && card !== 'knight') return 'Roll the dice before playing this card.';
@@ -643,9 +688,9 @@
 
   function drawViewerFoot(v) {
     const { card, fresh, pick } = S.view;
-    const can = !fresh && v.options.playable.includes(card);
+    const can = v.cities ? v.cities.prog.includes(card) && !v.cities.cardWhy[card] && !m().rolling : !fresh && v.options.playable.includes(card);
     if (!can) S.view.pick = null;
-    const key = JSON.stringify([card, fresh, can, S.view.pick, v.bank, can ? '' : whyNot(v, card, fresh)]);
+    const key = JSON.stringify([card, fresh, can, S.view.pick, v.bank, v.cities && v.cities.aim[card], v.cities && v.hand, can ? '' : whyNot(v, card, fresh)]);
     if (key === footKey) return;
     footKey = key;
     const foot = $('viewer-foot');
@@ -657,15 +702,20 @@
       b.addEventListener('click', fn);
       foot.appendChild(b);
     };
-    const play = (a) => { act(Object.assign({ t: 'play', card }, a)); buzz(20); S.sheet = null; closeViewer(); draw(); };
+    const play = (a) => { act(Object.assign({ t: v.cities ? 'progress' : 'play', card }, a)); buzz(20); S.sheet = null; closeViewer(); draw(); };
     if (!can) { line(whyNot(v, card, fresh)); return; }
     if (!pick) {
       button('Play', 'big', () => {
+        // a progress card aimed at the board is placed there; some ask for a player or a card first
+        if (v.cities && CP.onBoard(card)) { send({ t: 'want', piece: card }); buzz(20); S.sheet = null; closeViewer(); draw(); return; }
+        if (v.cities && CP.ASKS.includes(card)) { S.view.pick = {}; drawViewerFoot(S.m.view); return; }
         if (card === 'yearOfPlenty' || card === 'monopoly') { S.view.pick = []; drawViewerFoot(S.m.view); } else play({});
       });
       return;
     }
-    if (card === 'monopoly') {
+    if (v.cities) {
+      CP.ask(v, card, pick, foot, play, () => { footKey = null; drawViewerFoot(S.m.view); });
+    } else if (card === 'monopoly') {
       line('Select 1 resource to collect from every other player.');
       foot.appendChild(resourceRow(() => true, (r) => play({ res: r })));
     } else {
@@ -689,9 +739,10 @@
 
   // ---- the dice: drag them around, shake, and flick them up off the top -----------------
   const tray = $('tray');
-  const dice = [$('die-a'), $('die-b')];
+  const dice = [$('die-a'), $('die-b'), $('die-c')]; // (the third: Cities & Knights' event die)
   const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
-  function face(d, n) { d.innerHTML = Array.from({ length: 9 }, (_, i) => `<i class="${PIPS[n].includes(i) ? 'on' : ''}"></i>`).join(''); }
+  const pips = (n) => Array.from({ length: 9 }, (_, i) => `<i class="${PIPS[n].includes(i) ? 'on' : ''}"></i>`).join('');
+  function face(d, n) { d.innerHTML = pips(n); }
   face(dice[0], 5);
   face(dice[1], 3);
   let grab = null, thrown = false;
@@ -699,7 +750,8 @@
     grab = null;
     thrown = false;
     tray.classList.remove('flying');
-    dice.forEach((d, i) => { d.style.transform = `translate(${i ? 34 : -34}px, 0) rotate(${i ? 12 : -8}deg)`; });
+    const three = !dice[2].classList.contains('hidden');
+    dice.forEach((d, i) => { d.style.transform = three ? `translate(${(i - 1) * 88}px, ${i === 1 ? 6 : 0}px) rotate(${[-8, 6, 12][i]}deg)` : `translate(${i ? 34 : -34}px, 0) rotate(${i ? 12 : -8}deg)`; });
   }
   resetDice();
   tray.addEventListener('pointerdown', (e) => {
@@ -720,8 +772,7 @@
     if (dir && dir !== grab.lastDir && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) > 4) {
       grab.lastDir = dir;
       grab.shakes++;
-      face(dice[0], 1 + Math.floor(Math.random() * 6));
-      face(dice[1], 1 + Math.floor(Math.random() * 6));
+      if (!(S.m.view.cities && S.m.view.cities.fixed)) for (const d of dice.slice(0, 2)) face(d, 1 + Math.floor(Math.random() * 6));
       buzz(8);
     }
     moveDice(e.clientX, e.clientY);
@@ -731,6 +782,7 @@
     const spin = (grab.shakes * 37) % 360;
     dice[0].style.transform = `translate(${dx - 30}px, ${dy}px) rotate(${spin - 8}deg)`;
     dice[1].style.transform = `translate(${dx + 30}px, ${dy + 6}px) rotate(${-spin + 14}deg)`;
+    dice[2].style.transform = `translate(${dx - 4}px, ${dy + 74}px) rotate(${spin + 5}deg)`;
   }
   const release = (e) => {
     if (!grab || e.pointerId !== grab.id) return;
@@ -753,6 +805,7 @@
     const dx = at.x - g.cx + angle * 240;
     dice[0].style.transform = `translate(${dx - 30}px, -110vh) rotate(${520 + Math.random() * 200}deg)`;
     dice[1].style.transform = `translate(${dx + 30}px, -112vh) rotate(${-480 - Math.random() * 200}deg)`;
+    dice[2].style.transform = `translate(${dx}px, -106vh) rotate(${420 + Math.random() * 200}deg)`;
     buzz(30);
     send({ t: 'throw', power, angle });
     catchDropped();
@@ -767,6 +820,7 @@
     tray.classList.add('flying');
     dice[0].style.transform = 'translate(-30px, -110vh) rotate(560deg)';
     dice[1].style.transform = 'translate(30px, -112vh) rotate(-520deg)';
+    dice[2].style.transform = 'translate(0, -106vh) rotate(440deg)';
     send({ t: 'throw', power: 0.6, angle: 0 });
     catchDropped();
   });
