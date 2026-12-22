@@ -9,6 +9,7 @@
 // While a scene plays it borrows the camera (camera.hold / takeBack) and asks the
 // referee to hold the CPUs, so nobody's move happens off screen.
 import * as THREE from '../vendor/three.module.min.js';
+import { woodMaterial, grained } from './grain.js';
 import { TILE_H, PIECE_Y } from './island.js';
 import { shape } from './pieces.js';
 
@@ -74,10 +75,11 @@ const KNIGHT = {
   spear: new THREE.CylinderGeometry(0.007, 0.007, 0.42, 5),
   tip: new THREE.ConeGeometry(0.016, 0.05, 5),
 };
+for (const k of ['body', 'head', 'shield']) KNIGHT[k] = grained(KNIGHT[k]);
 const METAL = new THREE.MeshStandardMaterial({ color: '#d9d4c4', roughness: 0.35, metalness: 0.6 });
 const POLE = new THREE.MeshStandardMaterial({ color: '#7a5634', roughness: 0.8 });
 function knight(color) {
-  const wood = new THREE.MeshStandardMaterial({ color, roughness: 0.6 });
+  const wood = woodMaterial(color);
   const g = new THREE.Group();
   const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
   add(KNIGHT.body, wood, 0, 0, 0);

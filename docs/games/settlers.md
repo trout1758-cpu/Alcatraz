@@ -18,7 +18,7 @@ A tabletop island trading game for **3 or 4 players** (or **5 or 6** with the 5â
 - **Your badge** sits on your edge of the tablet: your points, how many cards and development cards you hold, and the longest road / largest army if you have them. It glows on your turn.
 - **Roll** by picking up the dice on your phone: drag them around, give them a shake, and flick them up off the top of the screen. They tumble onto the tablet from your side. (There's a small **Or tap to roll** button too.) What each player earns floats up from their badge.
 - **Setting up:** on your setup turns, tap a glowing corner for your settlement, then one of the glowing roads next to it, and press **Confirm** once on your phone for both. **Clear spot** lets you pick a different corner.
-- **Your phone** keeps your resource cards across the top at all times. Under them are three tiles, **Build**, **Trade** and **Dev Cards** (and **Fish** with Fishermen), and **End turn** on its own at the bottom. A tile changes the middle of the screen to that action; the arrow goes back.
+- **Your phone** keeps your resource cards across the top at all times. Under them, side by side, are **Build**, **Trade** and **Dev Cards** (two by two with **Fish**, with Fishermen), and **End turn** on its own at the bottom. A tile changes the middle of the screen to that action; the arrow goes back.
 - **Build** lists everything you can build in two columns, each with a picture of the real 3D piece in your color, what it costs (hollow resources are ones you're short of), the points it's worth and how many you have left. Tap one and its spots glow on the tablet: tap a spot (a see-through piece appears), then press **Confirm** on your phone. The cards are taken for you. Anyone can tap the tablet, but only your own phone can confirm.
 - **Trade** by laying cards on a table with two sides, *You give* and *You get*. Tap your own cards at the top to give them, tap **Cards you want** to ask for them, and tap a card on the table to take it back. Then pick who to trade with:
   - *Players* (everyone, until you untap some): **Send offer** puts it on their phones and over your badge on the tablet. They **Accept**, **Decline**, or **Counter** by changing the cards on the same table. The answers come in under your offer; press **Trade** next to the one you like, which ends that round of offers. If everyone declines, **Change offer** brings your cards back to the table.
@@ -84,13 +84,14 @@ web/games/settlers/
   js/devcards.js, css/devcards.css   the development cards' art, words and look (phone and tablet)
   js/buildart.js               the pictures on the phone's action tiles and Build screen
   js/view/                     three.js island, pieces, camera, dice, overlay, sounds
+  js/view/grain.js             the painted-wood texture on every playing piece
   js/view/cutscene.js          the cutscenes (incl. Seafarers' discovery and pirate): borrows the camera, holds the CPUs, tap to skip
   js/vendor/three.module.min.js   three.js 0.187.0 (MIT, see LICENSE-three.txt)
   pad/                         the phone page
   pad/trade.js, trade.css      the trading table on the phone (its rules are tested in tradepanel.test.js)
-  pad/pieces/                  photographs of the 3D pieces in every player color, made by tools/settlers/piece-pictures.js
+  pad/pieces/                  photographs of the 3D pieces on their own, in every player color, made by tools/settlers/piece-pictures.js
 ```
 
-After changing a piece's model, the terrain or the player colors, run `node tools/settlers/piece-pictures.js` (needs Playwright) to take the pictures again.
+After changing a piece's model, its texture or the player colors, run `node tools/settlers/piece-pictures.js` (needs Playwright) to take the pictures again.
 
 Run the tests with `node --test test/*/*.test.js`.

@@ -6,6 +6,7 @@
 // and the pirate's black ship, which glides from tile to tile.
 import * as THREE from '../vendor/three.module.min.js';
 import { TILE_H, PIECE_Y } from './island.js';
+import { woodMaterial, grained } from './grain.js';
 
 const roofGeo = (w, d, h) => {
   // a pitched roof: a triangular prism
@@ -74,24 +75,24 @@ const GEO = {
   pennant: (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, -0.04, 0, 0.07, -0.02, 0], 3)); g.computeVertexNormals(); return g; })(),
 };
 
+// every wooden part gets its grain (the raised corners' normals stay as they were)
+for (const k of Object.keys(GEO)) if (!['shade', 'sail', 'pennant', 'door', 'helm', 'axe', 'horn'].includes(k)) GEO[k] = grained(GEO[k], { roof: 2, hallRoof: 2, pawnHead: 1 }[k]);
+
 const woods = new Map();
 function wood(color, ghost) {
   const key = color + (ghost ? 'g' : '');
   if (!woods.has(key)) {
-    woods.set(key, new THREE.MeshStandardMaterial({
-      color, roughness: 0.6, metalness: 0.02,
-      transparent: !!ghost, opacity: ghost ? 0.5 : 1, depthWrite: !ghost,
-    }));
+    woods.set(key, ghost ? new THREE.MeshStandardMaterial({ color, roughness: 0.6, transparent: true, opacity: 0.5, depthWrite: false }) : woodMaterial(color));
   }
   return woods.get(key);
 }
 const DOOR = new THREE.MeshStandardMaterial({ color: '#3a2a1c', roughness: 0.8 });
 const CANVAS = new THREE.MeshStandardMaterial({ color: '#f3ead2', roughness: 0.9, side: THREE.DoubleSide });
 const BLACK_SAIL = new THREE.MeshStandardMaterial({ color: '#1c1c20', roughness: 0.9, side: THREE.DoubleSide });
-const PIRATE_HULL = new THREE.MeshStandardMaterial({ color: '#2f2a28', roughness: 0.55 });
-const CAMEL = new THREE.MeshStandardMaterial({ color: '#c99a5b', roughness: 0.8 });
+const PIRATE_HULL = woodMaterial('#3a3330');
+const CAMEL = woodMaterial('#d3a464', { roughness: 0.7 });
 const RUG = new THREE.MeshStandardMaterial({ color: '#b8322a', roughness: 0.9 });
-const RAIDER = new THREE.MeshStandardMaterial({ color: '#7d2f22', roughness: 0.6 });
+const RAIDER = woodMaterial('#8a3526');
 const IRON = new THREE.MeshStandardMaterial({ color: '#8b9096', roughness: 0.4, metalness: 0.5 });
 const HORN = new THREE.MeshStandardMaterial({ color: '#efe3c8', roughness: 0.7 });
 const GHOST_ROBBER = new THREE.MeshStandardMaterial({ color: '#2b2b30', transparent: true, opacity: 0.45, depthWrite: false });
@@ -166,7 +167,7 @@ export function createPieces(world, island, fx) {
   const ghosts = [{ obj: null, key: '' }, { obj: null, key: '' }]; // setup shows a settlement and a road
 
   const robber = new THREE.Group();
-  const dark = new THREE.MeshStandardMaterial({ color: '#2b2b30', roughness: 0.45 });
+  const dark = woodMaterial('#4b4b53', { roughness: 0.42 });
   const body = new THREE.Mesh(GEO.pawnBody, dark); body.castShadow = true;
   const head = new THREE.Mesh(GEO.pawnHead, dark); head.position.y = 0.5; head.castShadow = true;
   robber.add(body, head);
