@@ -3,6 +3,8 @@
 // rob the leader, and answer trade offers (they never make offers themselves).
 // With the Traders & Barbarians boxes ticked they bridge rivers, spend fish and coins,
 // send camels past their own buildings and capture raiders on their tiles.
+// With Cities & Knights they improve cities, keep knights against the barbarians and play
+// their progress cards.
 // With Seafarers they also sail ships toward new islands and the fog, and pick gold.
 //   next(state, seat)          one action for RULES.apply, or null if nothing to do
 //   answer(state, seat, offer) 'accept' | 'decline'
@@ -15,10 +17,11 @@
   const RULES = root.RULES || (typeof require === 'function' ? require('./rules.js') : null);
   const G = (s) => BOARD.graph(s.board.size);
   const RES = RULES.RES;
+  const { CK, CITIES } = RULES;
 
   const PIPS = { 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1 };
   const resOf = (s, h) => BOARD.RESOURCE_OF[s.board.terrain[h]];
-  const total = (hand) => RES.reduce((n, r) => n + hand[r], 0);
+  const total = (hand) => RULES.KINDS.reduce((n, r) => n + (hand[r] || 0), 0);
   const sea = (s) => !!(s.expansions && s.expansions.seafarers);
   const land = (s, h) => BOARD.isLand(s.board.terrain[h]);
   const onLand = (s, v) => G(s).vertices[v].hexes.some((h) => land(s, h));
@@ -54,6 +57,7 @@
       if (!r) continue;
       const p = PIPS[s.board.tokens[h]] || 0;
       val += h === s.board.robber || RULES.overrun(s, h) ? p / 2 : p;
+      if (on(s, 'cities') && CITIES.FROM[s.board.terrain[h]]) val += 0.15 * p; // a city there pays a commodity
       if (!inc[r] && !kinds.has(r)) val += 1.5;
       kinds.add(r);
     }
@@ -78,7 +82,7 @@
     return val;
   }
 
-  const open = (s, v) => !s.buildings[v] && onLand(s, v) && G(s).vertices[v].adj.every((a) => !s.buildings[a]);
+  const open = (s, v) => !s.buildings[v] && !(s.men && s.men[v]) && onLand(s, v) && G(s).vertices[v].adj.every((a) => !s.buildings[a]);
   function sameIsland(s, a, b) {
     const seen = new Set([a]);
     const queue = [a];
@@ -103,7 +107,7 @@
     const edges = RULES.spots(s, seat, kind);
     if (!edges.length) return null;
     // corners within a few steps of the new road's far end
-    const blocked = (v) => s.buildings[v] && s.buildings[v].seat !== seat;
+    const blocked = (v) => (s.buildings[v] && s.buildings[v].seat !== seat) || CK.barred(s, seat, v);
     const reachVal = (start) => {
       let bestVal = 0;
       const seen = new Map([[start, 0]]);
@@ -137,7 +141,7 @@
     if (!sea(s) || !s.seats[seat].pieces.ship) return null;
     const edges = RULES.spots(s, seat, 'ship');
     if (!edges.length) return null;
-    const blocked = (v) => s.buildings[v] && s.buildings[v].seat !== seat;
+    const blocked = (v) => (s.buildings[v] && s.buildings[v].seat !== seat) || CK.barred(s, seat, v);
     const reachVal = (start) => {
       let bestVal = 0;
       const seen = new Map([[start, 0]]);
@@ -213,6 +217,8 @@
     // throw away what the goal doesn't need first, biggest piles first
     const spare = RES.map((r) => [r, p.hand[r] - Math.min(p.hand[r], keep[r] || 0)]).sort((a, b) => b[1] - a[1]);
     for (const [r, k] of spare) for (let i = 0; i < k; i++) row.push(r);
+    // (commodities go after what's spare, the ones it holds fewest of first)
+    if (on(s, 'cities')) for (const c of CITIES.COM.slice().sort((a, b) => p.hand[a] - p.hand[b])) for (let i = 0; i < p.hand[c]; i++) row.push(c);
     for (const r of RES) for (let i = 0; i < Math.min(p.hand[r], keep[r] || 0); i++) row.push(r);
     const cards = {};
     for (const r of row.slice(0, s.owed[seat])) cards[r] = (cards[r] || 0) + 1;
@@ -294,6 +300,9 @@
     if (!wants.length) return null;
     const rates = RULES.rates(s, seat);
     const need = RULES.COST[g];
+    // (commodities only when there are more than the next improvement takes)
+    const over = on(s, 'cities') ? CITIES.TRACK_IDS.filter((x) => { const c = CITIES.TRACKS[x].com; return p.hand[c] >= rates[c] + Math.min(p.levels[x] + 1, 3) || (p.levels[x] >= 5 && p.hand[c] >= rates[c]); }) : [];
+    if (over.length) return { t: 'bankTrade', give: CITIES.TRACKS[over[0]].com, get: wants[0] };
     const give = best(RES.filter((r) => !miss[r] && p.hand[r] - (need[r] || 0) >= rates[r]), (r) => p.hand[r] - (need[r] || 0) - rates[r]);
     if (!give) return null;
     return { t: 'bankTrade', give, get: wants[0] };
@@ -326,7 +335,7 @@
     if (o.fish.length) {
       const robbed = G(s).hexes[s.board.robber].vertices.some((v) => s.buildings[v] && s.buildings[v].seat === seat);
       if (o.fish.includes('robber') && robbed && (PIPS[s.board.tokens[s.board.robber]] || 0) >= 3) return { t: 'fish', use: 'robber' };
-      if (o.fish.includes('dev')) return { t: 'fish', use: 'dev' };
+      if (o.fish.includes('dev')) return { t: 'fish', use: 'dev', deck: on(s, 'cities') ? CITIES.TRACK_IDS.find((d) => s.prog[d].length) : undefined };
       if (o.fish.includes('road') && g === 'road' && short) return { t: 'fish', use: 'road' };
       if (o.fish.includes('bank') && want && short === 1) return { t: 'fish', use: 'bank', res: want };
     }
@@ -343,11 +352,136 @@
     return null;
   }
 
+  // ---- Cities & Knights ------------------------------------------------------------------
+  // the track worth paying for now: the one furthest along
+  function improvement(s, seat) {
+    const can = CITIES.TRACK_IDS.filter((x) => !CK.improveWhy(s, seat, x));
+    return can.length ? { t: 'improve', track: best(can, (x) => s.seats[seat].levels[x]) } : null;
+  }
+  // are the barbarians near, and too strong for the knights standing ready?
+  const danger = (s) => s.ship >= 3 && CK.defence(s) < CK.barbarians(s);
+  // whose corner a knight should stand on: along the road, in the others' way, not where this
+  // seat would build
+  const post = (s, seat, v) => 6 - Math.min(6, open(s, v) ? cornerValue(s, seat, v) : 0) + G(s).vertices[v].edges.filter((e) => s.roads[e] !== undefined && s.roads[e] !== seat).length * 2
+    + (G(s).vertices[v].hexes.includes(s.board.robber) ? 2 : 0);
+  const robbed = (s, seat) => G(s).hexes[s.board.robber].vertices.some((v) => s.buildings[v] && s.buildings[v].seat === seat);
+
+  function knightMove(s, seat, g) {
+    const p = s.seats[seat], hand = p.hand;
+    const spots = (k) => RULES.spots(s, seat, k);
+    const can = (k) => Object.entries(CITIES.COST[k]).every(([r, n]) => hand[r] >= n) && spots(k).length > 0;
+    // spending on knights must not set the plan back, unless they are needed now
+    const spare = (k) => { const after = Object.assign({}, hand); for (const [r, n] of Object.entries(CITIES.COST[k])) after[r] -= n; return gap(after, g) === gap(hand, g); };
+    const mine = CK.men(s, seat), cities = CK.cities(s, seat).length;
+    if (robbed(s, seat) && spots('chase').length) return { t: 'chase', v: spots('chase')[0] };
+    const need = danger(s) && CK.strength(s, seat) < Math.max(1, cities);
+    if (can('activate') && (need || (s.ship >= 2 && spare('activate')))) return { t: 'activate', v: best(spots('activate'), (v) => s.men[v].level) };
+    if (can('knight') && mine.length < Math.min(4, cities + 1) && (need || spare('knight') || mine.length === 0)) return { t: 'hire', v: best(spots('knight'), (v) => post(s, seat, v)) };
+    if (can('strengthen') && (need || spare('strengthen')) && mine.length) return { t: 'strengthen', v: best(spots('strengthen'), (v) => s.men[v].level + (s.men[v].active ? 0.5 : 0)) };
+    if (can('wall') && spare('wall') && total(hand) > 7) return { t: 'wall', v: spots('wall')[0] };
+    return null;
+  }
+
+  // play whichever progress card helps right now
+  function cardMove(s, seat, g) {
+    const p = s.seats[seat];
+    const miss = missing(p.hand, g);
+    const spots = (k) => RULES.spots(s, seat, k);
+    const lead = (ks) => best(ks, (k) => RULES.score(s, k) * 10 + total(s.seats[k].hand));
+    for (const card of p.prog) {
+      if (CK.cardWhy(s, seat, card)) continue;
+      const a = { t: 'progress', card };
+      const aim = CK.targets(s, seat, card);
+      switch (card) {
+        case 'irrigation': case 'mining': case 'wedding': case 'saboteur': case 'bishop': return a;
+        case 'warlord': if (s.ship >= 3) return a; break;
+        case 'crane': if (CITIES.TRACK_IDS.some((x) => p.levels[x] < 5 && p.hand[CITIES.TRACKS[x].com] >= p.levels[x] && (p.levels[x] < 3 || CK.plain(s, seat).length) && CK.cities(s, seat).length)) return a; break;
+        case 'engineer': return Object.assign(a, { at: spots('engineer')[0] });
+        case 'medicine': return Object.assign(a, { at: best(spots('medicine'), (v) => cornerValue(s, seat, v)) });
+        case 'smith': { const at = spots('smith')[0], two = CK.second(s, seat, 'smith', at); return Object.assign(a, { at, at2: two.length ? two[0] : null }); }
+        case 'roadBuilding': if ((p.pieces.road > 0 && roadPlan(s, seat)) || shipPlan(s, seat)) return a; break;
+        case 'merchant': return Object.assign(a, { at: best(spots('merchant'), (h) => (PIPS[s.board.tokens[h]] || 0)) });
+        case 'intrigue': return Object.assign(a, { at: best(spots('intrigue'), (v) => s.men[v].level) });
+        case 'deserter': case 'spy': case 'masterMerchant': return Object.assign(a, { victim: lead(aim) });
+        case 'commercialHarbor': {
+          // give away what the plan can spare
+          const need = g ? RULES.COST[g] : {}, cards = {};
+          let n = aim.length;
+          for (const r of RES) { const k = Math.min(n, p.hand[r] - Math.min(p.hand[r], need[r] || 0)); if (k > 0) { cards[r] = k; n -= k; } }
+          if (n < aim.length) return Object.assign(a, { cards });
+          break;
+        }
+        case 'merchantFleet': {
+          const kind = best(RES.filter((r) => !miss[r] && RULES.rates(s, seat)[r] > 2), (r) => p.hand[r]);
+          if (kind && p.hand[kind] - ((g && RULES.COST[g][kind]) || 0) >= 2 && Object.keys(miss).length) return Object.assign(a, { kind });
+          break;
+        }
+        case 'resourceMonopoly': {
+          const kind = best(Object.keys(miss).length ? Object.keys(miss) : RES, (r) => s.seats.reduce((n, q, k) => n + (k === seat ? 0 : Math.min(2, q.hand[r])), 0));
+          if (s.seats.reduce((n, q, k) => n + (k === seat ? 0 : Math.min(2, q.hand[kind])), 0) >= 2) return Object.assign(a, { kind });
+          break;
+        }
+        case 'tradeMonopoly': {
+          const kind = best(CITIES.COM, (c) => s.seats.filter((q, k) => k !== seat && q.hand[c]).length);
+          if (s.seats.some((q, k) => k !== seat && q.hand[kind])) return Object.assign(a, { kind });
+          break;
+        }
+        case 'diplomat': {
+          // take away the road of whoever has the longest, if it isn't this seat
+          const e = spots('diplomat').find((x) => s.longest !== null && s.longest !== seat && s.roads[x] === s.longest);
+          if (e !== undefined) return Object.assign(a, { at: e, at2: null });
+          break;
+        }
+        case 'inventor': {
+          // a better number for its own best tile, off a tile it isn't on
+          const mine = (h) => G(s).hexes[h].vertices.some((v) => s.buildings[v] && s.buildings[v].seat === seat);
+          const pip = (h) => PIPS[s.board.tokens[h]] || 0;
+          const at = best(spots('inventor').filter(mine), (h) => -pip(h));
+          const at2 = at === null ? null : best(CK.second(s, seat, 'inventor', at).filter((h) => !mine(h)), pip);
+          if (at2 !== null && pip(at2) > pip(at)) return Object.assign(a, { at, at2 });
+          break;
+        }
+        default:
+      }
+    }
+    return null;
+  }
+
+  // the Alchemist: the roll that pays this seat best
+  function alchemist(s, seat) {
+    if (!s.seats[seat].prog.includes('alchemist') || CK.cardWhy(s, seat, 'alchemist')) return null;
+    const pays = (sum) => Object.entries(s.buildings).reduce((n, [v, b]) => n + (b.seat !== seat ? 0 : G(s).vertices[v].hexes.filter((h) => s.board.tokens[h] === sum && h !== s.board.robber && resOf(s, h)).length * (b.kind === 'city' ? 2 : 1)), 0);
+    const sum = best([2, 3, 4, 5, 6, 8, 9, 10, 11, 12], pays);
+    const red = Math.max(1, sum - 6);
+    return { t: 'progress', card: 'alchemist', dice: [red, sum - red] };
+  }
+
+  function taskMove(s, seat) {
+    const held = s.tasks.find((t) => CITIES.BOARD_TASKS.includes(t.k));
+    const t = s.tasks.find((x) => x.seat === seat && (!CITIES.BOARD_TASKS.includes(x.k) || x === held));
+    if (!t) return null;
+    const a = { t: 'task', k: t.k }, p = s.seats[seat];
+    const spots = CITIES.BOARD_TASKS.includes(t.k) ? RULES.spots(s, seat, t.k) : [];
+    // cards to hand over (or take): the ones it holds most (fewest) of
+    const cards = (hand, n, f) => { const left = Object.assign({}, hand), out = {}; for (let i = 0; i < n; i++) { const r = best(RULES.KINDS.filter((x) => left[x] > 0), (x) => f(x, left)); left[r]--; out[r] = (out[r] || 0) + 1; } return out; };
+    if (t.k === 'pillage') a.at = best(spots, (v) => -cornerValue(s, seat, v));
+    else if (t.k === 'metropolis') a.at = best(spots, (v) => cornerValue(s, seat, v));
+    else if (spots.length) a.at = best(spots, (v) => post(s, seat, v));
+    else if (t.k === 'deck') a.deck = best(CITIES.TRACK_IDS.filter((d) => s.prog[d].length), (d) => p.levels[d]);
+    else if (t.k === 'drop') a.card = best(p.prog, (c) => ['alchemist', 'inventor', 'diplomat', 'intrigue', 'merchantFleet', 'engineer'].indexOf(c));
+    else if (t.k === 'give') a.cards = cards(p.hand, t.n, (r, left) => left[r]);
+    else if (t.k === 'harbor') a.com = best(CITIES.COM.filter((c) => p.hand[c]), (c) => -p.hand[c]);
+    else if (t.k === 'loot') { const miss = missing(p.hand, goal(s, seat)); a.cards = cards(s.seats[t.from].hand, t.n, (r) => (miss[r] ? 5 : 0) + (CITIES.COM.includes(r) ? 2 : 0) - (p.hand[r] || 0) / 10); }
+    else if (t.k === 'spy') a.card = s.seats[t.from].prog[0];
+    return a;
+  }
+
   function mainMove(s, seat) {
     const p = s.seats[seat];
     const v = RULES.view(s, seat);
     const o = v.options;
-    const dev = devMove(s, seat, 'main');
+    const ck = on(s, 'cities');
+    const dev = ck ? improvement(s, seat) || cardMove(s, seat, goal(s, seat)) || (danger(s) ? knightMove(s, seat, goal(s, seat)) : null) : devMove(s, seat, 'main');
     if (dev) return dev;
     if (o.buildable.city) return { t: 'build', piece: 'city', at: best(RULES.spots(s, seat, 'city'), (x) => cornerValue(s, seat, x)) };
     if (o.buildable.settlement) return { t: 'build', piece: 'settlement', at: best(RULES.spots(s, seat, 'settlement'), (x) => cornerValue(s, seat, x)) };
@@ -355,7 +489,7 @@
     if (g === 'road' && o.buildable.road) return { t: 'build', piece: 'road', at: roadPlan(s, seat).e };
     if (g === 'bridge' && o.buildable.bridge) return { t: 'build', piece: 'bridge', at: roadPlan(s, seat, 'bridge').e };
     if (g === 'ship' && o.buildable.ship) return { t: 'build', piece: 'ship', at: shipPlan(s, seat).e };
-    const extra = variantMove(s, seat, o, g);
+    const extra = variantMove(s, seat, o, g) || (ck ? knightMove(s, seat, g) : null);
     if (extra) return extra;
     if (o.buyDev && (g === 'dev' || g === null || (g !== 'road' && g !== 'bridge' && g !== 'ship' && total(p.hand) > 7))) return { t: 'buyDev' };
     const trade = bankMove(s, seat, g);
@@ -374,6 +508,7 @@
     const o = RULES.view(s, seat).options;
     if (o.buildable.city) return { t: 'build', piece: 'city', at: best(RULES.spots(s, seat, 'city'), (x) => cornerValue(s, seat, x)) };
     if (o.buildable.settlement) return { t: 'build', piece: 'settlement', at: best(RULES.spots(s, seat, 'settlement'), (x) => cornerValue(s, seat, x)) };
+    if (on(s, 'cities') && improvement(s, seat)) return improvement(s, seat);
     if (o.buyDev && (goal(s, seat) === 'dev' || total(p.hand) > 7)) return { t: 'buyDev' };
     return { t: 'passBuild' };
   }
@@ -383,11 +518,12 @@
     if (s.phase === 'setup') return RULES.setupSeat(s) === seat ? setupMove(s, seat) : null;
     if (s.phase === 'discard') return s.owed[seat] ? discardMove(s, seat) : null;
     if (s.phase === 'gold') return s.gold[seat] ? goldMove(s, seat) : null;
+    if (s.phase === 'tasks') return taskMove(s, seat);
     if (s.phase === 'caravan') return RULES.actor(s) === seat ? camelMove(s, seat) : null;
     if (s.phase === 'special') return s.special.open.includes(seat) ? specialMove(s, seat) : null;
     if (s.turn !== seat) return null;
     switch (s.phase) {
-      case 'roll': return devMove(s, seat, 'roll') || { t: 'roll' };
+      case 'roll': return (on(s, 'cities') && alchemist(s, seat)) || devMove(s, seat, 'roll') || { t: 'roll' };
       case 'robber': return robberMove(s, seat);
       case 'steal': return stealMove(s, seat);
       case 'roadBuilding': {

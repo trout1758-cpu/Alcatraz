@@ -385,10 +385,10 @@ function drawOffer(s) {
 function drawLobby() {
   $('lobby').classList.remove('hidden');
   showSample(T.opts.expansions);
-  const goal = T.goal(), range = T.goalRange();
-  $('goal').textContent = goal;
-  $('goal-less').disabled = goal <= range.min;
-  $('goal-more').disabled = goal >= range.max;
+  const goal = T.goal();
+  $('goal').value = goal;
+  $('goal-less').disabled = goal <= RULES.GOAL.min;
+  $('goal-more').disabled = goal >= RULES.GOAL.max;
   $('lobby').querySelector('.tag').textContent = T.opts.expansions.seafarers
     ? `Build roads and towns, sail into the fog to find new islands, and race to ${goal} points.`
     : `Build roads and towns on a little island, trade with the table, and race to ${goal} points.`;
@@ -441,6 +441,8 @@ $('exp-btn').addEventListener('click', (e) => { e.stopPropagation(); openExpansi
 $('exp-menu').addEventListener('click', (e) => e.stopPropagation());
 document.addEventListener('click', () => openExpansions(false));
 
+for (let n = RULES.GOAL.min; n <= RULES.GOAL.max; n++) $('goal').add(new Option(n, n));
+$('goal').addEventListener('change', () => T.setGoal(Number($('goal').value)));
 $('goal-less').addEventListener('click', () => T.setGoal(T.goal() - 1));
 $('goal-more').addEventListener('click', () => T.setGoal(T.goal() + 1));
 $('add-cpu').addEventListener('click', () => T.addCpu());
