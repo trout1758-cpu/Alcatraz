@@ -25,14 +25,14 @@
     </div>
   </div>
   <div class="opts">
-    <div class="opt"><span>Board</span><button data-opt="layout" data-val="random">Random</button><button data-opt="layout" data-val="beginner">Beginner</button></div>
-    <div class="opt"><span>Numbers</span><button data-opt="tokens" data-val="random">Random</button><button data-opt="tokens" data-val="spiral">Spiral</button></div>
+    <div class="opt"><span>Board</span><button data-opt="layout" data-val="random">Random</button><button data-opt="layout" data-val="beginner">Beginner</button><span class="also">Numbers</span><button data-opt="tokens" data-val="random">Random</button><button data-opt="tokens" data-val="spiral">Spiral</button></div>
     <div class="opt"><span>Expansions</span>
       <div class="exp">
         <button id="exp-btn" aria-haspopup="true" aria-expanded="false">None <i>▾</i></button>
         <div id="exp-menu" class="exp-menu hidden" role="menu"></div>
       </div>
     </div>
+    <div class="opt"><span>Points to win</span><div class="step"><button id="goal-less" aria-label="Fewer points to win">−</button><b id="goal" aria-live="polite">10</b><button id="goal-more" aria-label="More points to win">+</button></div></div>
     <div class="opt"><span>Turn timer</span><button data-opt="timer" data-val="0">Off</button><button data-opt="timer" data-val="60">60 s</button><button data-opt="timer" data-val="90">90 s</button><button data-opt="timer" data-val="120">120 s</button></div>
   </div>
   <div class="go-row">
@@ -57,7 +57,7 @@
 
 <template id="rules">
   <h3>The goal</h3>
-  <p>Be the first to reach <b>10 victory points</b> on your turn.</p>
+  <p>Be the first to reach <b>10 victory points</b> on your turn. The lobby's <b>Points to win</b> makes the game longer or shorter, by up to 5 points.</p>
   <ul>
     <li>Settlement: 1 point. City: 2 points.</li>
     <li>Longest road (5 or more in a row): 2 points. Largest army (3 or more knights): 2 points.</li>
@@ -82,10 +82,10 @@
   <p>On a 7 nobody is paid. Anyone holding more than 7 cards gives back half. The roller moves the robber to a new tile (it stops paying) and takes a card from someone next to it.</p>
   <h3>Development cards</h3>
   <p><b>Knight:</b> move the robber and steal 1 resource card. <b>Road building:</b> place 2 roads at no cost. <b>Year of plenty:</b> take 2 resource cards of your choice from the bank. <b>Monopoly:</b> name 1 resource; every other player must give you all of their cards of that type. <b>Victory point:</b> worth 1 victory point. Only 1 development card may be played per turn, and not on the turn it was purchased.</p>
-  <h3>5–6 players (expansion)</h3>
-  <p>Tick it under Expansions in the lobby; it turns on by itself when a fifth player sits down. The island is bigger (30 tiles, 11 harbors) and the bank and the development cards grow to match. After each turn there's a short <b>building window</b> (about 10 seconds) for everyone else who can afford a settlement, a city or a development card. They all build at once: choose, tap the spot, Confirm. Roads and ships wait for your own turn. Nobody can win in the window; you win when your own turn comes round.</p>
+  <h3>Expansion (3 to 6 players)</h3>
+  <p>Tick it under Expansions in the lobby for any number of players; it turns on by itself when a fifth player sits down. The island is bigger (30 tiles, 11 harbors) and the bank and the development cards grow to match. After each turn there's a short <b>building window</b> (about 10 seconds) for everyone else who can afford a settlement, a city or a development card. They all build at once: choose, tap the spot, Confirm. Roads and ships wait for your own turn. Nobody can win in the window; you win when your own turn comes round.</p>
   <h3>Seafarers (expansion)</h3>
-  <p>Tick it under Expansions (it works with 5–6 players too). The island sits in open sea with fog banks round it, and <b>12 points</b> win.</p>
+  <p>Tick it under Expansions (it works with the bigger island too). The island sits in open sea with fog banks round it, and it takes <b>2 more points</b> to win.</p>
   <ul>
     <li><b>Ships</b> (🌲 wood, 🐑 wool) are roads on the water, out from a coastal settlement or city or the end of your ships. Roads and ships only join at your own settlement or city. Once a turn you may <b>move</b> the ship at the open end of a line.</li>
     <li>A road or ship touching the <b>fog</b> turns that tile over: land pays you one card of it; it might be open sea.</li>

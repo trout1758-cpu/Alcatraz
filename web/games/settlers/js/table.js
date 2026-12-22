@@ -41,6 +41,8 @@
     // expansions are boxes ticked in the lobby (RULES.EXPANSIONS); a game saved before
     // there were any has none
     T.opts.expansions = Object.assign({}, ...RULES.EXPANSIONS.map((x) => ({ [x.id]: false })), T.opts.expansions || {});
+    // points to win on top of (or under) what the expansions ask for
+    T.opts.extra = T.opts.extra || 0;
     // the building window: each builder's own placement, seat -> { seat, kind, at, spots, since }
     T.wpend = {};
     let windowKey = '', windowEnds = 0;
@@ -253,8 +255,22 @@
     };
     T.setOption = (key, value) => {
       if (T.state || !Object.prototype.hasOwnProperty.call(T.opts, key)) return false;
-      if (key === 'expansions') return false;
+      if (key === 'expansions' || key === 'extra') return false;
       T.opts[key] = value;
+      deps.emit({ t: 'seats' });
+      return true;
+    };
+    // points to win, as the lobby shows it. It is kept as a difference from the usual
+    // number, so ticking an expansion still adds that expansion's points.
+    T.goal = () => RULES.winFor(T.opts.expansions) + T.opts.extra;
+    T.goalRange = () => {
+      const usual = RULES.winFor(T.opts.expansions);
+      return { min: usual + RULES.EXTRA.min, usual, max: usual + RULES.EXTRA.max };
+    };
+    T.setGoal = (points) => {
+      const { min, usual, max } = T.goalRange();
+      if (T.state || !Number.isInteger(points) || points < min || points > max) return false;
+      T.opts.extra = points - usual;
       deps.emit({ t: 'seats' });
       return true;
     };
@@ -274,7 +290,7 @@
       // a random first player (from the game's seed, so a saved game replays the same)
       const n = T.seats.list.length;
       SEATS.start(T.seats, deps.first ? deps.first(n) : (Math.imul(T.seed ^ 0x9e3779b9, 2654435761) >>> 0) % n);
-      T.state = RULES.newGame({ seats: T.seats.list.length, layout: T.opts.layout, tokens: T.opts.tokens, seed: T.seed, expansions: Object.assign({}, T.opts.expansions) });
+      T.state = RULES.newGame({ seats: T.seats.list.length, layout: T.opts.layout, tokens: T.opts.tokens, seed: T.seed, expansions: Object.assign({}, T.opts.expansions), extra: T.opts.extra });
       deps.emit({ t: 'start' });
       cpuAt = now() + CPU_STEP;
       changed();

@@ -4,8 +4,9 @@
 // The whole game is one plain JSON object (see newGame), so it can be saved after
 // every move and resumed. Everything random comes from state.rng.
 //
-//   newGame(opts)              a fresh game: { seats: 3..6, layout, tokens, seed, expansions }
+//   newGame(opts)              a fresh game: { seats: 3..6, layout, tokens, seed, expansions, extra }
 //                              expansions: { fiveSix: true } plays on the big island
+//                              extra: points to win on top of the usual number (may be negative)
 //                              with a bigger bank, more development cards and a
 //                              building window after every turn; { seafarers: true }
 //                              plays the base island out at sea, with ships, fog-covered
@@ -67,7 +68,7 @@
   //             paying. 'fight' captures one beside your building; 3 captured are a point.
   //   harbormaster  the most harbor points (settlement 1, city 2; 3 or more) is worth 2.
   const EXPANSIONS = [
-    { id: 'fiveSix', name: '5–6 players', blurb: 'A bigger island for up to 6, and everyone may build between turns.' },
+    { id: 'fiveSix', name: 'Expansion', blurb: 'A bigger island for 3 to 6 players, and everyone may build between turns.' },
     { id: 'seafarers', name: 'Seafarers', blurb: 'Sail ships to islands hidden in the fog, find gold, and dodge the pirate. 2 more points to win.' },
     { id: 'fishermen', name: 'Fishermen', blurb: 'Fish from the coast and the lake, and spend your catch on favours. Beware the old boot.' },
     { id: 'rivers', name: 'Rivers', blurb: 'Bridge the rivers and earn coins along their banks. The richest player gets a point.' },
@@ -86,6 +87,9 @@
   const HARBOR = { min: 3, points: 2 };
   // points to win: 10, or 12 at sea, and 1 more for each expansion that hands out more points
   const winFor = (ex) => (ex.seafarers ? SEA.win : WIN) + ['caravans', 'raids', 'harbormaster'].filter((x) => ex[x]).length;
+  // the lobby may ask for a longer or shorter game: this many points more or fewer than usual
+  // (past 5 more, games start running out of points to win with)
+  const EXTRA = { min: -5, max: 5 };
 
   const hand0 = () => ({ wood: 0, brick: 0, wool: 0, grain: 0, ore: 0 });
   const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -131,7 +135,7 @@
       roads: {},
       bank: { wood: bank, brick: bank, wool: bank, grain: bank, ore: bank },
       expansions: Object.assign({}, ...EXPANSIONS.map((x) => ({ [x.id]: !!ex[x.id] }))),
-      win: winFor(ex),
+      win: winFor(ex) + (opts.extra || 0),
       boot: null,       // Fishermen: who has the old boot
       fishLeft: FISH_BAG, // draws left before the boot must turn up
       bridges: {},      // Rivers: the roads that are bridges, edge -> seat
@@ -1393,7 +1397,7 @@
     return { ok: true, events: out };
   }
 
-  const RULES = { RES, BANK, WIN, PIECES, COST, DECK, EXPANSIONS, SEA, FISH_COST, FIGHT, COINS, RAID, HARBOR, winFor, winAt, newGame, apply, spots, setupSeat, setupRoads, robberSpots, moveSpots, moveTargets, overrun, harborPoints, actor, acting, rates, roadLength, longestPath, score, view, badges };
+  const RULES = { RES, BANK, WIN, PIECES, COST, DECK, EXPANSIONS, SEA, FISH_COST, FIGHT, COINS, RAID, HARBOR, EXTRA, winFor, winAt, newGame, apply, spots, setupSeat, setupRoads, robberSpots, moveSpots, moveTargets, overrun, harborPoints, actor, acting, rates, roadLength, longestPath, score, view, badges };
   if (typeof module === 'object' && module.exports) module.exports = RULES;
   else root.RULES = RULES;
 })(this);

@@ -385,7 +385,10 @@ function drawOffer(s) {
 function drawLobby() {
   $('lobby').classList.remove('hidden');
   showSample(T.opts.expansions);
-  const goal = RULES.winFor(T.opts.expansions);
+  const goal = T.goal(), range = T.goalRange();
+  $('goal').textContent = goal;
+  $('goal-less').disabled = goal <= range.min;
+  $('goal-more').disabled = goal >= range.max;
   $('lobby').querySelector('.tag').textContent = T.opts.expansions.seafarers
     ? `Build roads and towns, sail into the fog to find new islands, and race to ${goal} points.`
     : `Build roads and towns on a little island, trade with the table, and race to ${goal} points.`;
@@ -411,7 +414,7 @@ function drawExpansions() {
   const menu = $('exp-menu');
   menu.innerHTML = '';
   for (const x of RULES.EXPANSIONS) {
-    // 5-6 players stays on while more than 4 are seated
+    // the big island stays on while more than 4 are seated
     const locked = x.id === 'fiveSix' && T.seats.list.length > 4;
     const row = document.createElement('label');
     row.className = 'exp-item' + (locked ? ' locked' : '');
@@ -438,6 +441,8 @@ $('exp-btn').addEventListener('click', (e) => { e.stopPropagation(); openExpansi
 $('exp-menu').addEventListener('click', (e) => e.stopPropagation());
 document.addEventListener('click', () => openExpansions(false));
 
+$('goal-less').addEventListener('click', () => T.setGoal(T.goal() - 1));
+$('goal-more').addEventListener('click', () => T.setGoal(T.goal() + 1));
 $('add-cpu').addEventListener('click', () => T.addCpu());
 $('start').addEventListener('click', () => { sfx.unlock(); T.start(); });
 for (const b of document.querySelectorAll('[data-opt]')) {
