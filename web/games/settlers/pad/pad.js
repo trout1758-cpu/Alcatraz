@@ -41,7 +41,7 @@
     const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${PHONE.query('settlers')}`);
     ws.binaryType = 'arraybuffer';
     S.ws = ws;
-    ws.onopen = () => { S.lastMsg = performance.now(); };
+    ws.onopen = () => { S.lastMsg = performance.now(); sameVersion(); };
     ws.onmessage = (e) => {
       S.lastMsg = performance.now();
       $('offline').classList.add('hidden');
@@ -55,6 +55,15 @@
       if (S.joined && !S.rejected) $('offline').classList.remove('hidden');
       setTimeout(connect, 1500);
     };
+  }
+  // the tablet updated its games while this page was open: load the page again so the two match
+  // (it goes straight back to its seat). A server without build.json has no version to compare.
+  let version = null;
+  function sameVersion() {
+    fetch('/build.json', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : null)).then((v) => {
+      if (v && version && v !== version) location.reload();
+      version = version || v;
+    }).catch(() => { /* asked again the next time it connects */ });
   }
   function send(obj) { if (S.ws && S.ws.readyState === 1) S.ws.send(enc.encode(JSON.stringify(obj))); }
   const act = (a) => send({ t: 'act', a });
@@ -135,6 +144,7 @@
   function drawLobby() {
     const m = S.m;
     show('wait');
+    preload(m.you.color);
     $('you-name').textContent = m.you.name;
     $('you-dot').style.background = m.you.color;
     if (document.activeElement !== $('rename')) $('rename').value = m.you.name;
@@ -214,12 +224,18 @@
     drawMiddle(v);
     drawViewer(v);
   }
-  // the pieces' pictures are fetched once, so the Build screen opens with them
-  let loaded = null;
+  // the pieces' pictures: fetched once, as soon as this phone has a color, and kept in the page.
+  // From then on they show even while the tablet is away; one that fails is tried again until it comes.
+  const pics = {}; // file -> an address inside this page
+  const asked = new Set();
   function preload(color) {
-    if (loaded === color) return;
-    loaded = color;
-    for (const f of BUILDART.files(color)) new Image().src = f;
+    for (const f of BUILDART.files(color)) if (!asked.has(f)) { asked.add(f); fetchPic(f, 1000); }
+  }
+  function fetchPic(f, wait) {
+    fetch(f).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then((b) => {
+      pics[f] = URL.createObjectURL(b);
+      if (S.m && S.m.t === 'state') draw();
+    }).catch(() => setTimeout(() => fetchPic(f, Math.min(wait * 1.5, 8000)), wait));
   }
   const m = () => S.m;
   // put HTML in a place only when it changed, so pictures don't blink and scrolling stays put
@@ -307,7 +323,7 @@
       v.expansions.fishermen && { id: 'fish', art: 'fish', label: 'Fish', on: !busy(v) && (v.options.fish.length > 0 || v.boot), n: v.fish },
     ].filter(Boolean);
     return `${wait ? `<p class="wait-line">${wait}</p>` : ''}<div class="tiles n${tiles.length}">${tiles.map((t) =>
-      `<button class="tile tile-${t.id}${t.on ? '' : ' off'}" data-open="${t.id}"${t.on ? '' : ' aria-disabled="true"'}>${BUILDART.html(t.art, m().you.color)}<b>${t.label}</b>${t.n ? `<span class="count">${t.n}</span>` : ''}</button>`).join('')}</div>`;
+      `<button class="tile tile-${t.id}${t.on ? '' : ' off'}" data-open="${t.id}"${t.on ? '' : ' aria-disabled="true"'}>${BUILDART.html(t.art, m().you.color, pics)}<b>${t.label}</b>${t.n ? `<span class="count">${t.n}</span>` : ''}</button>`).join('')}</div>`;
   }
   const nav = (title) => `<div class="nav"><button class="back-btn" data-open="home" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h2>${title}</h2></div>`;
 
@@ -332,7 +348,7 @@
   const costChips = (cost, hand) => (cost ? RES.filter((r) => cost[r]).map((r) => `<span class="chip-res ${hand[r] >= cost[r] ? `res-${r}` : 'short'}" aria-label="${cost[r]} ${r}">${cost[r] > 1 ? `<b>${cost[r]}</b>` : ''}${ICON[r]}</span>`).join('') : '<span class="free">Free</span>');
   function buildScreen(v, between) {
     return `${between ? '' : nav('Build')}<div class="grid">${buildItems(v, between).map((it) =>
-      `<button class="tile piece${it.on ? '' : ' off'}" data-build="${it.id}"${it.on ? '' : ' aria-disabled="true"'}>${BUILDART.html(it.id, m().you.color)}<b>${it.label}</b>` +
+      `<button class="tile piece${it.on ? '' : ' off'}" data-build="${it.id}"${it.on ? '' : ' aria-disabled="true"'}>${BUILDART.html(it.id, m().you.color, pics)}<b>${it.label}</b>` +
       `<span class="cost">${costChips(it.cost, v.hand)}</span><span class="facts"><span>${it.worth}</span><span>${it.left}</span></span></button>`).join('')}</div>`;
   }
 
@@ -375,7 +391,7 @@
     box.className = 'box place';
     const title = { setup: 'Place a settlement and a road', robber: v.seafarers ? 'Move the robber or the pirate' : 'Move the robber', moveShip: 'Move a ship', fight: 'Fight the raiders' }[pend.piece] || `Place a ${PIECE[pend.piece]}`;
     const art = pend.piece === 'setup' ? 'settlement' : BUILDART.PICTURE[pend.piece] ? pend.piece : null;
-    box.innerHTML = `${art ? BUILDART.html(art, m().you.color) : ''}<h3>${title}</h3>` +
+    box.innerHTML = `${art ? BUILDART.html(art, m().you.color, pics) : ''}<h3>${title}</h3>` +
       '<div class="row"><button class="big" id="p-confirm">Confirm</button><button class="big quiet" id="p-cancel">Cancel</button></div>';
     const ok = box.querySelector('#p-confirm');
     ok.disabled = !pend.ready;

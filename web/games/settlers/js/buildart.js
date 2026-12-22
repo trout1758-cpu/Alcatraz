@@ -30,8 +30,10 @@
   };
 
   // the picture for a tile: a piece in the player's color, or one of the drawn ones
-  const html = (id, color) => (DRAWN[id] ? `<span class="art">${DRAWN[id]}</span>`
-    : `<span class="art"><img src="${file(id, color)}" alt="" draggable="false">${id === 'moveShip' ? ARROW : ''}</span>`);
+  // `have` is what the page has already fetched (file -> address); a piece still on its way
+  // leaves its place empty rather than showing a broken picture
+  const html = (id, color, have) => (DRAWN[id] ? `<span class="art">${DRAWN[id]}</span>`
+    : `<span class="art">${have[file(id, color)] ? `<img src="${have[file(id, color)]}" alt="" draggable="false">` : ''}${id === 'moveShip' ? ARROW : ''}</span>`);
   const files = (color) => [...new Set(Object.keys(PICTURE).map((id) => file(id, color)))];
 
   const api = { PICTURE, DRAWN, file, files, html };
