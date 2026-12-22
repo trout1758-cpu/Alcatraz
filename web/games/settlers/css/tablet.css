@@ -108,6 +108,13 @@ body { touch-action: none; user-select: none; -webkit-user-select: none; }
 .float.loss { background: #8a2a22cc; }
 @keyframes rise { 0% { opacity: 0; transform: translate(-50%, 16px) scale(.8); } 12% { opacity: 1; transform: translate(-50%, 0) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -60px); } }
 
+/* a development card just played, above the badge of whoever played it */
+.played { position: absolute; left: 0; bottom: 96px; pointer-events: none; animation: played 5s ease both; }
+.played.brief { animation-duration: 3s; }
+.played .dc { --w: 168px; }
+@keyframes played { 0% { opacity: 0; transform: translate(-50%, 120px) scale(.5) rotate(-10deg); } 8% { opacity: 1; transform: translate(-50%, 0) scale(1.05) rotate(2deg); } 12%, 92% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 20px) scale(.9); } }
+body.cine .played { visibility: hidden; }
+
 /* a trade offer, above the offering player's badge */
 .offer {
   position: absolute; left: 0; bottom: 100px; transform: translateX(-50%); white-space: nowrap; pointer-events: none;

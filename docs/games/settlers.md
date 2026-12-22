@@ -21,7 +21,7 @@ A tabletop island trading game for **3 or 4 players** (or **5 or 6** with the 5â
 - **Build** by choosing Road, Settlement or City on your phone. The spots you can use glow on the tablet: tap one (a see-through piece appears), then press **Confirm** on your phone. The cards are taken for you. Anyone can tap the tablet, but only your own phone can confirm.
 - **Trade** from your phone. *With players:* pick what you give and what you want and who to offer it to. They get **Accept**, **Counter** or **Decline** on their phones, and the offer shows over your badge on the tablet. Press **Trade** next to whoever accepted. *With the bank:* 4 of a kind for 1, or 3:1 / 2:1 at a harbor you've built on.
 - **The robber:** on a 7, anyone with more than 7 cards picks half to give back on their phone. The roller taps a tile on the tablet to move the robber, confirms, then picks who to take from (with how many cards they hold) and taps one of their face-down cards.
-- **Development cards:** buy them from the action bar and play them with **Play card** (one per turn, not the turn you bought it). A knight can be played before you roll. **Tap a card** in your hand on your phone to read what it does.
+- **Development cards:** buy them from the action bar and play them with **Play card** (one per turn, not the turn you bought it). A knight can be played before you roll. They're real cards in your hand on your phone, each with its own picture and what it does; a new one turns over in front of you when you buy it. **Tap a card** to open it up big, swipe between them, and play it from there. A card someone plays is laid by their badge on the tablet for a few seconds.
 - **Phones wait for the dice:** nobody's phone shows what was rolled (or the cards it earned) until the dice land on the tablet. After a steal, the thief and the victim are each told which card it was.
 - **A greyed-out build button** tells you why when you tap it (not enough cards, or no legal spot yet).
 - First to **10 points** on their own turn wins.
@@ -78,6 +78,7 @@ web/games/settlers/
   js/rules.js, js/board.js     the rules and the islands, 3-4 and 5-6 players and Seafarers' sea (no DOM; tested in test/settlers)
   js/cpu.js, js/seats.js       the CPU player and who sits where
   js/rig.js, js/edges.js, js/dicepath.js   camera, edge layout and dice paths (tested)
+  js/devcards.js, css/devcards.css   the development cards' art, words and look (phone and tablet)
   js/view/                     three.js island, pieces, camera, dice, overlay, sounds
   js/view/cutscene.js          the cutscenes (incl. Seafarers' discovery and pirate): borrows the camera, holds the CPUs, tap to skip
   js/vendor/three.module.min.js   three.js 0.187.0 (MIT, see LICENSE-three.txt)

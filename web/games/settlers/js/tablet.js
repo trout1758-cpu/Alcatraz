@@ -12,7 +12,7 @@ import { createSealife } from './view/sealife.js';
 import { createCards } from './view/cards.js';
 import { createCutscenes } from './view/cutscene.js';
 
-const { TABLE, RULES, SEATS, PACK, BOARD, MUSIC } = window;
+const { TABLE, RULES, SEATS, PACK, BOARD, MUSIC, DEVCARDS } = window;
 const SAVE = 'settlers-save';
 const $ = (id) => document.getElementById(id);
 const sfx = createSfx();
@@ -236,7 +236,7 @@ function story(e) {
       else setTimeout(() => sfx.play(e.piece === 'road' || e.piece === 'ship' || e.piece === 'bridge' ? 'road' : 'build'), 400); // when it lands
       break;
     case 'buyDev': overlay.float(e.seat, '+1 development card'); sfx.play('card'); break;
-    case 'play': overlay.banner(`${nameOf(e.seat)} plays ${CARD[e.card] || 'a card'}`, edgeOf(e.seat), entry(e.seat) && entry(e.seat).color); sfx.play('card'); break;
+    case 'play': overlay.banner(`${nameOf(e.seat)} plays ${CARD[e.card] || 'a card'}`, edgeOf(e.seat), entry(e.seat) && entry(e.seat).color); overlay.played(e.seat, DEVCARDS.html(e.card, { seafarers: !!T.state.expansions.seafarers }), e.card === 'knight' || e.card === 'roadBuilding'); sfx.play('card'); break;
     case 'discard': overlay.float(e.seat, `− ${e.n} cards`, 'loss'); break;
     case 'robber': cine.robber(e.hex, T.state.turn); break;
     case 'steal': overlay.float(e.from, '− 1 card', 'loss'); overlay.float(e.to, '+ 1 card'); sfx.play('steal'); break;
