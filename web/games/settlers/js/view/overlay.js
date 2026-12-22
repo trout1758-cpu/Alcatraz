@@ -186,6 +186,19 @@ export function createOverlay(hud, on) {
     setTimeout(() => f.remove(), 2600);
   }
 
+  // a development card someone just played, laid down in front of them for the table to see
+  // brief: the board needs tapping next (the robber, free roads), so it gets out of the way sooner
+  function played(seat, html, brief) {
+    const a = anchors.get(seat);
+    if (!a) return;
+    const old = hud.querySelector('.played');
+    if (old) old.remove();
+    const c = el('div', `played ${brief ? 'brief' : ''}`);
+    c.innerHTML = html;
+    a.anchor.appendChild(c);
+    setTimeout(() => c.remove(), brief ? 3000 : 5000);
+  }
+
   // the offer bubble over the offering player's badge
   function offer(seat, node) {
     for (const a of anchors.values()) { const o = a.anchor.querySelector('.offer'); if (o) o.remove(); }
@@ -221,5 +234,5 @@ export function createOverlay(hud, on) {
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   }
 
-  return { seats, float, offer, banner, closeMenu, badgePoint };
+  return { seats, float, played, offer, banner, closeMenu, badgePoint };
 }

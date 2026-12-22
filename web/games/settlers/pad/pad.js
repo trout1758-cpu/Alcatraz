@@ -7,19 +7,7 @@
   const { RES, COST, FISH_COST, FIGHT, COINS, RAID } = window.RULES;
   const ICON = { wood: '🌲', brick: '🧱', wool: '🐑', grain: '🌾', ore: '⛰️' };
   const RES_NAME = { wood: 'Wood', brick: 'Brick', wool: 'Wool', grain: 'Grain', ore: 'Ore' };
-  // name, short line (on buttons), and the whole card (tap a card in your hand to read it)
-  const CARD = {
-    knight: ['Knight', 'Move the robber and take a card.',
-      'Move the robber to any other tile, then take a random card from someone with a building on it. You can play it on your turn, even before you roll. The first to play 3 knights gets the Largest Army, worth 2 points.'],
-    roadBuilding: ['Road building', 'Build 2 roads for free.',
-      'Place 2 roads for free, following the usual rules: each must join one of your roads or buildings.'],
-    yearOfPlenty: ['Year of plenty', 'Take any 2 cards from the bank.',
-      'Take any 2 resource cards from the bank. They can be the same or different.'],
-    monopoly: ['Monopoly', 'Everyone gives you all of one resource.',
-      'Name a resource. Every other player hands you all of the cards of that resource they hold.'],
-    victoryPoint: ['Victory point', 'Secret. Counts toward your win.',
-      'Worth 1 point. It stays secret, and it counts by itself: you never play it.'],
-  };
+  const DEV = window.DEVCARDS;
   const PIECE = { road: 'road', settlement: 'settlement', city: 'city', robber: 'robber', ship: 'ship', bridge: 'bridge', camel: 'camel' };
   // what fish buy: name and what happens
   const FISH = {
@@ -38,10 +26,10 @@
   const S = {
     ws: null, lastMsg: 0, rejected: false, joined: false,
     m: null,          // the last lobby or state message
-    sheet: null,      // an open sheet: 'trade', 'bank', 'yearOfPlenty', 'monopoly', 'play'
+    sheet: null,      // an open sheet: 'trade', 'bank' or 'fish'
     trade: null,      // { give, get, to:Set, counter: offer id or null }
     bank: { give: null },
-    pick: [],         // year of plenty picks
+    view: null,       // the development card opened up to read (see openViewer)
     discard: zero(),
     gold: zero(),     // gold picks (Seafarers)
     victim: null,     // steal: who
@@ -94,7 +82,7 @@
     if (m.t === 'oops') { toast(m.why); if (thrown) resetDice(); return; }
     if (m.t === 'ask') { showAsk(m.choices || []); return; }
     if (m.t === 'watch') { show('watch'); return; }
-    if (m.t === 'lobby') { S.m = m; S.hidden.clear(); S.sheet = null; drawLobby(); return; }
+    if (m.t === 'lobby') { S.m = m; S.hidden.clear(); S.sheet = null; closeViewer(); drawLobby(); return; }
     if (m.t === 'news') { toast(m.text); buzz(25); return; }
     if (m.t === 'state') { take(m); }
   }
@@ -102,7 +90,7 @@
   // ---- screens -------------------------------------------------------------------
   function show(name) {
     for (const s of ['join', 'wait', 'ask', 'watch', 'msg', 'game']) $(s).classList.toggle('hidden', s !== name);
-    if (name !== 'game') $('tray').classList.add('hidden');
+    if (name !== 'game') { $('tray').classList.add('hidden'); closeViewer(); }
   }
   function showMsg(title, text) {
     $('msg-title').textContent = title;
@@ -186,7 +174,16 @@
     if (v.phase !== 'steal') S.victim = null;
     if (prev && prev.view.mine !== v.mine && v.mine) buzz([30, 60, 30]);
     if (prev && v.offers.some((o) => !prev.view.offers.some((p) => p.id === o.id) && o.from !== v.seat)) buzz(25);
+    // something needs doing: the card being read goes back in the hand
+    const busy = (x) => !!(x && (x.view.owe || x.view.gold || x.view.phase === 'over' || (x.view.mine && ['robber', 'steal', 'roadBuilding', 'caravan'].includes(x.view.phase))));
+    if (S.view && busy(m) && !busy(prev)) closeViewer();
     draw();
+    // a card you just bought turns over in front of you (not in the short building window, where it would be in the way)
+    if (prev && v.mine && v.phase === 'main' && v.newDevs.length > prev.view.newDevs.length) {
+      const had = prev.view.newDevs.slice();
+      const got = v.newDevs.find((c) => { const i = had.indexOf(c); if (i < 0) return true; had.splice(i, 1); return false; });
+      if (got) openViewer(got, true, true);
+    }
   }
 
   function nameOf(seat) { const n = S.m.names[seat]; return n ? n.name : 'Someone'; }
@@ -229,6 +226,7 @@
     drawOffers(v);
     drawHand(v);
     drawActions(v);
+    drawViewer(v);
   }
 
   // the one thing to do right now, at the top
@@ -241,8 +239,6 @@
       p.innerHTML = `<div class="box win"><h2>${v.winner === v.seat ? 'You win!' : `${esc(nameOf(v.winner))} wins!`}</h2><p>See the final scores on the tablet.</p></div>`;
       return;
     }
-    // a card you tapped to read stays open on top until you close it
-    if (S.sheet === 'card') { p.innerHTML = ''; p.appendChild(sheetBox(v)); return; }
     if (v.owe) { p.innerHTML = ''; p.appendChild(discardBox(v)); return; }
     if (v.gold) { p.innerHTML = ''; p.appendChild(goldBox(v)); return; }
     const pend = m().pending;
@@ -250,7 +246,7 @@
     if (v.mine && v.phase === 'steal') { p.innerHTML = ''; p.appendChild(stealBox(v)); return; }
     if (rolling) {
       const knight = v.options.playable.includes('knight');
-      p.innerHTML = knight ? '<div class="box"><p>Before you roll you may play a knight.</p><button class="small" data-play="knight">Play knight</button></div>' : '';
+      p.innerHTML = knight ? `<div class="box pre-roll"><button class="peek" data-read="knight" aria-label="Read the knight card">${DEV.html('knight')}</button><div><p>Before you roll you may play a knight.</p><button class="small" data-play="knight">Play knight</button></div></div>` : '';
       return;
     }
     if (m().rolling) { p.innerHTML = '<div class="box quiet"><p>Watch the tablet: the dice are still rolling.</p></div>'; return; }
@@ -416,7 +412,7 @@
     return wrap;
   }
 
-  // ---- sheets: trading, the bank, playing a card ---------------------------------------
+  // ---- sheets: trading, the bank, fish ---------------------------------------
   function openTrade(counter, give, get) {
     const others = S.m.names.map((n, k) => k).filter((k) => k !== S.m.view.seat && S.m.names[k]);
     S.trade = { give: Object.assign(zero(), give || {}), get: Object.assign(zero(), get || {}), to: new Set(others), counter: counter === undefined ? null : counter };
@@ -565,71 +561,6 @@
         }
       }
       box.appendChild(col);
-    } else if (S.sheet === 'card') {
-      const c = S.card, info = CARD[c];
-      head(info[0]);
-      box.appendChild(Object.assign(document.createElement('p'), { textContent: info[2] }));
-      const fresh = v.newDevs.includes(c) && !v.devs.includes(c);
-      if (fresh) box.appendChild(Object.assign(document.createElement('p'), { className: 'fine', textContent: 'You bought this one this turn, so it can be played from your next turn.' }));
-      if (v.options.playable.includes(c) && c !== 'victoryPoint') {
-        const b = document.createElement('button');
-        b.className = 'big';
-        b.textContent = `Play ${info[0].toLowerCase()}`;
-        b.addEventListener('click', () => {
-          if (c === 'yearOfPlenty') { S.sheet = 'yearOfPlenty'; S.pick = []; draw(); return; }
-          if (c === 'monopoly') { S.sheet = 'monopoly'; draw(); return; }
-          act({ t: 'play', card: c }); S.sheet = null; draw();
-        });
-        box.appendChild(b);
-      }
-    } else if (S.sheet === 'play') {
-      head('Play a development card');
-      const col = document.createElement('div');
-      col.className = 'col';
-      for (const c of v.options.playable) {
-        const b = document.createElement('button');
-        b.className = 'big quiet card-btn';
-        b.innerHTML = `<b>${CARD[c][0]}</b><small>${CARD[c][2]}</small>`;
-        b.addEventListener('click', () => {
-          if (c === 'yearOfPlenty') { S.sheet = 'yearOfPlenty'; S.pick = []; draw(); return; }
-          if (c === 'monopoly') { S.sheet = 'monopoly'; draw(); return; }
-          act({ t: 'play', card: c });
-          S.sheet = null;
-          draw();
-        });
-        col.appendChild(b);
-      }
-      box.appendChild(col);
-    } else if (S.sheet === 'yearOfPlenty') {
-      head('Year of plenty');
-      box.appendChild(Object.assign(document.createElement('p'), { textContent: `Pick 2 cards (the same one twice is fine). ${S.pick.map((r) => ICON[r]).join(' ')}` }));
-      const row = document.createElement('div');
-      row.className = 'pickrow';
-      for (const r of RES) {
-        const b = document.createElement('button');
-        b.className = `pick res-${r}`;
-        b.innerHTML = `<span class="ic">${ICON[r]}</span><small>${RES_NAME[r]}</small>`;
-        b.addEventListener('click', () => {
-          S.pick.push(r);
-          if (S.pick.length === 2) { act({ t: 'play', card: 'yearOfPlenty', res: S.pick[0], res2: S.pick[1] }); S.sheet = null; S.pick = []; }
-          draw();
-        });
-        row.appendChild(b);
-      }
-      box.appendChild(row);
-    } else if (S.sheet === 'monopoly') {
-      head('Monopoly');
-      box.appendChild(Object.assign(document.createElement('p'), { textContent: 'Everyone gives you all of their…' }));
-      const row = document.createElement('div');
-      row.className = 'pickrow';
-      for (const r of RES) {
-        const b = document.createElement('button');
-        b.className = `pick res-${r}`;
-        b.innerHTML = `<span class="ic">${ICON[r]}</span><small>${RES_NAME[r]}</small>`;
-        b.addEventListener('click', () => { act({ t: 'play', card: 'monopoly', res: r }); S.sheet = null; draw(); });
-        row.appendChild(b);
-      }
-      box.appendChild(row);
     }
     return box;
   }
@@ -732,11 +663,6 @@
   // ---- the hand ---------------------------------------------------------------------
   function drawHand(v) {
     $('hand').innerHTML = RES.map((r) => `<div class="card res-${r} ${v.hand[r] ? '' : 'none'}"><span class="ic">${ICON[r]}</span><b>${v.hand[r]}</b><small>${RES_NAME[r]}</small></div>`).join('');
-    const counts = {};
-    for (const c of v.devs) counts[c] = (counts[c] || 0) + 1;
-    const fresh = {};
-    for (const c of v.newDevs) fresh[c] = (fresh[c] || 0) + 1;
-    const chips = Object.keys(CARD).filter((c) => counts[c] || fresh[c]).map((c) => `<button class="dev ${counts[c] ? '' : 'new'}" data-card="${c}">${CARD[c][0]}${(counts[c] || 0) + (fresh[c] || 0) > 1 ? ` ×${(counts[c] || 0) + (fresh[c] || 0)}` : ''}${!counts[c] ? ' <small>new</small>' : ''} <small>ⓘ</small></button>`);
     const left = `<span class="left">Left: ${v.pieces.road} roads${v.seafarers ? ` · ${v.pieces.ship} ships` : ''} · ${v.pieces.settlement} settlements · ${v.pieces.city} cities${v.expansions.rivers ? ` · ${v.pieces.bridge} bridges` : ''}${v.win !== 10 ? `  ·  First to ${v.win} wins` : ''}</span>`;
     // fish, coins, captured raiders and the old boot
     const x = v.expansions, goods = [];
@@ -745,7 +671,8 @@
     if (x.raids) goods.push(`🪓 ${v.trophies} captured${v.trophies % RAID.trophies ? ` (${RAID.trophies - (v.trophies % RAID.trophies)} more for a point)` : ''}`);
     if (v.boot) goods.push('🥾 Old boot: 1 more point to win');
     $('goods').innerHTML = goods.map((t) => `<span class="good">${t}</span>`).join('');
-    $('devs').innerHTML = (chips.length ? chips.join('') : '<span class="left">No development cards</span>') + left;
+    $('left').innerHTML = left;
+    drawDevs(v);
   }
 
   // ---- the action bar -----------------------------------------------------------------
@@ -765,7 +692,7 @@
       v.expansions.raids && { id: 'fight', label: 'Fight', cost: costText(FIGHT), on: o.fight && !busy, fn: () => send({ t: 'want', piece: 'fight' }) },
       v.expansions.fishermen && { id: 'fish', label: 'Fish', cost: `${v.fish} 🐟`, on: v.mine && !busy && (o.fish.length > 0 || v.boot), fn: () => { S.sheet = S.sheet === 'fish' ? null : 'fish'; S.fishUse = null; draw(); } },
       { id: 'trade', label: 'Trade', cost: '', on: o.trade && !busy, fn: () => { if (S.sheet === 'trade' || S.sheet === 'bank') { S.sheet = null; draw(); } else { S.bank.give = null; openTrade(); } } },
-      { id: 'play', label: 'Play card', cost: '', on: o.playable.length > 0 && v.phase === 'main', fn: () => { S.sheet = S.sheet === 'play' ? null : 'play'; draw(); } },
+      { id: 'play', label: 'Play card', cost: '', on: o.playable.length > 0 && v.phase === 'main', fn: () => openViewer(DEV.ORDER.find((c) => o.playable.includes(c)), false) },
       v.phase === 'special'
         ? { id: 'end', label: v.builtInWindow ? 'Done' : 'Skip', cost: '', on: o.passBuild && !m().pending, fn: () => { S.sheet = null; act({ t: 'passBuild' }); } }
         : { id: 'end', label: 'End turn', cost: '', on: o.endTurn && !m().pending, fn: () => { S.sheet = null; act({ t: 'endTurn' }); } },
@@ -789,19 +716,133 @@
     }
   }
 
-  // tap a development card in your hand to read what it does
+  // ---- development cards: a row of real cards; tap one to open it up, read it and play it -----
+  let handKey = null;
+  function drawDevs(v) {
+    const list = DEV.stacks(v.devs, v.newDevs);
+    const key = JSON.stringify([list, v.seafarers]);
+    if (key === handKey) return; // leave it alone, so a row being swiped stays where it is
+    handKey = key;
+    $('devs').innerHTML = list.map((c) => `<button class="dev" data-card="${c.card}" data-fresh="${c.fresh ? 1 : ''}" aria-label="${DEV.CARDS[c.card].name}: read it">${DEV.html(c.card, { n: c.n, fresh: c.fresh, seafarers: v.seafarers })}</button>`).join('');
+  }
   $('devs').addEventListener('click', (e) => {
     const b = e.target.closest('[data-card]');
-    if (!b) return;
-    S.card = b.dataset.card;
-    S.sheet = S.sheet === 'card' && S.card === b.dataset.card ? null : 'card';
-    draw();
+    if (b) openViewer(b.dataset.card, !!b.dataset.fresh);
   });
+
+  // S.view: { card, fresh: the card in the middle, pick: null or the resources chosen so far, reveal }
+  let viewKey = null, footKey = null;
+  function openViewer(card, fresh, reveal) {
+    S.view = { card, fresh, pick: null, reveal: !!reveal };
+    viewKey = footKey = null;
+    drawViewer(S.m.view);
+  }
+  function closeViewer() { S.view = null; viewKey = footKey = null; $('viewer').classList.add('hidden'); }
+  const slides = () => [...$('viewer-row').children];
+
+  function drawViewer(v) {
+    if (!S.view) return;
+    const list = DEV.stacks(v.devs, v.newDevs);
+    // the card may have just turned from new to playable, or be gone
+    const now = list.find((c) => c.card === S.view.card && c.fresh === S.view.fresh) || list.find((c) => c.card === S.view.card);
+    if (!now) { closeViewer(); return; }
+    if (S.view.fresh !== now.fresh) footKey = null;
+    S.view.fresh = now.fresh;
+    $('viewer').classList.remove('hidden');
+    $('viewer-status').textContent = status(v);
+    const key = JSON.stringify([list, v.seafarers]);
+    if (key !== viewKey) {
+      viewKey = key;
+      const row = $('viewer-row');
+      row.innerHTML = list.map((c) => {
+        const card = DEV.html(c.card, { full: true, n: c.n, fresh: c.fresh, seafarers: v.seafarers });
+        return `<div class="slide">${S.view.reveal && c === now ? `<span class="dc-flip">${card}<span class="dc-back">✦</span></span>` : card}</div>`;
+      }).join('');
+      S.view.reveal = false;
+      const el = row.children[list.indexOf(now)];
+      row.scrollLeft = el.offsetLeft - (row.clientWidth - el.offsetWidth) / 2;
+      row.classList.toggle('one', list.length === 1);
+    }
+    drawViewerFoot(v);
+  }
+
+  // why the card in the middle can't be played right now
+  function whyNot(v, card, fresh) {
+    if (card === 'victoryPoint') return 'This one counts by itself.';
+    if (fresh) return 'You just bought this one. You can play it from your next turn.';
+    if (!v.mine || v.phase === 'special') return 'You can play it on your turn.';
+    if (v.phase === 'roll' && card !== 'knight') return 'Roll the dice first, then you can play it.';
+    if (v.phase === 'roll' || v.phase === 'main') return 'You’ve already played a card this turn.';
+    return 'Finish what you’re doing first.';
+  }
+
+  function drawViewerFoot(v) {
+    const { card, fresh, pick } = S.view;
+    const can = !fresh && v.options.playable.includes(card);
+    if (!can) S.view.pick = null;
+    const key = JSON.stringify([card, fresh, can, S.view.pick, v.bank, can ? '' : whyNot(v, card, fresh)]);
+    if (key === footKey) return;
+    footKey = key;
+    const foot = $('viewer-foot');
+    foot.innerHTML = '';
+    const line = (text) => foot.appendChild(Object.assign(document.createElement('p'), { textContent: text }));
+    const button = (text, cls, fn) => {
+      const b = Object.assign(document.createElement('button'), { className: cls, textContent: text });
+      b.addEventListener('click', fn);
+      foot.appendChild(b);
+    };
+    const play = (a) => { act(Object.assign({ t: 'play', card }, a)); buzz(20); closeViewer(); window.scrollTo(0, 0); };
+    if (!can) { line(whyNot(v, card, fresh)); return; }
+    if (!pick) {
+      button(`Play ${DEV.CARDS[card].name.toLowerCase()}`, 'big', () => {
+        if (card === 'yearOfPlenty' || card === 'monopoly') { S.view.pick = []; drawViewerFoot(S.m.view); } else play({});
+      });
+      return;
+    }
+    if (card === 'monopoly') {
+      line('Everyone gives you all of their…');
+      foot.appendChild(resourceRow(() => true, (r) => play({ res: r })));
+    } else {
+      line(pick.length ? `${RES_NAME[pick[0]]} ${ICON[pick[0]]} and…` : 'Pick your first card');
+      foot.appendChild(resourceRow((r) => v.bank[r] > pick.filter((x) => x === r).length, (r) => {
+        if (pick.length) { play({ res: pick[0], res2: r }); return; }
+        S.view.pick = [r];
+        drawViewerFoot(S.m.view);
+      }));
+    }
+    button('Back', 'small quiet', () => { S.view.pick = pick.length ? [] : null; drawViewerFoot(S.m.view); });
+  }
+
+  // swiping to another card: the buttons below follow the one in the middle
+  $('viewer-row').addEventListener('scroll', () => {
+    if (!S.view) return;
+    const row = $('viewer-row'), mid = row.scrollLeft + row.clientWidth / 2;
+    const all = slides(), v = S.m.view;
+    let best = 0;
+    all.forEach((el, i) => { if (Math.abs(el.offsetLeft + el.offsetWidth / 2 - mid) < Math.abs(all[best].offsetLeft + all[best].offsetWidth / 2 - mid)) best = i; });
+    const c = DEV.stacks(v.devs, v.newDevs)[best];
+    if (!c || (c.card === S.view.card && c.fresh === S.view.fresh)) return;
+    S.view.card = c.card;
+    S.view.fresh = c.fresh;
+    S.view.pick = null;
+    drawViewerFoot(v);
+  }, { passive: true });
+  // the ✕, or a tap beside the card, puts it back in your hand; a tap on a neighbour brings it over
+  // (the buttons keep their own taps: they redraw themselves, so they can't be looked up afterwards)
+  $('viewer-foot').addEventListener('click', (e) => e.stopPropagation());
+  $('viewer').addEventListener('click', (e) => {
+    const slide = e.target.closest('.dc') && e.target.closest('.slide');
+    if (slide) slide.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    else closeViewer();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.view) closeViewer(); });
 
   // panel buttons made as HTML strings (play knight before the roll)
   $('panel').addEventListener('click', (e) => {
     const b = e.target.closest('[data-play]');
     if (b) act({ t: 'play', card: b.dataset.play });
+    const r = e.target.closest('[data-read]');
+    if (r) openViewer(r.dataset.read, false);
     if (e.target.closest('[data-pass]')) { S.sheet = null; act({ t: 'passBuild' }); }
   });
 

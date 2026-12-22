@@ -8,6 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <title>Settlers</title>
+<link rel="stylesheet" href="../css/devcards.css">
 <link rel="stylesheet" href="pad.css">
 </head>
 <body>
@@ -67,6 +68,7 @@
     <div id="hand" class="hand"></div>
     <div id="goods" class="goods"></div>
     <div id="devs" class="devs"></div>
+    <div id="left"></div>
   </div>
   <nav id="actions" class="actions"></nav>
 </section>
@@ -77,12 +79,19 @@
   <button id="tray-roll" class="small quiet">Or tap to roll</button>
 </div>
 
+<div id="viewer" class="viewer hidden" role="dialog" aria-label="Your development cards">
+  <div class="viewer-top"><span id="viewer-status"></span><button class="x" aria-label="Close">✕</button></div>
+  <div id="viewer-row" class="viewer-row"></div>
+  <div id="viewer-foot" class="viewer-foot"></div>
+</div>
+
 <div id="offline" class="offline hidden">Reconnecting…</div>
 <div id="toast" class="toast"></div>
 
 <script src="../../../shared/phone.js"></script>
 <script src="../js/board.js"></script>
 <script src="../js/rules.js"></script>
+<script src="../js/devcards.js"></script>
 <script src="pad.js"></script>
 </body>
 </html>
