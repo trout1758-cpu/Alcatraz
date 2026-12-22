@@ -6,7 +6,7 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const enc = new TextEncoder(), dec = new TextDecoder();
-  const { RES, COST, FISH_COST, FIGHT, COINS, RAID } = window.RULES;
+  const { RES, COST, FISH_COST, FIGHT, RAID } = window.RULES;
   const ICON = { wood: '🌲', brick: '🧱', wool: '🐑', grain: '🌾', ore: '⛰️' };
   const RES_NAME = { wood: 'Wood', brick: 'Brick', wool: 'Wool', grain: 'Grain', ore: 'Ore' };
   const DEV = window.DEVCARDS, BUILDART = window.BUILDART;
@@ -20,22 +20,19 @@
     dev: ['A development card', 'You can play it from your next turn.'],
   };
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const cardsText = (c) => RES.filter((r) => c && c[r]).map((r) => `${c[r]} ${ICON[r]}`).join(' ') || 'nothing';
   const total = (c) => RES.reduce((n, r) => n + ((c && c[r]) || 0), 0);
   const zero = () => ({ wood: 0, brick: 0, wool: 0, grain: 0, ore: 0 });
 
   const S = {
     ws: null, lastMsg: 0, rejected: false, joined: false,
     m: null,          // the last lobby or state message
-    sheet: null,      // what the middle shows instead of the action tiles: 'build', 'cards', 'trade', 'bank' or 'fish'
-    trade: null,      // { give, get, to:Set, counter: offer id or null }
-    bank: { give: null },
+    sheet: null,      // what the middle shows instead of the action tiles: 'build', 'cards', 'trade' or 'fish'
     view: null,       // the development card opened up to read (see openViewer)
     discard: zero(),
     gold: zero(),     // gold picks (Seafarers)
     victim: null,     // steal: who
     fishUse: null,    // the fish sheet: 'steal' or 'bank' while picking who or what
-    hidden: new Set(),// offers this phone chose to ignore
+    later: null,      // an offer put aside with Back, to look at something else first: its id
   };
 
   // ---- connection ----------------------------------------------------------------
@@ -83,7 +80,7 @@
     if (m.t === 'oops') { toast(m.why); if (thrown) resetDice(); return; }
     if (m.t === 'ask') { showAsk(m.choices || []); return; }
     if (m.t === 'watch') { show('watch'); return; }
-    if (m.t === 'lobby') { S.m = m; S.hidden.clear(); S.sheet = null; closeViewer(); drawLobby(); return; }
+    if (m.t === 'lobby') { S.m = m; S.sheet = null; closeViewer(); drawLobby(); return; }
     if (m.t === 'news') { toast(m.text); buzz(25); return; }
     if (m.t === 'state') { take(m); }
   }
@@ -168,13 +165,18 @@
     S.m = m;
     const v = m.view;
     // things that no longer make sense close by themselves
-    if (!v.options.trade && (S.sheet === 'trade' || S.sheet === 'bank' || S.sheet === 'fish')) S.sheet = null;
-    if (S.sheet === 'trade' && S.trade && S.trade.counter !== null && !v.offers.some((o) => o.id === S.trade.counter)) S.sheet = null;
+    const answers = TR.ready(v);
+    TR.take(v, m.names);
+    if (S.sheet === 'trade' && !TR.mode(v)) S.sheet = null;
+    if (S.sheet === 'fish' && !v.options.trade) S.sheet = null;
     if (!v.owe) S.discard = zero();
     if (!v.gold) S.gold = zero();
     if (v.phase !== 'steal') S.victim = null;
     if (prev && prev.view.mine !== v.mine && v.mine) { buzz([30, 60, 30]); S.sheet = null; }
-    if (prev && v.offers.some((o) => !prev.view.offers.some((p) => p.id === o.id) && o.from !== v.seat)) buzz(25);
+    if (prev && v.offers.some((o) => !prev.view.offers.some((p) => p.id === o.id) && o.from !== v.seat)) {
+      buzz(25);
+      if (!v.mine) { S.sheet = null; closeViewer(); } // someone is waiting for an answer
+    } else if (prev && answers > TR.ready(prev.view)) buzz(25);
     // something needs doing: the card being read goes back in the hand
     const busy = (x) => !!(x && (x.view.owe || x.view.gold || x.view.phase === 'over' || (x.view.mine && ['robber', 'steal', 'roadBuilding', 'caravan'].includes(x.view.phase))));
     if (S.view && busy(m) && !busy(prev)) closeViewer();
@@ -209,7 +211,6 @@
     $('status').textContent = status(v);
     document.body.classList.toggle('my-turn', v.mine && v.phase !== 'over');
     drawHand(v);
-    drawOffers(v);
     drawMiddle(v);
     drawViewer(v);
   }
@@ -242,8 +243,9 @@
     else if (rolling) {
       shown = 'roll';
       if (v.options.playable.includes('knight')) html = `<div class="pre-roll"><button class="peek" data-read="knight" aria-label="Read the knight card">${DEV.html('knight')}</button><p>A Knight may be played before rolling the dice.</p><button class="small" data-play="knight">Play Knight</button></div>`;
-    } else if (S.sheet && S.sheet !== 'build' && S.sheet !== 'cards') { shown = S.sheet; box = sheetBox(v); }
-    if (box) fillWith(p, box); else fill(p, html);
+    } else if (trading(v)) { shown = 'trade'; drawTrade(v); }
+    else if (S.sheet === 'fish') { shown = 'fish'; box = fishBox(v); }
+    if (shown !== 'trade') { tradeKey = null; if (box) fillWith(p, box); else fill(p, html); }
 
     if (shown) fill(main, '');
     else if (v.mine && v.phase === 'special') {
@@ -259,21 +261,48 @@
       fill(main, homeScreen(v));
       if (v.options.endTurn) end = '<button class="big" data-do="end">End turn</button>';
     }
-    fill(foot, end);
+    if (shown !== 'trade') fill(foot, end);
     $('mid').classList.toggle('home', shown === 'home');
     if (shown !== middle) { middle = shown; $('mid').scrollTop = 0; }
   }
+
+  // ---- trading: trade.js draws the middle, and marks the hand above it ------------------
+  const TR = TRADE.create({ act, buzz, toast, redraw: () => draw() });
+  function trading(v) {
+    if (m().pending || m().rolling || v.owe) return false;
+    const mode = TR.mode(v);
+    if (mode === 'reply') return S.sheet === 'trade' || (!S.sheet && S.later !== TRADE.incoming(v).id);
+    return !!mode && S.sheet === 'trade';
+  }
+  let tradeKey = null;
+  function drawTrade(v) {
+    const { box, foot } = TR.draw(v);
+    box.insertAdjacentHTML('afterbegin', nav(esc(TR.title(v))));
+    // left alone while nothing changed, so a tap is never lost to a redraw
+    const key = JSON.stringify([box.outerHTML, foot.outerHTML, v.hand, v.bank, v.options, v.offers]).replace(/ new\b/g, '');
+    if (key === tradeKey) return;
+    tradeKey = key;
+    // a different face of the panel starts at its top
+    if (!$('panel').querySelector(`.trade-${TR.mode(v)}`)) $('mid').scrollTop = 0;
+    fillWith($('panel'), box);
+    fillWith($('foot'), foot);
+  }
+  $('hand').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-res]');
+    if (b && trading(S.m.view)) TR.tapHand(S.m.view, b.dataset.res);
+  });
 
   // ---- the action tiles --------------------------------------------------------------
   const busy = (v) => !!m().pending || !!m().rolling || !!v.owe || v.phase !== 'main' || !v.mine;
   // why nothing can be done with a tile right now
   const notNow = (v) => (m().rolling ? 'The dice are still rolling.' : !v.mine ? 'It’s not your turn.' : v.phase === 'roll' ? 'Roll the dice first.' : 'Finish what you are doing first.');
+  const canTrade = (v) => !m().pending && !m().rolling && !v.owe && !!TR.mode(v);
   function homeScreen(v) {
     const cards = v.devs.length + v.newDevs.length;
     const wait = v.mine && v.phase === 'discard' ? 'Waiting for others to give back cards' : v.phase === 'gold' ? 'Waiting for gold to be picked' : '';
     const tiles = [
       { id: 'build', art: 'settlement', label: 'Build', on: true },
-      { id: 'trade', art: 'trade', label: 'Trade', on: v.options.trade && !busy(v) },
+      { id: 'trade', art: 'trade', label: 'Trade', on: canTrade(v), n: TR.mode(v) === 'reply' ? 1 : TR.ready(v) },
       { id: 'cards', art: 'dev', label: 'Dev Cards', on: true, n: cards },
       v.expansions.fishermen && { id: 'fish', art: 'fish', label: 'Fish', on: !busy(v) && (v.options.fish.length > 0 || v.boot), n: v.fish },
     ].filter(Boolean);
@@ -320,12 +349,13 @@
     if (!b) return;
     const v = S.m.view, d = b.dataset;
     if (d.open) {
-      if (d.open === 'trade') { if (v.options.trade && !busy(v)) { S.bank.give = null; openTrade(); } else toast(notNow(v)); return; }
+      if (d.open === 'trade') { if (canTrade(v)) { S.sheet = 'trade'; draw(); } else toast(busy(v) ? notNow(v) : 'You have no cards to trade.'); return; }
       if (d.open === 'fish') {
         if (busy(v)) { toast(notNow(v)); return; }
         if (!v.options.fish.length && !v.boot) { toast('You need at least 2 fish. They come from fishing grounds and the lake.'); return; }
         S.fishUse = null;
       }
+      if (d.open === 'home' && TR.mode(v) === 'reply') S.later = TRADE.incoming(v).id;
       S.sheet = d.open === 'home' ? null : d.open;
       draw();
     } else if (d.build) {
@@ -474,15 +504,8 @@
     return wrap;
   }
 
-  // ---- sheets: trading, the bank, fish ---------------------------------------
-  function openTrade(counter, give, get) {
-    const others = S.m.names.map((n, k) => k).filter((k) => k !== S.m.view.seat && S.m.names[k]);
-    S.trade = { give: Object.assign(zero(), give || {}), get: Object.assign(zero(), get || {}), to: new Set(others), counter: counter === undefined ? null : counter };
-    S.sheet = 'trade';
-    draw();
-  }
-
-  function sheetBox(v) {
+  // ---- fish: what they buy --------------------------------------------------------
+  function fishBox(v) {
     const box = document.createElement('div');
     box.className = 'box sheet';
     const close = () => { S.sheet = null; draw(); };
@@ -498,132 +521,33 @@
       h.appendChild(x);
       box.appendChild(h);
     };
-    if (S.sheet === 'trade' || S.sheet === 'bank') {
-      if (S.trade && S.trade.counter === null && v.options.trade) {
-        const tabs = document.createElement('div');
-        tabs.className = 'tabs';
-        for (const [k, label] of [['trade', 'With players'], ['bank', 'With the bank']]) {
-          const b = document.createElement('button');
-          b.textContent = label;
-          b.className = S.sheet === k ? 'on' : '';
-          b.addEventListener('click', () => { S.sheet = k; draw(); });
-          tabs.appendChild(b);
-        }
-        head('Trade');
-        box.appendChild(tabs);
-      } else head(S.trade && S.trade.counter !== null ? `Counter ${esc(nameOf(v.turn))}’s offer` : 'Trade');
+    head(S.fishUse === 'steal' ? 'Take a card from…' : S.fishUse === 'bank' ? 'Which card?' : `Spend fish (you have ${v.fish} 🐟)`);
+    const spend = (a) => { act(Object.assign({ t: 'fish' }, a)); buzz(20); S.fishUse = null; S.sheet = null; draw(); };
+    const col = document.createElement('div');
+    col.className = 'col';
+    const button = (html, enabled, fn) => {
+      const b = document.createElement('button');
+      b.className = 'big quiet card-btn';
+      b.innerHTML = html;
+      b.disabled = !enabled;
+      b.addEventListener('click', fn);
+      col.appendChild(b);
+    };
+    if (S.fishUse === 'bank') box.appendChild(resourceRow((r) => v.bank[r] > 0, (r) => spend({ use: 'bank', res: r })));
+    else if (S.fishUse === 'steal') {
+      for (const x of v.options.fishFrom) button(`<span>${who(x.seat)} <small>${x.cards} card${x.cards === 1 ? '' : 's'}</small></span>`, true, () => spend({ use: 'steal', victim: x.seat }));
+    } else {
+      for (const u of Object.keys(FISH)) {
+        button(`<b>${FISH_COST[u]} 🐟  ${FISH[u][0]}</b><small>${FISH[u][1]}</small>`, v.options.fish.includes(u), () => {
+          if (u === 'steal' || u === 'bank') { S.fishUse = u; draw(); } else spend({ use: u });
+        });
+      }
+      if (v.boot) {
+        for (const k of v.options.bootTo) button(`<b>🥾 Give the old boot to ${who(k)}</b>`, true, () => { act({ t: 'passBoot', to: k }); buzz(20); });
+        if (!v.options.bootTo.length) col.appendChild(Object.assign(document.createElement('p'), { className: 'note', textContent: 'You have the old boot, so you need 1 more point to win. You can give it to anyone with at least as many points as you.' }));
+      }
     }
-    if (S.sheet === 'trade') {
-      const t = S.trade;
-      const g = document.createElement('div');
-      g.innerHTML = '<p class="label">You give</p>';
-      g.appendChild(steppers(t.give, v.hand, () => draw()));
-      box.appendChild(g);
-      const w = document.createElement('div');
-      w.innerHTML = '<p class="label">You get</p>';
-      w.appendChild(steppers(t.get, null, () => draw()));
-      box.appendChild(w);
-      if (t.counter === null) {
-        const to = document.createElement('div');
-        to.className = 'to';
-        to.innerHTML = '<p class="label">Offer to</p>';
-        for (const k of S.m.names.map((n, i) => i).filter((i) => i !== v.seat)) {
-          const b = document.createElement('button');
-          b.className = `chip ${t.to.has(k) ? 'on' : ''}`;
-          b.innerHTML = who(k);
-          b.addEventListener('click', () => { if (t.to.has(k)) t.to.delete(k); else t.to.add(k); draw(); });
-          to.appendChild(b);
-        }
-        box.appendChild(to);
-      }
-      const go = document.createElement('button');
-      go.className = 'big';
-      const same = RES.some((r) => t.give[r] && t.get[r]);
-      go.textContent = t.counter === null ? 'Send offer' : 'Send counter-offer';
-      go.disabled = !total(t.give) || !total(t.get) || same || (t.counter === null && !t.to.size);
-      go.addEventListener('click', () => {
-        const give = Object.assign({}, t.give), get = Object.assign({}, t.get);
-        if (t.counter === null) act({ t: 'offer', give, get, to: [...t.to] });
-        else act({ t: 'counter', offer: t.counter, give, get });
-        S.sheet = null;
-        draw();
-      });
-      box.appendChild(go);
-      if (same) box.appendChild(Object.assign(document.createElement('p'), { className: 'note', textContent: 'You can’t trade a resource for itself.' }));
-    } else if (S.sheet === 'bank') {
-      const rates = v.options.bankRates;
-      const p = document.createElement('p');
-      p.className = 'label';
-      p.textContent = S.bank.give ? `Give ${rates[S.bank.give]} ${RES_NAME[S.bank.give].toLowerCase()} for 1…` : 'Give (your rate is shown)';
-      box.appendChild(p);
-      const row = document.createElement('div');
-      row.className = 'pickrow';
-      for (const r of RES) {
-        const b = document.createElement('button');
-        b.className = `pick res-${r} ${S.bank.give === r ? 'on' : ''}`;
-        b.innerHTML = `<span class="ic">${ICON[r]}</span><small>${rates[r]}:1</small>`;
-        b.disabled = v.hand[r] < rates[r];
-        b.addEventListener('click', () => { S.bank.give = r; draw(); });
-        row.appendChild(b);
-      }
-      box.appendChild(row);
-      if (S.bank.give) {
-        const p2 = document.createElement('p');
-        p2.className = 'label';
-        p2.textContent = 'Get';
-        box.appendChild(p2);
-        const row2 = document.createElement('div');
-        row2.className = 'pickrow';
-        for (const r of RES) {
-          if (r === S.bank.give) continue;
-          const b = document.createElement('button');
-          b.className = `pick res-${r}`;
-          b.innerHTML = `<span class="ic">${ICON[r]}</span><small>${RES_NAME[r]}</small>`;
-          b.addEventListener('click', () => { act({ t: 'bankTrade', give: S.bank.give, get: r }); if (v.hand[S.bank.give] - rates[S.bank.give] < rates[S.bank.give]) S.bank.give = null; });
-          row2.appendChild(b);
-        }
-        box.appendChild(row2);
-      }
-      if (v.expansions.rivers) {
-        // coins buy a card, twice a turn
-        const left = v.options.coinTrades;
-        const p3 = document.createElement('p');
-        p3.className = 'label';
-        p3.textContent = `Or pay ${COINS.price} coins 🪙 for 1 card (you have ${v.coins})`;
-        box.appendChild(p3);
-        if (left > 0) box.appendChild(resourceRow((r) => v.bank[r] > 0, (r) => act({ t: 'coinTrade', get: r })));
-        const note = v.coins < COINS.price ? 'Roads and settlements beside a river earn 1 coin, bridges 3.' : left > 0 ? `${left} more this turn.` : 'That’s all the coins can buy this turn.';
-        box.appendChild(Object.assign(document.createElement('p'), { className: 'note', textContent: note }));
-      }
-    } else if (S.sheet === 'fish') {
-      head(S.fishUse === 'steal' ? 'Take a card from…' : S.fishUse === 'bank' ? 'Which card?' : `Spend fish (you have ${v.fish} 🐟)`);
-      const spend = (a) => { act(Object.assign({ t: 'fish' }, a)); buzz(20); S.fishUse = null; S.sheet = null; draw(); };
-      const col = document.createElement('div');
-      col.className = 'col';
-      const button = (html, enabled, fn) => {
-        const b = document.createElement('button');
-        b.className = 'big quiet card-btn';
-        b.innerHTML = html;
-        b.disabled = !enabled;
-        b.addEventListener('click', fn);
-        col.appendChild(b);
-      };
-      if (S.fishUse === 'bank') box.appendChild(resourceRow((r) => v.bank[r] > 0, (r) => spend({ use: 'bank', res: r })));
-      else if (S.fishUse === 'steal') {
-        for (const x of v.options.fishFrom) button(`<span>${who(x.seat)} <small>${x.cards} card${x.cards === 1 ? '' : 's'}</small></span>`, true, () => spend({ use: 'steal', victim: x.seat }));
-      } else {
-        for (const u of Object.keys(FISH)) {
-          button(`<b>${FISH_COST[u]} 🐟  ${FISH[u][0]}</b><small>${FISH[u][1]}</small>`, v.options.fish.includes(u), () => {
-            if (u === 'steal' || u === 'bank') { S.fishUse = u; draw(); } else spend({ use: u });
-          });
-        }
-        if (v.boot) {
-          for (const k of v.options.bootTo) button(`<b>🥾 Give the old boot to ${who(k)}</b>`, true, () => { act({ t: 'passBoot', to: k }); buzz(20); });
-          if (!v.options.bootTo.length) col.appendChild(Object.assign(document.createElement('p'), { className: 'note', textContent: 'You have the old boot, so you need 1 more point to win. You can give it to anyone with at least as many points as you.' }));
-        }
-      }
-      box.appendChild(col);
-    }
+    box.appendChild(col);
     return box;
   }
 
@@ -642,89 +566,11 @@
     return row;
   }
 
-  // ---- offers: mine, ones made to me, and counter-offers ----------------------------------
-  function drawOffers(v) {
-    const el = $('offers');
-    el.innerHTML = '';
-    if (v.phase !== 'main') return;
-    for (const o of v.offers) {
-      if (S.hidden.has(o.id)) continue;
-      const box = document.createElement('div');
-      box.className = 'box offer';
-      if (o.from === v.seat) {
-        // my offer: who said what, and trade with whoever accepted
-        box.innerHTML = `<h3>Your offer</h3><p>You give <b>${cardsText(o.give)}</b>, you get <b>${cardsText(o.get)}</b></p>`;
-        const list = document.createElement('div');
-        list.className = 'col';
-        for (const k of o.to) {
-          const a = o.answers[k];
-          const row = document.createElement('div');
-          row.className = 'ans-row';
-          row.innerHTML = `${who(k)} <span class="ans ${a || 'wait'}">${a === 'accept' ? 'Accepted' : a === 'decline' ? 'Declined' : 'Thinking…'}</span>`;
-          if (a === 'accept' && v.mine) {
-            const b = document.createElement('button');
-            b.className = 'small';
-            b.textContent = 'Trade';
-            b.addEventListener('click', () => { act({ t: 'confirmTrade', offer: o.id, with: k }); buzz(20); });
-            row.appendChild(b);
-          }
-          list.appendChild(row);
-        }
-        box.appendChild(list);
-        const cancel = document.createElement('button');
-        cancel.className = 'small quiet';
-        cancel.textContent = 'Withdraw offer';
-        cancel.addEventListener('click', () => act({ t: 'cancelOffer', offer: o.id }));
-        box.appendChild(cancel);
-      } else if (v.mine) {
-        // a counter-offer to me
-        box.innerHTML = `<h3>${who(o.from)} offers back</h3><p>You get <b>${cardsText(o.give)}</b>, you give <b>${cardsText(o.get)}</b></p>`;
-        const row = document.createElement('div');
-        row.className = 'row';
-        const ok = document.createElement('button');
-        ok.className = 'big';
-        ok.textContent = 'Trade';
-        ok.disabled = RES.some((r) => (o.get[r] || 0) > v.hand[r]);
-        ok.addEventListener('click', () => act({ t: 'confirmTrade', offer: o.id, with: o.from }));
-        const no = document.createElement('button');
-        no.className = 'big quiet';
-        no.textContent = 'No thanks';
-        no.addEventListener('click', () => { S.hidden.add(o.id); draw(); });
-        row.append(ok, no);
-        box.appendChild(row);
-      } else {
-        // the player whose turn it is offers me something
-        const a = o.answers[v.seat];
-        box.innerHTML = `<h3>${who(o.from)} offers</h3><p>You get <b>${cardsText(o.give)}</b>, you give <b>${cardsText(o.get)}</b></p>`;
-        if (a === 'accept') box.appendChild(Object.assign(document.createElement('p'), { className: 'note', textContent: `You accepted. Waiting for ${nameOf(o.from)}.` }));
-        else if (a === 'decline') { continue; }
-        else {
-          const row = document.createElement('div');
-          row.className = 'row';
-          const ok = document.createElement('button');
-          ok.className = 'big';
-          ok.textContent = 'Accept';
-          ok.disabled = RES.some((r) => (o.get[r] || 0) > v.hand[r]);
-          ok.addEventListener('click', () => act({ t: 'answer', offer: o.id, answer: 'accept' }));
-          const ctr = document.createElement('button');
-          ctr.className = 'big quiet';
-          ctr.textContent = 'Counter';
-          ctr.addEventListener('click', () => openTrade(o.id, o.get, o.give));
-          const no = document.createElement('button');
-          no.className = 'big quiet';
-          no.textContent = 'Decline';
-          no.addEventListener('click', () => act({ t: 'answer', offer: o.id, answer: 'decline' }));
-          row.append(ok, ctr, no);
-          box.appendChild(row);
-        }
-      }
-      el.appendChild(box);
-    }
-  }
-
   // ---- the hand ---------------------------------------------------------------------
   function drawHand(v) {
-    $('hand').innerHTML = RES.map((r) => `<div class="card res-${r} ${v.hand[r] ? '' : 'none'}"><span class="ic">${ICON[r]}</span><b>${v.hand[r]}</b><small>${RES_NAME[r]}</small></div>`).join('');
+    // while trading, the cards laid on the table have left the hand, and a tap lays another
+    const h = trading(v) ? TR.hand(v) : { left: v.hand, badge: {}, tap: false }, tag = h.tap ? 'button' : 'div';
+    fill($('hand'), RES.map((r) => `<${tag} class="card res-${r} ${h.left[r] ? '' : 'none'}"${h.tap ? ` data-res="${r}"` : ''}><span class="ic">${ICON[r]}</span><b>${h.left[r]}</b><small>${RES_NAME[r]}</small>${h.badge[r] ? `<span class="rate">${h.badge[r]}</span>` : ''}</${tag}>`).join(''));
     // fish, coins, captured raiders and the old boot
     const x = v.expansions, goods = [];
     const good = (text, says) => goods.push(`<span class="good" aria-label="${says}">${text}</span>`);
