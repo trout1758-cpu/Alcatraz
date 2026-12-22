@@ -511,6 +511,7 @@
       if (!builder(s, seat)) return "You can't build in this window";
       if (!WINDOW.includes(a.piece)) return 'Roads and ships wait for your own turn';
       s.special.by = seat;
+      if (!s.special.built.includes(seat)) s.special.built.push(seat);
     }
     else if (s.phase !== 'main' && !free) return 'Roll the dice first';
     else if (!isTurn(s, seat)) return 'Not your turn';
@@ -948,8 +949,10 @@
 
   // ---- development cards -------------------------------------------------------------
   H.buyDev = (s, seat) => {
-    if (s.phase === 'special') { if (!builder(s, seat)) return "You can't build in this window"; }
-    else if (s.phase !== 'main') return 'Roll the dice first';
+    if (s.phase === 'special') {
+      if (!builder(s, seat)) return "You can't build in this window";
+      if (!s.special.built.includes(seat)) s.special.built.push(seat);
+    } else if (s.phase !== 'main') return 'Roll the dice first';
     else if (!isTurn(s, seat)) return 'Not your turn';
     if (!s.deck.length) return 'No development cards left';
     if (!afford(s.seats[seat].hand, COST.dev)) return "You don't have the cards";
@@ -1127,7 +1130,7 @@
     const open = s.seats.map((p, k) => k).filter((k) => canWindow(s, k));
     if (!open.length) { nextTurn(s); return [{ t: 'turn', seat: s.turn }]; }
     s.phase = 'special';
-    s.special = { open, by: null };
+    s.special = { open, by: null, built: [] };
     return [{ t: 'window', seats: open.slice() }];
   }
 
@@ -1303,6 +1306,8 @@
       actor: actor(s),
       special: special,
       window: s.phase === 'special' && s.special ? s.special.open.slice() : [],
+      // built something in this window yet? (the phone's button says Done, else Skip)
+      builtInWindow: !!(s.special && s.special.built && s.special.built.includes(seat)),
       mine,
       owe: s.owed[seat] || 0,
       dice: s.dice,
