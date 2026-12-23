@@ -70,8 +70,11 @@ Expansions stack: each one should work with the others ticked, the bigger island
 
 ## The tablet
 
-- **Spread two fingers** to look closer and **pinch them together** to step back (the only way back out). In the overhead view, **drag around the island** to turn it; it stays that way between turns. **Double-tap** a piece or a tile to zoom in on it, then drag to orbit around it. In the tilted view, one finger pans and two fingers turn the view.
-- Every new turn the view flies back to the top-down table view, turned toward that player. It never zooms out by itself in the middle of a turn.
+- Two views: the **eagle's eye** from straight above, and the **tilted** one. **Double-tap** the board to go from one to the other; nothing else switches them. The middle of the screen and the zoom stay the same, or go to the closest the other view allows.
+- The same gestures work in both. **One finger** pulls the board round (in the tilted view, dragging toward or away from the player also looks more from above or lower down). **Two fingers** pull the board along, and spreading or closing them zooms. The eagle's eye zooms in to about 4 tiles across the short side of the screen.
+- In the tilted view, "down" is always the screen edge where the badge of the player **whose turn it is** sits, however the board is turned. When the turn moves to another edge, the camera glides up to the eagle's eye view and down toward the new edge in one movement, keeping its middle and zoom. Same edge, or eagle's eye view: it stays put. Someone else acting for a moment (a discard, the building window) doesn't move it.
+- Cutscenes are filmed for the player whose turn it is, too.
+- How it works (`js/rig.js`): a view is a middle point, a distance, a `spin` (how the board lies on the screen) and a `tilt` toward a screen edge. Turns only change the tilt, gestures only change the rest.
 - Sounds play on the tablet only. The volume is in **Settings**.
 - **Cutscenes** play for the big moments: a new settlement or city going up on scaffolding (not the quick setup ones), the robber leaping onto a tile, the longest road changing hands (a sweep along the road), the largest army (that player's knights march toward the robber), and the win (fireworks and a turn round the island, then the scores with everyone's secret victory point cards). The title faces the player it's about. **Tap anywhere** to skip one. CPUs wait while a cutscene plays.
 

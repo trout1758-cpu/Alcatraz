@@ -14,40 +14,20 @@ import { woodMaterial, grained } from './grain.js';
 import { TILE_H, PIECE_Y } from './island.js';
 import { shape } from './pieces.js';
 
-const NORMAL = [[0, 1], [-1, 0], [0, -1], [1, 0]]; // [x, z] toward each edge, as in rig.js
+const RIG = window.RIG;
 const ROT = [0, 90, 180, -90];                      // a caption turned to face each edge
-const UP = new THREE.Vector3(0, 1, 0);
 const ease = (a) => (a <= 0 ? 0 : a >= 1 ? 1 : a < 0.5 ? 4 * a * a * a : 1 - Math.pow(-2 * a + 2, 3) / 2);
 const bump = (a) => (a <= 0 || a >= 1 ? 0 : Math.sin(a * Math.PI));
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
-// a camera pose orbiting `look`: from compass angle `ang` (0 = edge 0's side), tilted
-// `tilt` degrees from straight down, `dist` away
-function orbit(look, ang, tilt, dist) {
-  const t = (tilt * Math.PI) / 180;
-  const pos = new THREE.Vector3(look.x + Math.sin(ang) * dist * Math.sin(t), look.y + dist * Math.cos(t), look.z + Math.cos(ang) * dist * Math.sin(t));
-  return { pos, look: look.clone(), up: UP.clone() };
-}
-const edgeAngle = (edge) => Math.atan2(NORMAL[edge][0], NORMAL[edge][1]);
-
-// the same shot turned on the screen so that its near side is at one edge of the tablet:
-// the person on that edge sees it the right way up
-const ROLL = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
-function rolled(p, edge) {
-  const r = ROLL[edge] || 0;
-  if (!r) return p;
-  const f = p.look.clone().sub(p.pos).normalize();
-  const right = new THREE.Vector3().crossVectors(f, p.up).normalize();
-  const up = new THREE.Vector3().crossVectors(right, f).normalize();
-  return { pos: p.pos, look: p.look, up: up.multiplyScalar(Math.cos(r)).addScaledVector(right, Math.sin(r)).normalize() };
-}
-
-function lerpPose(a, b, k) {
-  return {
-    pos: a.pos.clone().lerp(b.pos, k),
-    look: a.look.clone().lerp(b.look, k),
-    up: a.up.clone().lerp(b.up, k).normalize(),
-  };
+// a shot orbiting `look`: from the side of the board at compass angle `ang`, tilted `tilt`
+// degrees from straight down, `dist` away
+const orbit = (look, ang, tilt, dist) => ({ look, ang, tilt, dist });
+// the same shot as a camera view (rig.js) leaning toward one edge of the tablet: the person
+// on that edge sees it the right way up
+function filmed(p, edge) {
+  const [nx, ny] = RIG.NORMAL[edge];
+  return { look: p.look.toArray(), spin: Math.atan2(Math.cos(p.ang), Math.sin(p.ang)) - Math.atan2(ny, nx), dist: p.dist, tilt: RIG.lean(edge, p.tilt) };
 }
 
 // a soft round spark, drawn once
@@ -99,6 +79,8 @@ export function createCutscenes(deps) {
   const { world, camera, fx, sfx, hud } = deps;
   // every scene is filmed for the player whose turn it is: their edge is "down"
   const viewEdge = (seat) => { const e = deps.turnEdge ? deps.turnEdge() : null; return e === null || e === undefined ? deps.edge(seat) : e; };
+  // the compass angle of the side of the board that lies toward an edge, however it's turned
+  const edgeAngle = (edge) => Math.atan2(...camera.side(edge));
   const queue = [];
   let scene = null;      // the one playing: { len, t0, shots, frame, finish, edge, caption }
   let pose = null;       // the last pose put on the camera
@@ -200,7 +182,7 @@ export function createCutscenes(deps) {
     scene = queue.shift() || null;
     if (!scene) { document.body.classList.remove('cine'); return; }
     if (!camera.held) camera.hold();
-    pose = pose || camera.pose();
+    pose = pose || camera.view();
     scene.from = pose;
     scene.t0 = world.time;
     deps.hold(scene.len * 1000 + 800);
@@ -235,7 +217,7 @@ export function createCutscenes(deps) {
     while (i < shots.length - 1 && t >= shots[i + 1].at) i++;
     const a = shots[i], b = shots[Math.min(i + 1, shots.length - 1)];
     if (a === b) return a.pose;
-    return lerpPose(a.pose, b.pose, ease((t - a.at) / (b.at - a.at)));
+    return RIG.mix(a.pose, b.pose, ease((t - a.at) / (b.at - a.at)));
   }
 
   const shakeOff = new THREE.Vector3();
@@ -246,19 +228,17 @@ export function createCutscenes(deps) {
     world.wake(0.3);
     // keep the CPUs waiting for as long as it really takes (a slow frame rate stretches a scene)
     deps.hold(600);
-    const shots = [{ at: 0, pose: s.from }].concat(s.shots(k).map((x) => ({ at: x.at, pose: rolled(x.pose, s.edge) })));
+    const shots = [{ at: 0, pose: s.from }].concat(s.shots(k).map((x) => ({ at: x.at, pose: filmed(x.pose, s.edge) })));
     pose = shotAt(shots, k);
     if (s.frame) s.frame(k, dt);
     if (scene !== s) return; // the frame ended it
-    cam.position.copy(pose.pos);
+    camera.put(pose);
     if (shake > 0) {
       shake -= dt;
       const m = 0.06 * Math.min(1, shake / 0.35);
       shakeOff.set((Math.random() - 0.5) * m, (Math.random() - 0.5) * m, (Math.random() - 0.5) * m);
       cam.position.add(shakeOff);
     }
-    cam.up.copy(pose.up);
-    cam.lookAt(pose.look);
     if (k >= s.len) finish();
   });
 
@@ -356,7 +336,7 @@ export function createCutscenes(deps) {
     const n = clamp(knights || 3, 3, 8);
     const foe = island.hexPos(board.robber, PIECE_Y);
     foe.x += 0.45;
-    const [nx, nz] = NORMAL[edge];
+    const [nx, nz] = camera.side(edge);
     const toward = new THREE.Vector3(-nx, 0, -nz); // from the player's side toward the robber
     const side = new THREE.Vector3(-toward.z, 0, toward.x);
     const stop = foe.clone().addScaledVector(toward, -1.0);
@@ -713,7 +693,8 @@ export function createCutscenes(deps) {
     const SAILS = 0.9, LAND = 2.2, MEET = 3.3, BREAK = 4.6, len = 7.2;
     const start = v.ship.position.clone();
     const mid = field.clone().lerp(beach, 0.3).setY(0.15);
-    const ang = Math.atan2(side.x, side.z) + (NORMAL[edge][0] * side.x + NORMAL[edge][1] * side.z < 0 ? Math.PI : 0); // side on, from the nearer flank
+    const [nx, nz] = camera.side(edge);
+    const ang = Math.atan2(side.x, side.z) + (nx * side.x + nz * side.z < 0 ? Math.PI : 0); // side on, from the nearer flank
     let hit = 0, said = 0;
     play({
       len, edge,
