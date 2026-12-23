@@ -25,7 +25,7 @@ def fbm(p, k=4):
     return sum(noise.noise(p * 2 ** i) / 2 ** i for i in range(k))
 
 
-def stone(seed, moss=0.0):
+def stone(seed, moss=0.0, light=1.0):
     """Painted rock: dark in the cracks, pale on the edges the sun catches, in soft bands."""
     off = Vector((seed * 3.1, seed * 1.7, 0))
 
@@ -34,6 +34,7 @@ def stone(seed, moss=0.0):
         c = mix(DEEP, ROCK, s * 1.25 - 0.15 + band * 0.25)
         c = mix(c, WARM, 0.35 + noise.noise(p * 9 + off) * 0.7)
         c = mix(c, LIGHT, (n.z - 0.4) * 0.9 + (s - 0.8) * 1.4 + band * 0.25)
+        c = c * light
         if moss:  # grass creeping up from the foot
             c = mix(c, MOSS, (moss - p.z) / moss * 1.3 + noise.noise(p * 26 + off) * 0.5)
         return c
@@ -146,6 +147,42 @@ def boulder(name, seed, tris=170, lumps=((0, 0, 0.05, 1),)):
     return m
 
 
+def slab(rnd, x, y, z, wide, deep, tall, turn, lean=0.0, sides=6):
+    """A broken block of stone: an uneven many-sided prism with a chipped top edge."""
+    angles = [TAU * (i + rnd.uniform(-0.28, 0.28)) / sides for i in range(sides)]
+    reach = [rnd.uniform(0.82, 1.12) for _ in range(sides)]
+    tilt, way = rnd.uniform(0.0, 0.22), rnd.random() * TAU
+    loops = []
+    for k, h in ((1.06, 0.0), (1.0, 0.55), (0.93, 0.86), (0.74, 1.0)):
+        loop = []
+        for a, r in zip(angles, reach):
+            px, py = math.cos(a) * r * k * wide, math.sin(a) * r * k * deep
+            top = tall * h * (1 + tilt * math.cos(a - way))
+            px += lean * top
+            loop.append((x + px * math.cos(turn) - py * math.sin(turn), y + px * math.sin(turn) + py * math.cos(turn), z + top))
+        loops.append(loop)
+    return rings('slab', loops, cap_end=True)
+
+
+def outcrop(name, seed, blocks):
+    """Jagged blocks thrust up out of the ground, all leaning the same way.
+    blocks: (x, y, width, height)"""
+    rnd = random.Random(seed)
+    m = Model(name)
+    for x, y, w, h in blocks:
+        m.add(slab(rnd, x, y, -0.012, w, w * rnd.uniform(0.6, 0.8), h + 0.012, 0.5 + rnd.uniform(-0.3, 0.3), 0.28), stone(seed, 0.012), smooth=20)
+    return m
+
+
+def ledges(name, seed, plates):
+    """Bare bedrock: broad flat plates, stepped one on another. plates: (x, y, z, width, depth, thickness)"""
+    rnd = random.Random(seed)
+    m = Model(name)
+    for x, y, z, w, d, t in plates:
+        m.add(slab(rnd, x, y, z - 0.008, w, d, t + 0.008, rnd.uniform(-0.4, 0.4), sides=7), stone(seed, 0.006, 0.72), smooth=20)
+    return m
+
+
 def beam(a, b, w, seed=0):
     """A squared timber from a to b."""
     a, b = Vector(a), Vector(b)
@@ -183,6 +220,11 @@ def mine():
             loop.append((math.cos(a) * r, max(-0.045, math.sin(a) * r * 0.95), 0.145 * t ** 0.8 * (1 + 0.1 * (1 - t) * math.sin(a * 3)) - 0.004))
         loops.append(loop)
     m.add(rings('mound', loops, cap_end=True), stone(5, 0.03), smooth=24)
+    # crags breaking through it
+    rnd = random.Random(15)
+    for x, y, z, w, h, turn in [(-0.075, 0.03, 0, 0.055, 0.15, 0.4), (0.07, 0.045, 0, 0.055, 0.125, -0.5), (0.0, 0.07, 0.02, 0.065, 0.16, 1.2),
+                                (-0.092, -0.022, 0, 0.034, 0.08, 0.1), (0.1, -0.012, 0, 0.034, 0.065, 0.2), (0.012, 0.0, 0.08, 0.05, 0.075, 0.3)]:
+        m.add(slab(rnd, x, y, z - 0.01, w, w * 0.75, h, turn, 0.12), stone(5, 0.02), smooth=20)
     dark = rgb('#0d0b0c')
     m.add(obj('hole', [(-0.034, -0.049, 0), (0.034, -0.049, 0), (0.03, -0.049, 0.074), (-0.03, -0.049, 0.074)], [(0, 1, 2, 3)]), lambda p, q, s, i: mix(rgb('#33261f'), dark, p.z / 0.03), smooth=False)
     for sx in (-1, 1):
@@ -223,5 +265,8 @@ if __name__ == '__main__':
         mountain('foothill', 6, [(0, 0, 0.17, 0.15), (0.08, 0.03, 0.11, 0.1)], 9, 420),
         boulder('boulder', 2, 200, ((0, 0, 0.05, 1.1), (0.055, 0.02, 0.028, 1))),
         boulder('scree', 5, 240, ((0, 0, 0.018, 1), (0.035, 0.012, 0.012, 1), (-0.02, 0.03, 0.014, 0.9), (0.01, -0.035, 0.01, 1), (-0.04, -0.012, 0.009, 1))),
+        outcrop('crag', 4, [(0, 0, 0.05, 0.15), (0.055, 0.015, 0.04, 0.1), (-0.05, 0.02, 0.038, 0.085), (0.01, -0.045, 0.034, 0.06), (0.085, -0.02, 0.026, 0.045), (-0.07, -0.025, 0.024, 0.036)]),
+        outcrop('cragLow', 9, [(0, 0, 0.046, 0.075), (0.05, -0.01, 0.036, 0.055), (-0.045, 0.012, 0.032, 0.045), (0.02, 0.042, 0.028, 0.034)]),
+        ledges('ledge', 7, [(0, 0, 0, 0.12, 0.075, 0.02), (-0.05, 0.022, 0.018, 0.062, 0.05, 0.026), (0.075, -0.035, 0, 0.055, 0.045, 0.034), (-0.075, 0.03, 0.04, 0.032, 0.03, 0.02), (0.03, 0.055, 0, 0.05, 0.04, 0.03)]),
         mine(),
     ], out, '// Settlers — the mountains\' models. Made by tools/settlers/scenery/mountains.py (Blender):\n// change that and run it again rather than editing this.\n')

@@ -29,7 +29,7 @@ const PAINT = {
   pasture: { base: '#8cc65a', spots: ['#9ad466', '#7cb94f', '#a6d873'], n: 70 },
   fields: { base: '#d9b54a', spots: ['#e6c45a', '#c9a23c', '#a8913f'], n: 50 },
   hills: { base: '#b9653c', spots: ['#c97447', '#a65532', '#8f4a2c'], n: 60 },
-  mountains: { base: '#868a88', spots: ['#989d9c', '#767b7c', '#70805a', '#7f8f5e'], n: 70, size: 512, stones: true },
+  mountains: { base: '#7c7f80', spots: ['#8e9293', '#6c7072', '#84827c'], n: 70, size: 512, stones: true },
   desert: { base: '#e6a75a', spots: ['#f0bd72', '#d8924a'], n: 20, swirl: true },
   lake: { base: '#86b85c', spots: ['#94c667', '#76a850', '#c9b878'], n: 60 },
   gold: { base: '#9c7a45', spots: ['#b08a4e', '#8a6a3a', '#c9a45a'], n: 60, stream: true },
@@ -73,8 +73,9 @@ function groundTexture(kind) {
     }
   }
   if (P.stones) {
-    // stony ground: grass in the hollows, then scattered flat stones, each with a lit top edge
-    for (let i = 0; i < 26; i++) {
+    // bare stony ground: a little moss in the hollows, then broken flat stones lying close
+    // together, each with a lit top edge
+    for (let i = 0; i < 7; i++) {
       const px = rnd() * 256, py = rnd() * 256;
       for (let k = 0; k < 8; k++) {
         x.globalAlpha = 0.16;
@@ -82,15 +83,15 @@ function groundTexture(kind) {
         x.beginPath(); x.ellipse(px + (rnd() - 0.5) * 26, py + (rnd() - 0.5) * 20, 5 + rnd() * 10, 4 + rnd() * 7, rnd() * 3, 0, Math.PI * 2); x.fill();
       }
     }
-    for (let i = 0; i < 420; i++) {
-      const px = rnd() * 256, py = rnd() * 256, r = 1.2 + rnd() * rnd() * 7, n = 5 + ((rnd() * 3) | 0), turn = rnd() * 6;
+    for (let i = 0; i < 900; i++) {
+      const px = rnd() * 256, py = rnd() * 256, r = (1 - i / 900) ** 2 * 9 * rnd() + 1.3 + rnd() * 2.2, n = 5 + ((rnd() * 3) | 0), turn = rnd() * 6;
       const pts = Array.from({ length: n }, (_, k) => { const a = turn + (k / n) * Math.PI * 2, q = r * (0.75 + rnd() * 0.4); return [Math.cos(a) * q, Math.sin(a) * q * 0.8]; });
       const slab = (dx, dy, k, fill, alpha) => {
         x.globalAlpha = alpha; x.fillStyle = fill;
         x.beginPath(); for (const [a, b] of pts) x.lineTo(px + dx + a * k, py + dy + b * k); x.closePath(); x.fill();
       };
-      slab(0.5, 0.6, 1.08, '#4c5256', 0.55);
-      slab(0, 0, 1, '#b4b6b2', 0.75);
+      slab(0.4, 0.5, 1.05, '#555a5d', 0.45);
+      slab(0, 0, 1, '#a3a5a2', 0.6);
       slab(0.3, 0.35, 0.86, ['#8f9596', '#9b9d98', '#868c90'][(rnd() * 3) | 0], 0.9);
     }
   }
@@ -411,8 +412,11 @@ function scenery(kind, rnd, top, movers, smoke) {
     const ma = Math.PI / 2 - way * (0.62 + rnd() * 0.12);
     const mine = set('mine', ...at(ma, 0.55), 1.2);
     mine.rotation.y = -ma + Math.PI / 2 + Math.PI / 2 * way; // its rails run round the token
-    // the small things keep off the slopes, the mine and the robber's spot (pieces.js)
+    // the small things keep off the slopes, the mine and the robber's spot (pieces.js),
+    // and the way out for the ore cart stays open
     const big = g.children.map((o) => [o.position.x, o.position.z]).concat([[0.45, 0]]);
+    const out = mine.rotation.y;
+    big.push([mine.position.x + Math.sin(out) * 0.2, mine.position.z + Math.cos(out) * 0.2]);
     const strew = (name, n, size, gap) => {
       for (let i = 0; i < n; i++) {
         for (let k = 0; k < 8; k++) {
@@ -423,11 +427,27 @@ function scenery(kind, rnd, top, movers, smoke) {
         }
       }
     };
-    strew('boulder', 6, 1.1, 0.19);
-    strew('scree', 9, 1, 0.16);
-    strew('pineTall', 5, 0.46, 0.2);
-    strew('pineWide', 4, 0.44, 0.2);
-    strew('fern', 9, 0.6, 0.17);
+    // bare rock nearly everywhere: big things first, each keeping the next off itself
+    const heap = (name, n, size, gap) => {
+      for (let i = 0; i < n; i++) {
+        let best = null, most = gap;
+        for (let k = 0; k < 16; k++) {
+          const [x, z] = spot(rnd, 0.44, 0.66);
+          if (inTile(x, z) > 0.62) continue;
+          const free = Math.min(...big.map(([bx, bz]) => Math.hypot(bx - x, bz - z)));
+          if (free > most) { most = free; best = [x, z]; }
+        }
+        if (!best) continue;
+        big.push(best);
+        set(name, ...best, size * (0.85 + rnd() * 0.35));
+      }
+    };
+    heap('crag', 2, 1.05, 0.2);
+    heap('ledge', 3, 1, 0.17);
+    heap('cragLow', 4, 1, 0.13);
+    strew('boulder', 6, 0.8, 0.1);
+    strew('scree', 16, 1.1, 0.07);
+    strew('pineWide', 2, 0.42, 0.11);
   } else if (kind === 'desert') {
     // red sandstone: stacked pillars and an arch on one side, scattered stones and grass tufts
     const sand = ['#c9683c', '#b95c34', '#d47a48'];
