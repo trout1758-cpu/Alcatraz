@@ -69,6 +69,29 @@
     return { look: a.look.map((x, i) => l(x, b.look[i])), spin: a.spin + wrap(b.spin - a.spin) * k, dist: l(a.dist, b.dist), tilt: a.tilt.map((x, i) => l(x, b.tilt[i])) };
   }
 
+  // a camera move through several views at given times, in one smooth sweep: it starts and
+  // ends at rest and passes the ones between without stopping. keys: [{ at, view }]
+  function sweep(keys, t) {
+    const n = keys.length - 1;
+    if (t <= keys[0].at || !n) return keys[0].view;
+    if (t >= keys[n].at) return keys[n].view;
+    const flat = keys.map((k) => [...k.view.look, k.view.spin, k.view.dist, ...k.view.tilt]);
+    for (let i = 1; i <= n; i++) flat[i][3] = flat[i - 1][3] + wrap(flat[i][3] - flat[i - 1][3]); // the short way round
+    let i = 0;
+    while (t >= keys[i + 1].at) i++;
+    const slope = (j, c) => (flat[j + 1][c] - flat[j][c]) / (keys[j + 1].at - keys[j].at);
+    // how fast it passes a view: in between the speeds before and after, and at rest where
+    // it turns back, so it never swings past one
+    const speed = (j, c) => {
+      if (j === 0 || j === n) return 0;
+      const a = slope(j - 1, c), b = slope(j, c);
+      return a * b <= 0 ? 0 : (2 * a * b) / (a + b);
+    };
+    const h = keys[i + 1].at - keys[i].at, u = (t - keys[i].at) / h, u2 = u * u, u3 = u2 * u;
+    const v = flat[i].map((a, c) => a * (2 * u3 - 3 * u2 + 1) + flat[i + 1][c] * (3 * u2 - 2 * u3) + (u3 - 2 * u2 + u) * h * speed(i, c) + (u3 - u2) * h * speed(i + 1, c));
+    return { look: v.slice(0, 3), spin: v[3], dist: v[4], tilt: v.slice(5) };
+  }
+
   function createRig() {
     const s = { tilted: false, edge: 0, spin: 0, focus: [0, 0], dist: EAGLE_FAR, tilt: TILT, turns: true, scale: 1, w: 1600, h: 1000 };
     let glide = null; // { from, at, ms }
@@ -294,7 +317,7 @@
     return { down, move, up, cancel, poll, get count() { return pts.size; } };
   }
 
-  const RIG = { NORMAL, FOV, TILE_W, TILT, DOUBLE_TIME, side, lean, place, mix, createRig, createGestures };
+  const RIG = { NORMAL, FOV, TILE_W, TILT, DOUBLE_TIME, side, lean, place, mix, sweep, createRig, createGestures };
   if (typeof module === 'object' && module.exports) module.exports = RIG;
   else root.RIG = RIG;
 })(this);

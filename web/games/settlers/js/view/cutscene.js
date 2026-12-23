@@ -1,8 +1,9 @@
 // Settlers — cutscenes: short moments on the tablet for the big events.
-//   robber(hex, seat)                the camera drops to the tile, the robber leaps in and slams down
-//   longest(seat, from, edges)       a sweep along the winning road, each piece lifting in turn
-//   army(seat, from, knights)        the player's knights march toward the robber
-//   win(seat, done)                  a slow turn round the island, the winner's pieces dance, fireworks
+//   robber(hex, seat)                the robber crouches, springs and slams down, the camera after him
+//   longest(seat, from, edges)       a spark runs along the winning road, each piece leaping and lighting up
+//   army(seat, from, knights)        the player's knights march out of their town and hem the robber in
+//   build(seat, kind, at)            builders put up a settlement or a city
+//   win(seat, done)                  night falls, the winner's pieces dance, fireworks over the island
 //   discover(seat, hex, terrain, token, gains)   Seafarers: the fog blows off a tile and it rises from the sea
 //   attack(ev, by)                  Cities & Knights: the barbarians land and meet the active knights
 //   pirate(hex, seat)                Seafarers: the pirate's ship sails to its new tile
@@ -10,13 +11,18 @@
 // While a scene plays it borrows the camera (camera.hold / takeBack) and asks the
 // referee to hold the CPUs, so nobody's move happens off screen.
 import * as THREE from '../vendor/three.module.min.js';
-import { woodMaterial, grained } from './grain.js';
 import { TILE_H, PIECE_Y } from './island.js';
 import { shape } from './pieces.js';
+import { createSparks } from './sparks.js';
+import { createMood } from './mood.js';
+import { soldier, builder, scaffold, createChips, pool, lamp } from './actors.js';
 
 const RIG = window.RIG;
 const ROT = [0, 90, 180, -90];                      // a caption turned to face each edge
 const ease = (a) => (a <= 0 ? 0 : a >= 1 ? 1 : a < 0.5 ? 4 * a * a * a : 1 - Math.pow(-2 * a + 2, 3) / 2);
+// gently away, gently to a stop, at an even pace between; and back from where to when
+const ease2 = (a) => { const x = Math.max(0, Math.min(1, a)); return x * x * (3 - 2 * x) * 0.6 + x * 0.4; };
+const invEase2 = (y) => { let a = 0, b = 1; for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (ease2(m) < y) a = m; else b = m; } return (a + b) / 2; };
 const bump = (a) => (a <= 0 || a >= 1 ? 0 : Math.sin(a * Math.PI));
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
@@ -30,51 +36,7 @@ function filmed(p, edge) {
   return { look: p.look.toArray(), spin: Math.atan2(Math.cos(p.ang), Math.sin(p.ang)) - Math.atan2(ny, nx), dist: p.dist, tilt: RIG.lean(edge, p.tilt) };
 }
 
-// a soft round spark, drawn once
-function sparkTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 32;
-  const x = c.getContext('2d');
-  const g = x.createRadialGradient(16, 16, 0, 16, 16, 15);
-  g.addColorStop(0, 'rgba(255,255,255,1)');
-  g.addColorStop(0.35, 'rgba(255,255,255,0.8)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  x.fillStyle = g;
-  x.fillRect(0, 0, 32, 32);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-// a little wooden knight: a pawn with a helmet crest, a round shield and a spear
-const KNIGHT = {
-  body: new THREE.LatheGeometry([[0, 0], [0.09, 0], [0.085, 0.03], [0.05, 0.08], [0.06, 0.18], [0.04, 0.25], [0, 0.27]].map(([x, y]) => new THREE.Vector2(x, y)), 12),
-  head: new THREE.SphereGeometry(0.05, 10, 8),
-  crest: new THREE.BoxGeometry(0.015, 0.05, 0.07),
-  shield: (() => { const g = new THREE.CylinderGeometry(0.065, 0.065, 0.015, 14); g.rotateX(Math.PI / 2); return g; })(),
-  boss: new THREE.SphereGeometry(0.018, 8, 6),
-  spear: new THREE.CylinderGeometry(0.007, 0.007, 0.42, 5),
-  tip: new THREE.ConeGeometry(0.016, 0.05, 5),
-};
-for (const k of ['body', 'head', 'shield']) KNIGHT[k] = grained(KNIGHT[k]);
-const METAL = new THREE.MeshStandardMaterial({ color: '#d9d4c4', roughness: 0.35, metalness: 0.6 });
-const POLE = new THREE.MeshStandardMaterial({ color: '#7a5634', roughness: 0.8 });
-function knight(color) {
-  const wood = woodMaterial(color);
-  const g = new THREE.Group();
-  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
-  add(KNIGHT.body, wood, 0, 0, 0);
-  add(KNIGHT.head, wood, 0, 0.29, 0);
-  add(KNIGHT.crest, METAL, 0, 0.34, 0);
-  add(KNIGHT.shield, wood, -0.075, 0.14, 0.03).rotation.y = -0.5;
-  add(KNIGHT.boss, METAL, -0.085, 0.14, 0.045);
-  add(KNIGHT.spear, POLE, 0.08, 0.2, 0);
-  add(KNIGHT.tip, METAL, 0.08, 0.43, 0);
-  g.userData.mat = wood;
-  return g;
-}
-
-// deps: { world, camera, fx, sfx, hud, pieces(), island(), board(), hold(ms), name(seat), color(seat), edge(seat) }
+// deps: { world, camera, fx, sfx, hud, pieces(), island(), board(), state(), hold(ms), name(seat), color(seat), edge(seat) }
 export function createCutscenes(deps) {
   const { world, camera, fx, sfx, hud } = deps;
   // every scene is filmed for the player whose turn it is: their edge is "down"
@@ -110,61 +72,14 @@ export function createCutscenes(deps) {
     sub.textContent = small || '';
     card.style.setProperty('--seat', color || '#ffcf6b');
     // below the middle, toward the player it's about
-    card.style.transform = `translate(-50%, -50%) rotate(${ROT[edge] || 0}deg) translateY(${big ? 20 : 24}vmin)`;
+    card.style.transform = `translate(-50%, -50%) rotate(${ROT[edge] || 0}deg) translateY(${big ? 31 : 29}vmin)`;
     card.classList.toggle('big', big);
     card.classList.remove('show');
     void card.offsetWidth;
     card.classList.add('show');
   }
 
-  // ---- fireworks and sparkles: a fixed pool of glowing sprites ---------------------------
-  const sparkTex = sparkTexture();
-  const sparks = [];
-  for (let i = 0; i < 260; i++) {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
-    s.visible = false;
-    s.renderOrder = 5;
-    world.scene.add(s);
-    sparks.push({ s, born: -1, life: 1, v: new THREE.Vector3(), g: 0, size: 0.1 });
-  }
-  function spark(pos, vel, color, life = 1.2, size = 0.12, gravity = 1.6) {
-    const p = sparks.find((x) => x.born < 0);
-    if (!p) return;
-    p.born = world.time;
-    p.life = life;
-    p.size = size;
-    p.g = gravity;
-    p.v.copy(vel);
-    p.s.position.copy(pos);
-    p.s.material.color.set(color);
-    p.s.visible = true;
-  }
-  function burst(at, colors, n = 70, speed = 2.6) {
-    for (let i = 0; i < n; i++) {
-      // even-ish directions over a sphere
-      const y = 1 - (2 * (i + 0.5)) / n, r = Math.sqrt(1 - y * y), a = i * 2.39996;
-      const v = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r).multiplyScalar(speed * (0.85 + Math.random() * 0.3));
-      spark(at, v, colors[i % colors.length], 1.3 + Math.random() * 0.5, 0.3, 1.4);
-    }
-  }
-  function glitter(at, color = '#ffd86b', n = 8) {
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2;
-      spark(at, new THREE.Vector3(Math.cos(a) * 0.5, 0.8 + Math.random() * 0.6, Math.sin(a) * 0.5), color, 0.8, 0.09, 1.2);
-    }
-  }
-  world.onFrame((t, dt) => {
-    for (const p of sparks) {
-      if (p.born < 0) continue;
-      const a = (t - p.born) / p.life;
-      if (a >= 1) { p.born = -1; p.s.visible = false; continue; }
-      p.v.y -= p.g * dt;
-      p.v.multiplyScalar(1 - 1.2 * dt);
-      p.s.position.addScaledVector(p.v, dt);
-      p.s.scale.setScalar(p.size * (1 - a * 0.5));
-      p.s.material.opacity = a < 0.1 ? a * 10 : 1 - (a - 0.1) / 0.9;
-    }
-  });
+  const sparks = createSparks(world), chips = createChips(world), mood = createMood(world);
 
   // ---- the director --------------------------------------------------------------------
   function play(s) {
@@ -180,7 +95,8 @@ export function createCutscenes(deps) {
 
   function next() {
     scene = queue.shift() || null;
-    if (!scene) { document.body.classList.remove('cine'); return; }
+    if (!scene) { document.body.classList.remove('cine'); mood.set(null); return; }
+    mood.set(scene.mood || null);
     if (!camera.held) camera.hold();
     pose = pose || camera.view();
     scene.from = pose;
@@ -199,6 +115,7 @@ export function createCutscenes(deps) {
     card.classList.remove('show');
     if (queue.length) { next(); return; }
     document.body.classList.remove('cine');
+    mood.set(null, 0.8);
     camera.takeBack(pose);
     pose = null;
     if (s.done) s.done();
@@ -211,13 +128,14 @@ export function createCutscenes(deps) {
     finish();
   }
 
-  // camera keyframes: [{ at: seconds, pose }], the first is where the scene started
-  function shotAt(shots, t) {
-    let i = 0;
-    while (i < shots.length - 1 && t >= shots[i + 1].at) i++;
-    const a = shots[i], b = shots[Math.min(i + 1, shots.length - 1)];
-    if (a === b) return a.pose;
-    return RIG.mix(a.pose, b.pose, ease((t - a.at) / (b.at - a.at)));
+  // where a scene's camera is after k seconds. A scene gives either `shots`, a list of
+  // { at: seconds, pose } it sweeps through, or `cam(k)`, a pose for any moment (to follow
+  // something); it's joined onto wherever the camera was before
+  const JOIN = 1.0;
+  function filmAt(s, k) {
+    if (s.shots) return RIG.sweep([{ at: 0, view: s.from }].concat(s.shots().map((x) => ({ at: x.at, view: filmed(x.pose, s.edge) }))), k);
+    const v = filmed(s.cam(k), s.edge);
+    return k >= JOIN ? v : RIG.mix(s.from, v, ease(k / JOIN));
   }
 
   const shakeOff = new THREE.Vector3();
@@ -228,14 +146,13 @@ export function createCutscenes(deps) {
     world.wake(0.3);
     // keep the CPUs waiting for as long as it really takes (a slow frame rate stretches a scene)
     deps.hold(600);
-    const shots = [{ at: 0, pose: s.from }].concat(s.shots(k).map((x) => ({ at: x.at, pose: filmed(x.pose, s.edge) })));
-    pose = shotAt(shots, k);
+    pose = filmAt(s, k);
     if (s.frame) s.frame(k, dt);
     if (scene !== s) return; // the frame ended it
     camera.put(pose);
     if (shake > 0) {
       shake -= dt;
-      const m = 0.06 * Math.min(1, shake / 0.35);
+      const m = 0.075 * Math.min(1, shake / 0.45) ** 2;
       shakeOff.set((Math.random() - 0.5) * m, (Math.random() - 0.5) * m, (Math.random() - 0.5) * m);
       cam.position.add(shakeOff);
     }
@@ -243,251 +160,366 @@ export function createCutscenes(deps) {
   });
 
   // ---- the scenes ------------------------------------------------------------------------
-  // the robber arrives: the camera drops to the tile from the mover's side, he leaps in and slams down
+  // the way round the board (compass angle) to film something from, near the player's own
+  // side: `want` if it is within `most` of it, or as near to it as that allows
+  // the same spot, higher on the screen by about `up` of the board: clear of the caption
+  const raised = (edge, look, up) => { const [x, z] = camera.side(edge); return look.clone().add(new THREE.Vector3(x * up, 0, z * up)); };
+  const near = (edge, want, most = 1.1) => { const a = edgeAngle(edge); return a + clamp(Math.atan2(Math.sin(want - a), Math.cos(want - a)), -most, most); };
+  const wobble = (a) => (a <= 0 ? 0 : Math.exp(-5.5 * a) * Math.cos(17 * a)); // a landing piece's spring, 1 fading to 0
+
+  // the robber: he crouches where he stands, springs, and leaps across the island with the
+  // camera after him, and lands so hard that the ground flies. The light goes out of the day.
+  const GROUND = { forest: ['#3f6b2f', '#6b4a2a'], pasture: ['#6fa03c', '#7a5a34'], fields: ['#e0b23c', '#8a6428'], hills: ['#b5532d', '#7d3a22'], mountains: ['#8b9096', '#5f656d'], desert: ['#e0a850', '#b97b34'], gold: ['#f0c040', '#8a6428'], lake: ['#8fc4d8', '#5f93aa'] };
   function robber(hex, seat) {
     const island = deps.island(), pieces = deps.pieces(), board = deps.board();
     if (!island || !pieces || hex === undefined) return;
     const edge = viewEdge(seat);
-    const look = island.hexPos(hex, TILE_H);
-    look.x += 0.2;
-    const ang = edgeAngle(edge);
-    const wait = eta() + 0.9;
-    pieces.robberLeap(wait, 1.1, 1.8);
-    const land = 2.0;
-    const terrain = board.terrain[hex];
-    const token = board.tokens[hex];
-    const NAME = { forest: 'forest', pasture: 'pasture', fields: 'wheat field', hills: 'hills', mountains: 'mountains', desert: 'desert' };
-    const where = terrain === 'lake' ? 'No fish from the lake while he camps there' : terrain === 'desert' || !token ? 'The robber retreats to the desert' : `The ${token} ${NAME[terrain] || 'tile'} stops paying`;
-    let slammed = false;
+    const man = pieces.robber, land = pieces.robberTake(hex);
+    const to = island.robberPos(hex, TILE_H - 0.05), mid = island.hexPos(hex, TILE_H);
+    // from his own side of the tile, so that no mountain stands in the way
+    const ang = near(edge, Math.atan2(to.x - mid.x, to.z - mid.z), 1.2);
+    const terrain = board.terrain[hex], token = board.tokens[hex];
+    const NAME = { forest: 'forest stops', pasture: 'pasture stops', fields: 'wheat field stops', hills: 'hills stop', mountains: 'mountains stop' };
+    const where = terrain === 'lake' ? 'No fish from the lake while he camps there' : terrain === 'desert' || !token ? 'The robber retreats to the desert' : `The ${token} ${NAME[terrain] || 'tile stops'} paying`;
+    const CROUCH = 0.7, JUMP = 1.15, LAND = 2.05;
+    let from = to, high = 1.4, slammed = false, sprung = false;
     play({
-      len: 3.5, edge,
-      shots: () => [
-        { at: 0.9, pose: orbit(look, ang, 52, 4.6) },
-        { at: land, pose: orbit(look, ang + 0.12, 56, 4.2) },
-        { at: 3.5, pose: orbit(look, ang + 0.3, 60, 3.7) },
-      ],
-      begin: () => { sfx.play('lurk'); pieces.robberStart(world.time + 0.9); },
+      len: 4.1, edge, mood: 'gloom',
+      begin: () => {
+        sfx.play('lurk');
+        from = man.position.clone();
+        high = 1.1 + Math.hypot(to.x - from.x, to.z - from.z) * 0.16;
+      },
+      cam: (k) => {
+        const a = ease((k - JUMP + 0.12) / (LAND - JUMP + 0.3)), settle = ease((k - LAND) / 2.4);
+        const look = from.clone().lerp(to.clone().lerp(mid, 0.35), a);
+        look.y = 0.38 + bump(a) * high * 0.35;
+        return orbit(look, ang - 0.28 * (1 - a) + settle * 0.22, 57 - a * 5 + settle * 5, 3.9 + bump(a) * 1.7 - a * 0.45 - settle * 0.55);
+      },
       frame: (k) => {
-        if (!slammed && k >= land) {
+        man.quaternion.identity();
+        if (k < JUMP) {
+          // he gathers himself: down, and a shiver
+          const a = ease((k - CROUCH) / 0.3);
+          man.position.copy(from);
+          man.scale.set(1 + a * 0.13, 1 - a * 0.26, 1 + a * 0.13);
+          man.position.x += a * Math.sin(k * 60) * 0.008;
+          return;
+        }
+        if (!sprung) { sprung = true; sfx.play('whoosh'); fx.dust(from, 9, '#cfc6b4'); chips.fly(from, ['#6b6258', '#948a7a'], 5, { size: 0.02, speed: 0.7, up: 1 }); }
+        if (k < LAND) {
+          const a = (k - JUMP) / (LAND - JUMP), e = a * a * (3 - 2 * a) * 0.35 + a * 0.65;
+          const tall = 1 + 0.2 * (1 - bump(a));
+          man.scale.set(1 / Math.sqrt(tall), tall, 1 / Math.sqrt(tall));
+          man.position.lerpVectors(from, to, e);
+          man.position.y += 4 * a * (1 - a) * high;
+          return;
+        }
+        const w = wobble(k - LAND);
+        man.position.copy(to);
+        man.scale.set(1 + w * 0.2, 1 - w * 0.34, 1 + w * 0.2);
+        // and looks about him
+        const sly = ease((k - LAND - 0.5) / 0.4) * (1 - ease((k - LAND - 1.5) / 0.4));
+        man.rotation.set(0, 0, Math.sin((k - LAND) * 4.2) * 0.09 * sly);
+        if (!slammed) {
           slammed = true;
-          shake = 0.4;
+          shake = 0.5;
+          land(true);
           sfx.play('slam');
-          const at = island.robberPos(hex, TILE_H);
-          fx.dust(at, 14, '#bdb3a0');
-          caption('The robber strikes!', where, edge, '#ff8072');
+          fx.dust(to, 16, '#bdb3a0');
+          fx.dust(to.clone().setY(to.y + 0.05), 10, '#8f8778');
+          chips.fly(to, GROUND[terrain] || GROUND.desert, 16, { size: 0.034, speed: 1.2, up: 1.9 });
+          caption('The robber strikes!', where, edge, '#c8372e');
         }
       },
-      finish: () => { shake = 0; pieces.robberStart(world.time); },
+      finish: () => { shake = 0; man.scale.setScalar(1); man.quaternion.identity(); land(slammed); },
     });
   }
 
-  // longest road: sweep along the road, each piece lifting and sparkling in turn
+  // longest road: a spark runs the whole length of it with the camera beside it. Each piece
+  // leaps as it goes by and stays lit, and at the end the whole road shines at once.
   // (total: how long it counts, which is more than its pieces when camels walk beside it)
   function longest(seat, from, edges, total) {
     const island = deps.island(), pieces = deps.pieces();
     if (!island || !pieces || !edges || !edges.length) return;
-    const edge = viewEdge(seat);
-    const color = deps.color(seat);
-    const pts = edges.map((e) => island.edgePos(e, PIECE_Y));
-    const mid = pts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / pts.length);
-    const reach = Math.max(...pts.map((p) => p.distanceTo(mid)));
-    const dist = clamp(3.8 + reach * 1.7, 5, 10);
+    const edge = viewEdge(seat), color = deps.color(seat), n = edges.length;
+    const at = edges.map((e) => island.edgePos(e, PIECE_Y));
+    const g = window.BOARD.graph(deps.board().size);
+    // corner, road, corner, road ... : where each two roads meet
+    const pts = [];
+    const shared = (a, b) => g.edges[a].v.find((v) => g.edges[b].v.includes(v));
+    edges.forEach((e, i) => {
+      const [a, b] = g.edges[e].v, out = i + 1 < n ? shared(e, edges[i + 1]) : (shared(e, edges[i - 1]) === a ? b : a);
+      if (!i) pts.push(island.vertexPos(n > 1 ? (out === a ? b : a) : b, PIECE_Y));
+      pts.push(at[i], island.vertexPos(n > 1 ? out : a, PIECE_Y));
+    });
+    const path = new THREE.CatmullRomCurve3(pts.map((p) => p.clone().setY(p.y + 0.16)), false, 'centripetal');
+    // the camera's own way: the same, with the corners rounded right off
+    const drift = (u) => { const p = new THREE.Vector3(); for (let i = -3; i <= 3; i++) p.add(path.getPoint(clamp(u + i * 0.07, 0, 1))); return p.multiplyScalar(1 / 7); };
+    const mid = at.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / n);
+    const reach = Math.max(...at.map((p) => p.distanceTo(mid)));
+    const far = clamp(3.4 + reach * 1.75, 4.6, 11);
+    const RUN = 0.95, STOP = RUN + clamp(n * 0.24, 1.5, 3.4), len = STOP + 2.9;
     const ang = edgeAngle(edge);
-    const STEP = 0.16, W0 = 1.0;
-    const waveEnd = W0 + edges.length * STEP + 0.4;
-    const len = waveEnd + 2.2;
-    const lifted = new Map(); // obj -> base y
-    let awarded = false;
     const objs = edges.map((e) => pieces.find('road', e) || pieces.find('bridge', e) || pieces.find('ship', e));
-    const sayFrom = from !== null && from !== undefined && from !== seat ? `${deps.name(seat)} takes it from ${deps.name(from)}  ·  +2 points` : `${deps.name(seat)}: ${total > edges.length ? `${total} long with its camels` : `${edges.length} roads in a row`}  ·  +2 points`;
+    const base = objs.map((o) => (o ? o.position.y : 0));
+    const glows = at.map((p, i) => { const m = pool('#ffae22', 0.55, 1.2); m.position.copy(p); m.position.y += 0.055; m.rotation.y = island.edgeAngle(edges[i]); return m; });
+    const runner = lamp('#ffd27a', 0.55);
+    const passed = new Set();
+    const say = from !== null && from !== undefined && from !== seat ? `${deps.name(seat)} takes it from ${deps.name(from)}  ·  +2 points` : `${deps.name(seat)}: ${total > n ? `${total} long with its camels` : `${n} roads in a row`}  ·  +2 points`;
+    // when the spark reaches the middle of each road, in seconds after RUN
+    const reached = edges.map((_, i) => invEase2((2 * i + 1) / (2 * n)) * (STOP - RUN));
+    let awarded = false, shed = 0;
+    const v = new THREE.Vector3();
     play({
-      len, edge,
-      shots: () => [
-        { at: 0.9, pose: orbit(mid, ang - 0.25, 48, dist) },
-        { at: len, pose: orbit(mid, ang + 0.25, 44, dist * 0.92) },
-      ],
-      begin: () => sfx.play('whoosh'),
+      len, edge, mood: 'gold',
+      begin: () => { for (const m of glows) world.scene.add(m); world.scene.add(runner); sfx.play('whoosh'); },
+      cam: (k) => {
+        const u = ease2((k - RUN + 0.1) / (STOP - RUN)), back = ease((k - STOP + 0.35) / 1.5);
+        return orbit(raised(edge, drift(u).lerp(mid, back), back * reach * 0.22), ang - 0.3 + 0.35 * u + 0.12 * ease((k - STOP) / 2.8), 56 - 12 * back, 3.3 + (far - 3.3) * back - 0.3 * ease((k - STOP - 1) / 2));
+      },
       frame: (k) => {
+        const u = ease2((k - RUN) / (STOP - RUN)), going = k > RUN - 0.35 && k < STOP + 0.05;
+        runner.visible = going;
+        path.getPoint(u, runner.position);
+        runner.material.opacity = Math.min(1, (k - RUN + 0.35) * 4) * (0.85 + 0.15 * Math.sin(k * 40));
+        if (going && k > shed) {
+          shed = k + 0.018;
+          sparks.one(runner.position, v.set((Math.random() - 0.5) * 0.5, 0.2 + Math.random() * 0.6, (Math.random() - 0.5) * 0.5), '#ffb03a', { life: 0.45 + Math.random() * 0.4, size: 0.05, g: 1.4 });
+        }
+        const all = k - STOP - 0.1;
         objs.forEach((o, i) => {
-          if (!o) return;
-          const a = (k - W0 - i * STEP) / 0.4;
+          const a = k - RUN - reached[i];
           if (a < 0) return;
-          if (!lifted.has(o)) { lifted.set(o, o.position.y); sfx.play('chime', i); glitter(pts[i], '#ffd86b', 6); }
-          o.position.y = lifted.get(o) + bump(a) * 0.2;
+          if (!passed.has(i)) { passed.add(i); sfx.play('chime', i); sparks.glitter(at[i], '#ffd86b', 5, { up: 0.7, wide: 0.35 }); }
+          glows[i].material.opacity = 0.85 * Math.min(1, a * 6) + 0.15 * bump(a / 0.5);
+          glows[i].scale.x = 0.55 + 0.35 * bump(a / 0.5) + 0.6 * ease(all / 0.5) + 0.35 * bump(all / 0.9);
+          if (o) o.position.y = base[i] + bump(a / 0.42) * 0.17 - bump((a - 0.42) / 0.16) * 0.012 + bump((all - i * 0.03) / 0.4) * 0.12;
         });
-        if (!awarded && k >= waveEnd - 0.2) {
+        if (!awarded && k >= STOP + 0.1) {
           awarded = true;
           sfx.play('award');
-          for (const p of pts) glitter(p, color, 3);
-          caption('Longest road', sayFrom, edge, color);
+          for (const p of at) sparks.glitter(p, color, 5);
+          for (const p of [pts[0], pts[pts.length - 1]]) sparks.glitter(p, '#ffd86b', 18, { up: 1.6, wide: 0.7, life: 1.1 });
+          caption('Longest road', say, edge, color);
         }
       },
-      finish: () => { for (const [o, y] of lifted) o.position.y = y; },
+      finish: () => {
+        objs.forEach((o, i) => { if (o) o.position.y = base[i]; });
+        for (const m of [...glows, runner]) { world.scene.remove(m); m.material.dispose(); }
+      },
     });
   }
 
-  // largest army: the player's knights march across the board toward the robber, then cheer
+  // largest army: the player's knights file out of one of their own buildings, march along
+  // the borders between the tiles behind their banner, and hem the robber in
   function army(seat, from, knights) {
-    const island = deps.island(), pieces = deps.pieces(), board = deps.board();
-    if (!island || !pieces) return;
-    const edge = viewEdge(seat);
-    const color = deps.color(seat);
-    const n = clamp(knights || 3, 3, 8);
-    const foe = island.robberPos(board.robber, PIECE_Y);
-    const [nx, nz] = camera.side(edge);
-    const toward = new THREE.Vector3(-nx, 0, -nz); // from the player's side toward the robber
-    const side = new THREE.Vector3(-toward.z, 0, toward.x);
-    const stop = foe.clone().addScaledVector(toward, -1.0);
-    const startAt = stop.clone().addScaledVector(toward, -2.6);
-    const group = new THREE.Group();
-    const men = [];
-    for (let i = 0; i < n; i++) {
-      const m = knight(color);
-      const row = Math.floor(i / 2), col = i % 2;
-      const off = side.clone().multiplyScalar((col - 0.5) * 0.42 + (n % 2 && i === n - 1 ? 0.21 : 0)).addScaledVector(toward, -row * 0.45);
-      m.rotation.y = Math.atan2(toward.x, toward.z);
-      m.scale.setScalar(1.5);
-      m.visible = false;
-      group.add(m);
-      men.push({ m, off });
+    const island = deps.island(), pieces = deps.pieces(), board = deps.board(), state = deps.state();
+    if (!island || !pieces || !state) return;
+    const g = window.BOARD.graph(board.size);
+    const way = window.MARCH.route(g, board, { seat, buildings: state.buildings, roads: state.roads, n: clamp(knights || 3, 3, 8) });
+    if (!way || !way.slots.length) return;
+    const edge = viewEdge(seat), color = deps.color(seat);
+    const foe = island.robberPos(board.robber, PIECE_Y), hub = island.hexPos(board.robber, PIECE_Y);
+    // a knight's whole way: corner to corner, climbing onto the roads that lie on it
+    const paved = (e) => state.roads[e] !== undefined;
+    const soft = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
+    function walk(verts, edges, d, out) {
+      const i = clamp(Math.floor(d), 0, edges.length - 1), u = clamp(d - i, 0, 1);
+      out.lerpVectors(island.vertexPos(verts[i], PIECE_Y), island.vertexPos(verts[i + 1], PIECE_Y), u);
+      if (paved(edges[i])) out.y += 0.075 * soft((u - 0.12) / 0.08) * soft((0.88 - u) / 0.08);
+      return out;
     }
-    const MARCH0 = 0.8, MARCH1 = 2.7, CHEER = 3.0;
-    const len = 4.6;
+    const men = way.slots.map((q, i) => ({
+      m: soldier(color, i === 0), i,
+      verts: way.verts.concat(q.verts.slice(1)), edges: way.edges.concat(q.edges),
+      far: way.edges.length + q.edges.length - 1 + q.along, yaw: null, there: false,
+    }));
+    const GO = 0.75, GAP = 0.36, OUT = 0.3;            // seconds; how far apart they march; out of the door
+    const long = Math.max(...men.map((q) => q.far - OUT + q.i * GAP));
+    const speed = clamp(long / 3.1, 0.8, 1.9), HERE = GO + long / speed, CHEER = HERE + 0.35, len = CHEER + 2.4;
+    const start = island.vertexPos(way.from, PIECE_Y);
+    const heading = hub.clone().sub(start).setY(0);
+    // beside the column, on whichever flank is nearer the player
+    const flank = [1, -1].map((s) => Math.atan2(heading.z * s, -heading.x * s)).sort((a, b) => Math.cos(b - edgeAngle(edge)) - Math.cos(a - edgeAngle(edge)))[0];
+    const ang = near(edge, flank, 0.9);
+    const group = new THREE.Group();
+    for (const q of men) { q.m.visible = false; group.add(q.m); }
+    const sayFrom = from !== null && from !== undefined && from !== seat ? `${deps.name(seat)} takes it from ${deps.name(from)}  ·  +2 points` : `${deps.name(seat)}: ${knights} knights  ·  +2 points`;
     let step = 0, cheered = false;
-    const midShot = stop.clone().addScaledVector(toward, -1.1);
-    const ang = edgeAngle(edge) + 1.0; // from the side, to see the column
-    const sayFrom = from !== null && from !== undefined && from !== seat ? `${deps.name(seat)} takes it from ${deps.name(from)}  ·  +2 points` : `${deps.name(seat)}: ${n} knights  ·  +2 points`;
+    const p = new THREE.Vector3(), q2 = new THREE.Vector3(), cell = pieces.robber.position.clone();
+    const lead = men[0], tail = Math.min(men.length - 1, 3) * GAP * 0.5;
     play({
-      len, edge,
-      shots: () => [
-        { at: 0.8, pose: orbit(midShot, ang, 55, 4.8) },
-        { at: len, pose: orbit(midShot, ang + 0.35, 50, 4.3) },
-      ],
+      len, edge, mood: 'gold',
       begin: () => { world.scene.add(group); sfx.play('whoosh'); },
-      frame: (k) => {
-        const a = clamp((k - MARCH0) / (MARCH1 - MARCH0), 0, 1);
-        const head = startAt.clone().lerp(stop, a);
-        for (const { m, off } of men) {
-          m.visible = k >= MARCH0 - 0.1;
-          m.position.copy(head).add(off);
-          // a little stomp as they walk, and a jump for joy at the end
-          const walking = a > 0 && a < 1;
-          m.position.y = PIECE_Y + (walking ? Math.abs(Math.sin(k * 11)) * 0.035 : 0) + bump((k - CHEER) / 0.45) * 0.28 + bump((k - CHEER - 0.5) / 0.45) * 0.2;
-          m.rotation.z = walking ? Math.sin(k * 11) * 0.08 : 0;
+      cam: (k) => {
+        // the middle of the column, smoothed round the corners
+        const look = new THREE.Vector3(), d = (k - GO) * speed + OUT - tail;
+        for (let j = -4; j <= 4; j++) look.add(walk(lead.verts, lead.edges, clamp(d + j * 0.14, 0, lead.far), q2));
+        look.multiplyScalar(1 / 9);
+        const e = ease((k - HERE + 0.9) / 1.5);
+        look.lerp(hub, e * 0.85).setY(PIECE_Y + 0.15);
+        return orbit(raised(edge, look, e * 0.5), ang - 0.2 + 0.3 * clamp(k / len, 0, 1) + e * 0.12, 56 - e * 5, 3.5 + e * 0.75 - 0.3 * ease((k - CHEER) / 2.2));
+      },
+      frame: (k, dt) => {
+        let marching = false;
+        for (const q of men) {
+          const d = (k - GO) * speed - q.i * GAP + OUT;
+          q.m.visible = d > 0.02;
+          if (!q.m.visible) continue;
+          const at = Math.min(d, q.far), going = d < q.far;
+          marching = marching || going;
+          walk(q.verts, q.edges, at, p);
+          // which way: ahead while marching, then round to face the robber
+          walk(q.verts, q.edges, Math.min(at + 0.12, q.far), q2);
+          if (!going || q2.distanceToSquared(p) < 1e-5) q2.copy(foe);
+          const want = Math.atan2(q2.x - p.x, q2.z - p.z);
+          q.yaw = q.yaw === null ? want : q.yaw + Math.atan2(Math.sin(want - q.yaw), Math.cos(want - q.yaw)) * Math.min(1, dt * 9);
+          // they walk as pieces do when a hand moves them: rocking from foot to foot
+          const beat = k * 9.5 + q.i * 0.35, w = going ? 1 : 0;
+          q.m.position.copy(p);
+          q.m.position.y += w * Math.abs(Math.sin(beat)) * 0.045 + bump((k - CHEER - q.i * 0.07) / 0.42) * 0.2 + bump((k - CHEER - 0.55 - q.i * 0.07) / 0.36) * 0.12;
+          q.m.rotation.set(0, q.yaw, w * Math.sin(beat) * 0.1, 'YXZ');
+          q.m.scale.setScalar(0.72 * clamp(0.35 + d * 2.2, 0, 1)); // out of the door
+          if (q.m.userData.wave) q.m.userData.wave(k);
+          if (!going && !q.there) { q.there = true; fx.dust(p, 4); }
         }
-        if (a > 0 && a < 1 && k >= step) { step = k + 0.3; sfx.play('drum'); }
+        if (marching && k >= step && k > GO) { step = k + Math.PI / 9.5; sfx.play('drum'); fx.puff(q2.copy(men[Math.floor(Math.random() * men.length)].m.position), { color: '#e9d9b0', vy: 0.08, life: 0.7, from: 0.04, to: 0.14, alpha: 0.5 }); }
+        // the robber doesn't like it: he shivers, and shuffles round to look for a way out
+        const fear = clamp((k - HERE + 0.6) / 0.5, 0, 1);
+        pieces.robber.position.x = cell.x + Math.sin(k * 47) * 0.008 * fear;
+        pieces.robber.rotation.z = Math.sin(k * 9) * 0.05 * fear;
         if (!cheered && k >= CHEER) {
           cheered = true;
           sfx.play('award');
-          for (const { m } of men) glitter(m.position.clone().setY(PIECE_Y + 0.4), color, 4);
+          for (const q of men) sparks.glitter(q.m.position.clone().setY(q.m.position.y + 0.35), q.i % 2 ? '#ffd86b' : color, 7, { up: 1.1 });
           caption('Largest army', sayFrom, edge, color);
         }
       },
       finish: () => {
         world.scene.remove(group);
-        for (const { m } of men) { if (fx) fx.dust(m.position, 3, '#e9d9b0'); m.userData.mat.dispose(); }
+        pieces.robber.position.x = cell.x;
+        pieces.robber.rotation.z = 0;
+        for (const q of men) { if (q.m.visible) fx.dust(q.m.position, 3); if (q.m.userData.dispose) q.m.userData.dispose(); }
       },
     });
   }
 
-  // the win: a slow turn round the island, the winner's pieces jumping in a wave, fireworks
+  // the win: night falls, the windows light up, and from the winner's own town the camera
+  // rises and turns round the whole island while the sky fills with fireworks
   function win(seat, done) {
     const island = deps.island(), pieces = deps.pieces();
     if (!island || !pieces) { if (done) done(); return; }
-    const edge = viewEdge(seat);
-    const color = deps.color(seat);
-    const mine = pieces.ofSeat(seat);
-    const center = new THREE.Vector3(0, 0, 0);
-    const ang = edgeAngle(edge);
-    const len = 6.5;
-    const bases = new Map();
-    const shots = [0.9, 1.7, 2.4, 3.2, 3.8, 4.5, 5.1];
-    let fired = 0, said = false;
-    const colors = [color, '#ffc93a', color, '#ff7a4a'];
+    const edge = viewEdge(seat), color = deps.color(seat);
+    const mine = pieces.ofSeat(seat), bases = new Map();
+    const homes = mine.filter((p) => p.kind === 'city' || p.kind === 'settlement');
+    const best = homes.find((p) => p.kind === 'city') || homes[0];
+    const g = window.BOARD.graph(deps.board().size), size = Math.max(g.reach.x / 4.33, g.reach.y / 4);
+    const town = best ? best.obj.position.clone() : new THREE.Vector3(0, TILE_H, 0);
+    town.y += 0.2;
+    const ang = edgeAngle(edge), len = 11.2;
+    // a lamp in every window on the island, the winner's brightest
+    const lamps = [0, 1, 2, 3, 4, 5].flatMap((k) => pieces.ofSeat(k).filter((p) => p.kind === 'city' || p.kind === 'settlement').map((p) => {
+      const l = lamp('#ffa640', (p.kind === 'city' ? 0.62 : 0.46) * (k === seat ? 1.35 : 0.9), true);
+      l.position.copy(p.obj.position); l.position.y += 0.12;
+      return { l, much: k === seat ? 0.85 : 0.5, on: 0.5 + Math.random() * 0.9, phase: Math.random() * 9 };
+    }));
+    const pale = '#fff0c0', KIND = ['peony', 'ring', 'willow', 'peony', 'peony', 'willow', 'ring', 'peony', 'willow', 'peony', 'peony', 'willow'];
+    const sky = KIND.map((kind, i) => {
+      // up from the sea all round the far side of the island
+      const a = ang + Math.PI + [0.1, -0.75, 0.7, -0.3, 1.15, -1.1, 0.4, -0.55, 0, 0.95, -0.9, 0.25][i], r = (3.1 + (i % 3) * 0.9) * size;
+      const high = (2.0 + ((i * 7) % 5) * 0.34) * size;
+      return { kind, at: i < 9 ? 3.3 + i * 0.6 : 8.5 + (i - 9) * 0.2, x: Math.sin(a) * r, z: Math.cos(a) * r, high, colors: [[color, pale], ['#ffc93a', color], [color, '#ff8a4a'], ['#7fd0ff', pale]][i % 4], up: false, gone: false };
+    });
+    const RISE = 0.75, over = new THREE.Vector3(0, 0.35 * size, 0);
+    let said = false;
+    const v = new THREE.Vector3(), here = new THREE.Vector3();
     play({
-      len, edge,
+      len, edge, mood: 'night',
+      begin: () => { for (const x of lamps) world.scene.add(x.l); if (deps.sting) deps.sting(); },
       shots: () => [
-        { at: 1.2, pose: orbit(center, ang - 0.5, 42, 11) },
-        { at: len, pose: orbit(center, ang + 0.6, 38, 10) },
+        { at: 1.3, pose: orbit(town, ang - 0.5, 60, 3.0) },
+        { at: 2.3, pose: orbit(town, ang - 0.38, 61, 2.8) },
+        { at: 4.8, pose: orbit(over, ang - 0.12, 65, 12.4 * size) },
+        { at: len, pose: orbit(over, ang + 0.5, 67, 11.4 * size) },
       ],
-      begin: () => { if (deps.sting) deps.sting(); },
       frame: (k) => {
+        for (const x of lamps) x.l.material.opacity = x.much * ease((k - x.on) / 0.5) * (0.92 + 0.08 * Math.sin(k * 7 + x.phase)) * (1 - ease((k - len + 0.5) / 0.5));
         // the pieces jump one after another, round and round
         mine.forEach((p, i) => {
-          const start = 1.0 + (i % 12) * 0.09;
-          const a = ((k - start) % 1.4) / 0.45;
-          if (k < start) return;
+          const s = 1.4 + (i % 12) * 0.08;
+          if (k < s) return;
+          const a = ((k - s) % 1.5) / 0.5;
           if (!bases.has(p.obj)) bases.set(p.obj, p.obj.position.y);
-          p.obj.position.y = bases.get(p.obj) + bump(a) * (p.kind === 'road' ? 0.12 : 0.3);
+          p.obj.position.y = bases.get(p.obj) + bump(a) * (p.kind === 'road' ? 0.1 : 0.26);
+          const sq = bump((a - 1) / 0.3) * 0.12;
+          p.obj.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
         });
-        while (fired < shots.length && k >= shots[fired]) {
-          const a = Math.random() * Math.PI * 2, r = 1 + Math.random() * 2.6;
-          burst(new THREE.Vector3(Math.cos(a) * r, 2.6 + Math.random() * 1.4, Math.sin(a) * r), colors);
-          sfx.play('pop');
-          fired++;
+        for (const f of sky) {
+          if (!f.up && k >= f.at - RISE) {
+            f.up = true;
+            // the rocket: a line of sparks climbing, each a moment after the one below
+            for (let j = 0; j < 26; j++) {
+              const a = j / 26;
+              here.set(f.x, -0.1 + (f.high + 0.1) * (1 - (1 - a) * (1 - a)), f.z);
+              sparks.one(here, v.set((Math.random() - 0.5) * 0.15, -0.2, (Math.random() - 0.5) * 0.15), '#ffb45a', { wait: a * RISE, life: 0.4, size: 0.09, g: 0.3 });
+            }
+          }
+          if (!f.gone && k >= f.at) {
+            f.gone = true;
+            here.set(f.x, f.high, f.z);
+            sparks.burst(here, f.colors, f.kind);
+            mood.flare(f.kind === 'willow' ? '#ffc861' : f.colors[0], 0.55);
+            sfx.play('pop');
+          }
         }
-        if (!said && k >= 1.0) {
+        if (!said && k >= 4.4) {
           said = true;
           caption(`${deps.name(seat)} wins!`, deps.winLine ? deps.winLine(seat) : '', edge, color, true);
         }
       },
-      finish: () => { for (const [o, y] of bases) o.position.y = y; },
+      finish: () => {
+        for (const [o, y] of bases) { o.position.y = y; o.scale.set(1, 1, 1); }
+        for (const x of lamps) { world.scene.remove(x.l); x.l.material.dispose(); }
+      },
       done,
     });
   }
 
-  // construction: scaffolding goes up round the corner, the building is put together piece
-  // by piece with hammer knocks, the scaffolding comes down and the chimney starts to smoke.
-  // A city first takes the old settlement down.
-  const POLE = new THREE.BoxGeometry(0.014, 0.42, 0.014);
-  const BAR = new THREE.BoxGeometry(1, 0.012, 0.012);
-  const PLANK = new THREE.MeshStandardMaterial({ color: '#d8b98a', roughness: 0.85 });
-  function scaffold(w) {
-    const g = new THREE.Group();
-    const c = [[-w, -w], [w, -w], [w, w], [-w, w]];
-    for (const [x, z] of c) { const m = new THREE.Mesh(POLE, PLANK); m.position.set(x, 0.21, z); m.castShadow = true; g.add(m); }
-    for (let i = 0; i < 4; i++) {
-      for (const y of [0.16, 0.32]) {
-        const [x0, z0] = c[i], [x1, z1] = c[(i + 1) % 4];
-        const m = new THREE.Mesh(BAR, PLANK);
-        m.scale.x = 2 * w;
-        m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
-        m.rotation.y = x0 === x1 ? Math.PI / 2 : 0;
-        g.add(m);
-      }
-    }
-    return g;
-  }
+  // construction: two little builders run up a scaffold, hammer the building together piece by
+  // piece, and the scaffold tips over outward to show it off. A city first knocks down the old
+  // settlement.
   function build(seat, kind, at) {
     const island = deps.island(), pieces = deps.pieces();
     if (!island || !pieces || (kind !== 'settlement' && kind !== 'city')) return;
     pieces.claim(kind, at);
-    const edge = viewEdge(seat);
-    const color = deps.color(seat);
+    const edge = viewEdge(seat), color = deps.color(seat), city = kind === 'city';
     const spot = island.vertexPos(at, PIECE_Y);
-    const look = spot.clone(); look.y += 0.12;
-    const ang = edgeAngle(edge) + 0.55;
-    const city = kind === 'city';
-    const rig = scaffold(city ? 0.26 : 0.18);
+    const look = spot.clone(); look.y += 0.13;
+    const ang = edgeAngle(edge) + 0.4;
+    const wide = city ? 0.29 : 0.19, rig = scaffold(wide, city ? 0.46 : 0.3);
     rig.position.copy(spot);
+    rig.userData.raise(0);
     const old = city ? shape('settlement', color, false) : null;
     // the old house stays standing until its scene comes round
     if (old) { old.position.copy(spot); world.scene.add(old); }
-    const UP0 = 0.8, UP1 = 1.15;                 // the scaffolding rises
-    const DOWN0 = city ? 1.2 : null;             // the old house comes down
-    const P0 = city ? 1.75 : 1.25, STEP = 0.28;  // then the parts go up, one a beat
-    let parts = null, obj = null, said = false;
-    const len = () => (parts ? P0 + parts.length * STEP + 1.5 : 99);
+    const crew = [0, 1].map((i) => {
+      const m = builder(color), a = ang + (i ? -0.75 : 0.75);
+      m.position.set(spot.x + Math.sin(a) * (wide + 0.13), spot.y, spot.z + Math.cos(a) * (wide + 0.13));
+      m.rotation.y = a + Math.PI;
+      m.visible = false;
+      return { m, y: m.position.y };
+    });
+    const DOWN = 0.75, UP = city ? 1.25 : 0.7, P0 = city ? 1.75 : 1.2, STEP = city ? 0.27 : 0.33;
+    let parts = null, obj = null, said = false, fallen = false;
+    const done = () => P0 + parts.length * STEP + 0.3;
     const knocked = new Set();
     const scene = {
-      len: city ? 4.9 : 4.0, edge,
-      shots: () => [
-        { at: 0.8, pose: orbit(look, ang, 56, city ? 3.0 : 2.6) },
-        { at: scene.len, pose: orbit(look, ang + 0.6, 50, city ? 2.7 : 2.3) },
-      ],
+      len: city ? 5.6 : 4.9, edge,
+      cam: (k) => orbit(look, ang - 0.35 + 0.85 * ease2(k / scene.len), 58 - 5 * ease2(k / scene.len), (city ? 2.75 : 2.35) - 0.3 * ease2(k / scene.len)),
       begin: () => {
         world.scene.add(rig);
-        rig.scale.set(1, 0.001, 1);
+        for (const q of crew) world.scene.add(q.m);
         sfx.play('whoosh');
       },
       frame: (k) => {
@@ -498,49 +530,65 @@ export function createCutscenes(deps) {
             parts = obj.children.map((m) => ({ m, y: m.position.y, s: m.scale.clone() })); // in the order they were made: walls first
             for (const p of parts) p.m.visible = false;
             obj.visible = true;
-            scene.len = len();
+            scene.len = done() + 2.2;
           }
         }
-        rig.scale.y = Math.max(0.001, ease((k - UP0) / (UP1 - UP0)));
         if (old) {
-          const a = clamp((k - DOWN0) / 0.45, 0, 1);
-          old.scale.setScalar(Math.max(0.001, 1 - ease(a)));
-          old.position.y = spot.y + a * 0.1;
-          if (a > 0 && !knocked.has('old')) { knocked.add('old'); if (fx) fx.dust(spot, 9, '#e9d9b0'); sfx.play('hammer'); }
+          // the old house shudders and sinks into its own dust
+          const a = clamp((k - DOWN) / 0.55, 0, 1);
+          old.visible = a < 1;
+          old.position.set(spot.x + (a > 0 ? Math.sin(k * 70) * 0.007 : 0), spot.y - a * a * 0.3, spot.z);
+          old.rotation.z = a * 0.12;
+          if (a > 0 && !knocked.has('old')) { knocked.add('old'); sfx.play('hammer'); fx.dust(spot, 12); chips.fly(spot, [color, '#d8b98a'], 12, { size: 0.026, speed: 0.7, up: 1.3 }); }
+          if (a > 0.55 && !knocked.has('gone')) { knocked.add('gone'); fx.dust(spot, 12); }
         }
-        if (parts) {
-          parts.forEach((p, i) => {
-            const a = (k - P0 - i * STEP) / 0.26;
-            if (a < 0) return;
-            p.m.visible = true;
-            const e = Math.min(1, a);
-            // drops into place and settles with a little overshoot
-            p.m.position.y = p.y + (1 - ease(e)) * 0.22;
-            const pop = a < 1 ? 0.6 + 0.4 * e : 1 + bump((a - 1) / 0.5) * 0.08;
-            p.m.scale.copy(p.s).multiplyScalar(pop);
-            if (!knocked.has(i) && a >= 1) {
-              knocked.add(i);
-              sfx.play('hammer');
-              const at2 = spot.clone(); at2.y += p.y;
-              if (fx) fx.puff(at2, { color: '#e9d9b0', vx: (Math.random() - 0.5) * 0.4, vz: (Math.random() - 0.5) * 0.4, vy: 0.1, life: 0.6, from: 0.05, to: 0.14, alpha: 0.6 });
-            }
-          });
-          const done = P0 + parts.length * STEP + 0.3;
-          if (k >= done) rig.scale.y = Math.max(0.001, 1 - ease((k - done) / 0.35));
-          if (!said && k >= done) {
-            said = true;
-            sfx.play('build');
-            glitter(look, color, 10);
-            caption(city ? 'A new city' : 'A new settlement', `${deps.name(seat)}  ·  +1 point`, edge, color);
+        rig.userData.raise((k - UP) / 0.6);
+        const end = parts ? done() : 99, work = k > P0 - 0.2 && k < end - 0.2;
+        crew.forEach((q, i) => {
+          const a = clamp((k - UP - 0.1 - i * 0.12) / 0.3, 0, 1);
+          q.m.visible = a > 0;
+          q.m.scale.setScalar(Math.max(0.01, ease(a)) * 1.25);
+          // a blow on every beat, by turns; and at the end, hats off and a hop
+          const b = ((k - P0) / STEP + i * 0.5) % 1;
+          q.m.userData.swing(work ? (b < 0.75 ? 0 : (b - 0.75) / 0.25) : k >= end ? -0.6 : 0);
+          q.m.position.y = q.y + (work ? bump(b / 0.7) * 0.018 : 0) + bump((k - end - 0.45 - i * 0.1) / 0.36) * 0.11 + bump((k - end - 0.95 - i * 0.1) / 0.36) * 0.09;
+        });
+        if (!parts) return;
+        parts.forEach((p, i) => {
+          const a = (k - P0 - i * STEP) / 0.24;
+          if (a < 0) return;
+          p.m.visible = true;
+          // swung in from above, and knocked home
+          const e = Math.min(1, a), w = a > 1 ? wobble((a - 1) * 0.24) : 0;
+          p.m.position.y = p.y + (1 - e * e) * 0.3;
+          p.m.scale.set(p.s.x * (1 + w * 0.12), p.s.y * (1 - w * 0.2), p.s.z * (1 + w * 0.12));
+          if (!knocked.has(i) && a >= 1) {
+            knocked.add(i);
+            sfx.play('hammer');
+            const hit = spot.clone(); hit.y += p.y;
+            chips.fly(hit, ['#e6cfa0', '#c9a36a', color], 4, { size: 0.014, speed: 0.5, up: 0.8 });
+            fx.puff(hit, { color: '#e9d9b0', vx: (Math.random() - 0.5) * 0.4, vz: (Math.random() - 0.5) * 0.4, vy: 0.1, life: 0.6, from: 0.05, to: 0.16, alpha: 0.5 });
           }
+        });
+        rig.userData.fall((k - end) / 0.6);
+        if (!fallen && k >= end + 0.5) { fallen = true; sfx.play('build'); fx.dust(spot, 14); chips.fly(spot, ['#d8b98a', '#c9a36a'], 8, { size: 0.018, speed: 0.9, up: 0.8 }); }
+        // the finished building gives a little bounce
+        const w = wobble(k - end - 0.45) * (k > end + 0.45 ? 1 : 0);
+        obj.scale.set(1 - w * 0.05, 1 + w * 0.1, 1 - w * 0.05);
+        if (!said && k >= end + 0.5) {
+          said = true;
+          sparks.glitter(look.clone().setY(look.y + 0.1), '#ffd86b', 16, { up: 1.1, wide: 0.6, size: 0.035 });
+          caption(city ? 'A new city' : 'A new settlement', `${deps.name(seat)}  ·  +1 point`, edge, color);
         }
       },
       finish: () => {
         world.scene.remove(rig);
+        for (const q of crew) { world.scene.remove(q.m); q.m.userData.dispose(); }
         if (old) world.scene.remove(old);
         const o = obj || pieces.find(kind, at);
         if (o) {
           o.visible = true;
+          o.scale.set(1, 1, 1);
           if (parts) for (const p of parts) { p.m.visible = true; p.m.position.y = p.y; p.m.scale.copy(p.s); }
         }
       },
@@ -573,7 +621,7 @@ export function createCutscenes(deps) {
         out.normalize();
         puffs.push({ p, out, home: p.position.clone(), s: p.scale.clone() });
       }
-      if (land) tile.position.y = -0.55;
+      if (land) { tile.position.y = -0.9; tile.visible = false; } // all of it under water, treetops too
       if (deps.revealed) deps.revealed();
     };
     const gain = gains ? Object.entries(gains).map(([r, n]) => `+${n} ${ICON[r]}`).join(' ') : '';
@@ -593,11 +641,15 @@ export function createCutscenes(deps) {
         for (const q of puffs) {
           q.p.position.copy(q.home).addScaledVector(q.out, ease(c) * 1.3);
           q.p.position.y += c * 0.4;
-          q.p.scale.copy(q.s).multiplyScalar(Math.max(0.001, 1 - c));
+          // (they thin into wisps rather than shrink to dots)
+          q.p.scale.copy(q.s).multiplyScalar(Math.max(0.001, 1 - c * 0.6));
+          q.p.visible = c < 0.72;
+          if (!q.p.visible && !q.gone) { q.gone = true; for (let i = 0; i < 3; i++) fx.puff(q.p.getWorldPosition(new THREE.Vector3()), { color: '#ffffff', vx: q.out.x * 0.5 + (Math.random() - 0.5) * 0.3, vz: q.out.z * 0.5 + (Math.random() - 0.5) * 0.3, vy: 0.12, life: 1.1, from: 0.42, to: 0.8, alpha: 0.5 }); }
         }
         if (land && tile) {
           const a = clamp((k - RISE0) / (RISE1 - RISE0), 0, 1);
-          tile.position.y = -0.55 * (1 - ease(a)) + bump(clamp((k - RISE1) / 0.3, 0, 1)) * 0.04;
+          tile.visible = a > 0;
+          tile.position.y = -0.9 * (1 - ease(a)) + bump(clamp((k - RISE1) / 0.3, 0, 1)) * 0.04;
           if (!splashed && a > 0) {
             splashed = true;
             sfx.play('build');
@@ -607,13 +659,13 @@ export function createCutscenes(deps) {
         if (!said && k >= (land ? RISE1 : CLEAR + 0.6)) {
           said = true;
           sfx.play(terrain === 'gold' ? 'award' : land ? 'chime' : 'tap');
-          if (land) glitter(look.clone().setY(TILE_H + 0.1), terrain === 'gold' ? '#ffd84a' : color, terrain === 'gold' ? 16 : 8);
+          if (land) sparks.glitter(look.clone().setY(TILE_H + 0.1), terrain === 'gold' ? '#ffd84a' : color, terrain === 'gold' ? 16 : 8);
           caption(say[0], say[1], edge, terrain === 'gold' ? '#ffd84a' : land ? color : '#9fd3e6');
         }
       },
       finish: () => {
         open();
-        if (tile) tile.position.y = 0;
+        if (tile) { tile.position.y = 0; tile.visible = true; }
         island.dropFog(fog);
         fog = null;
       },
@@ -631,7 +683,7 @@ export function createCutscenes(deps) {
     pieces.pirateWait(wait);
     let said = false;
     play({
-      len: 3.6, edge,
+      len: 3.6, edge, mood: 'gloom',
       shots: () => [
         { at: 0.9, pose: orbit(look, ang, 52, 5.2) },
         { at: 3.6, pose: orbit(look, ang + 0.3, 58, 4.4) },
@@ -695,7 +747,7 @@ export function createCutscenes(deps) {
     const ang = Math.atan2(side.x, side.z) + (nx * side.x + nz * side.z < 0 ? Math.PI : 0); // side on, from the nearer flank
     let hit = 0, said = 0;
     play({
-      len, edge,
+      len, edge, mood: 'storm',
       shots: () => [
         { at: 1.0, pose: orbit(beach.clone().lerp(field, 0.25), ang + 0.2, 58, 6.2) },
         { at: MEET, pose: orbit(mid, ang, 60, 4.7) },
@@ -739,7 +791,7 @@ export function createCutscenes(deps) {
           hit = k + 0.24;
           sfx.play('hammer');
           const at = line.clone().addScaledVector(side, (Math.random() - 0.5) * 1.1).setY(field.y + 0.25);
-          glitter(at, '#fff0c0', 4);
+          sparks.strike(at);
           if (fx) fx.dust(at.clone().setY(field.y), 5);
         }
         if (said === 1 && k >= BREAK + 0.5) {
@@ -777,7 +829,7 @@ export function createCutscenes(deps) {
         if (!said && k >= 2.5) {
           said = true;
           sfx.play('award');
-          glitter(look.clone().setY(look.y + 0.45), '#ffd86b', 18);
+          sparks.glitter(look.clone().setY(look.y + 0.45), '#ffd86b', 18);
           caption(`${T.name} metropolis`, from !== null && from !== undefined ? `${deps.name(seat)} takes it from ${deps.name(from)}  ·  +2 points` : `${deps.name(seat)}  ·  +2 points`, edge, color);
         }
       },
@@ -792,6 +844,7 @@ export function createCutscenes(deps) {
     if (scene) { const s = scene; scene = null; if (s.finish) s.finish(); }
     card.classList.remove('show');
     document.body.classList.remove('cine');
+    mood.set(null, 0.3);
     if (camera.held && pose) camera.takeBack(pose);
     pose = null;
   }
