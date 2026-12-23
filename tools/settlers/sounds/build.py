@@ -264,6 +264,7 @@ def main():
             x = x * 10 ** ((loud - loudness(x)) / 20)
             top = np.abs(x).max()
             if top > 0.84: x = np.tanh(x / top * 1.3) / np.tanh(1.3) * 0.84      # keep the thump, round the peak
+            x = x * min(1, 10 ** ((loud - loudness(x)) / 20))
             e = np.where(np.abs(x).max(1) > 10 ** (-66 / 20))[0]
             if name not in ('sea', 'birds'):
                 x = x[:e[-1] + 1]; m = min(len(x), int(0.02 * SR)); x[-m:] *= np.linspace(1, 0, m)[:, None]
