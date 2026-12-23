@@ -3,6 +3,7 @@
 //   double tap   -> from one view to the other (same middle, same zoom)
 //   one finger   -> pull the board round; in the tilted view also up and down
 //   two fingers  -> pull the board along; spreading and closing them zooms
+//   (with board rotation off in Settings, one finger pulls it along and two only zoom)
 //   tap          -> handed to onTap(x, y) unless the camera is still gliding
 // (a mouse: drag, right-drag to pan, wheel to zoom)
 // The math is all in rig.js; this puts it on the real camera.
@@ -54,6 +55,9 @@ export function createCamera(world, island, { onTap }) {
     if (edge !== rig.state.edge) moved(rig.setEdge(edge, performance.now()));
   }
 
+  // Settings > Board rotation
+  function setTurns(on) { moved(rig.setTurns(on, performance.now())); }
+
   const gestures = RIG.createGestures({ now: () => performance.now() });
   const el = world.canvas;
   const handle = (actions) => {
@@ -64,11 +68,8 @@ export function createCamera(world, island, { onTap }) {
       const x = a.x - r.left, y = a.y - r.top;
       if (a.t === 'tap') { if (!rig.gliding(now)) onTap(a.x, a.y); continue; }
       if (a.t === 'doubletap') { moved(rig.flip(now)); continue; }
-      if (a.t === 'drag') rig.orbit(a.dx, a.dy, x, y);
-      else if (a.t === 'two') {
-        rig.pan(a.x0 - r.left, a.y0 - r.top, x, y, now);
-        if (a.scale !== 1) rig.zoom(a.scale, x, y, now);
-      }
+      if (a.t === 'drag') rig.drag(a.dx, a.dy, x, y, now);
+      else if (a.t === 'two') rig.two(a.x0 - r.left, a.y0 - r.top, x, y, a.scale, now);
       moved();
     }
   };
@@ -108,7 +109,7 @@ export function createCamera(world, island, { onTap }) {
   }
 
   return {
-    setEdge, hold, takeBack, put, rig,
+    setEdge, setTurns, hold, takeBack, put, rig,
     // where the camera is now, for a cutscene to start from
     view: () => rig.view(performance.now()),
     // the board direction [x, z] toward a screen edge
