@@ -192,8 +192,7 @@ export function createPieces(world, island, fx) {
   robber.add(body, head);
   root.add(robber);
   const hop = { from: null, to: null, start: 0, dur: 0.75, high: 0.9 };
-  // a cutscene can ask the next hop to wait (while the camera gets there) and leap higher
-  let nextHop = null;
+  let taken = 0; // how many cutscenes are moving him themselves, or waiting to
   // the robber's tile goes a little dark
   const shade = new THREE.Mesh(GEO.shade, new THREE.MeshBasicMaterial({ color: '#10141c', transparent: true, opacity: 0.28, depthWrite: false }));
   shade.renderOrder = 1;
@@ -330,12 +329,9 @@ export function createPieces(world, island, fx) {
     }
     const target = island.robberPos(state.board.robber, TILE_H - 0.05);
     if (!hop.to || instant) { robber.position.copy(target); hop.to = target.clone(); hop.from = null; setShade(state.board.robber, true); }
+    else if (taken) { hop.from = null; hop.to = target.clone(); }
     else if (!hop.to.equals(target)) {
       hop.from = robber.position.clone(); hop.to = target.clone(); hop.start = now; hop.hex = state.board.robber;
-      hop.dur = nextHop ? nextHop.dur : 0.75;
-      hop.high = nextHop ? nextHop.high : 0.9;
-      if (nextHop) hop.start += nextHop.wait;
-      nextHop = null;
       world.wake(hop.start - now + hop.dur + 0.5);
     }
     return fresh;
@@ -389,18 +385,23 @@ export function createPieces(world, island, fx) {
         continue;
       }
       if (!p.landed) {
-        // fall, land, squash and settle
-        const a = (t - p.born) / 0.42;
+        // falls a little askew, lands on one end, squashes, hops once and settles
+        const FALL = 0.4, a = (t - p.born) / FALL;
         if (a < 0) continue;
-        if (a < 1) { p.obj.position.y = p.base + 1.4 * (1 - a * a); continue; }
-        const b = (t - p.born - 0.42) / 0.25;
+        const turn = p.tip || (p.tip = [(p.phase % 1 - 0.5) * 0.7, (p.phase * 7 % 1 - 0.5) * 0.7]);
+        const wood = (k) => p.obj.rotation.set(turn[0] * k, p.obj.rotation.y, turn[1] * k, 'YXZ');
+        if (a < 1) { p.obj.position.y = p.base + 1.4 * (1 - a * a); wood(1 - a * 0.6); continue; }
+        const b = (t - p.born - FALL) / 0.42;
         if (b < 1) {
-          p.obj.position.y = p.base;
-          const sq = Math.sin(b * Math.PI) * 0.18;
+          p.obj.position.y = p.base + (b < 0.7 ? 4 * (b / 0.7) * (1 - b / 0.7) * 0.075 : 4 * ((b - 0.7) / 0.3) * (1 - (b - 0.7) / 0.3) * 0.014);
+          wood(b < 0.7 ? 0.4 * (1 - b / 0.7) * Math.cos(b * 9) : 0);
+          const sq = 0.2 * Math.exp(-b * 6) * Math.cos(b * 16);
           p.obj.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
-          if (!p.thumped) { p.thumped = true; if (fx) fx.dust(p.obj.position, p.kind === 'road' ? 5 : 8); }
+          if (!p.thumped) { p.thumped = true; if (fx) fx.dust(p.obj.position, p.kind === 'road' ? 7 : 9); }
           continue;
         }
+        p.obj.position.y = p.base;
+        wood(0);
         p.obj.scale.set(1, 1, 1);
         p.landed = true;
       }
@@ -466,10 +467,20 @@ export function createPieces(world, island, fx) {
   // a voyage already waiting starts at world time t instead
   function pirateWait(wait) { sailWait = wait; }
   function pirateStart(t) { if (sail.from && world.time < sail.start) { sail.start = t; world.wake(t - world.time + sail.dur + 0.5); } }
-  // the next robber move waits `wait` seconds, then leaps for `dur` seconds, `high` up
-  function robberLeap(wait, dur = 1.1, high = 1.8) { nextHop = { wait, dur, high }; }
-  // a leap already waiting starts at world time t instead (a cutscene began early or was skipped)
-  function robberStart(t) { if (hop.from && world.time < hop.start) { hop.start = t; world.wake(t - world.time + hop.dur + 0.5); } }
+  // a cutscene takes the robber to a tile itself. Hands back what to call when he lands
+  // (true) and when the scene is over (either way: it leaves him standing there)
+  function robberTake(hex) {
+    taken++;
+    let held = true, landed = false;
+    return (down) => {
+      if (down && !landed) { landed = true; setShade(hex, false); return; }
+      if (!held) return;
+      held = false;
+      taken--;
+      robber.position.copy(island.robberPos(hex, TILE_H - 0.05));
+      if (!landed) setShade(hex, false);
+    };
+  }
 
-  return { get voyage() { return voyage; }, claim, sync, ghost: showGhost, robber, pirate, pirateWait, pirateStart, dispose, find, ofSeat, robberLeap, robberStart, get robberLanding() { return hop.from ? hop.start + hop.dur : 0; } };
+  return { get voyage() { return voyage; }, claim, sync, ghost: showGhost, robber, pirate, pirateWait, pirateStart, dispose, find, ofSeat, robberTake };
 }
