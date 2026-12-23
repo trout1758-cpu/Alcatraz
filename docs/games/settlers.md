@@ -99,6 +99,8 @@ web/games/settlers/
   js/devcards.js, css/devcards.css   the development cards' art, words and look (phone and tablet)
   js/buildart.js               the pictures on the phone's action tiles and Build screen
   js/view/                     three.js island, pieces, camera, dice, overlay, sounds
+  js/view/models.js            plants scenery made in Blender: one draw per model per tile, swaying on the graphics chip
+  js/view/models/forest.js     the forest's models, made by tools/settlers/scenery/forest.py
   js/view/grain.js             the painted-wood texture on every playing piece
   js/view/realm.js             Cities & Knights' pieces: knights, walls, metropolises, merchant, longship
   js/view/cutscene.js          the cutscenes (incl. Seafarers' discovery and pirate): borrows the camera, holds the CPUs, tap to skip
@@ -110,5 +112,7 @@ web/games/settlers/
 ```
 
 After changing a piece's model, its texture or the player colors, run `node tools/settlers/piece-pictures.js` (needs Playwright) to take the pictures again.
+
+The forest's trees, logs and plants are modelled by script in Blender. After changing `tools/settlers/scenery/forest.py`, run `pip install bpy` once and `python tools/settlers/scenery/forest.py` to rebuild them. `kit.py` beside it holds the shared parts (shapes, painting with baked soft shadow, export) for the next tiles.
 
 Run the tests with `node --test test/*/*.test.js`.

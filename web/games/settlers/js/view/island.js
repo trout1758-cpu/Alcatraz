@@ -4,6 +4,7 @@
 // Traders & Barbarians boxes: rivers, the lake, fishing grounds and the caravans' camp.
 import * as THREE from '../vendor/three.module.min.js';
 import { toWorld, SEA_Y } from './world.js';
+import { sprout, plant, breeze } from './models.js';
 
 export const TILE_H = 0.22;   // how tall a tile stands
 const R = 0.985;              // the cream frame's radius (frames meet their neighbours)
@@ -24,7 +25,7 @@ const TERRAIN = {
 // painted ground for each terrain: a base colour with soft blotches and, for sand, swirling
 // dune streaks. Drawn once per terrain and shared.
 const PAINT = {
-  forest: { base: '#4e7f34', spots: ['#5d8f3c', '#40702c', '#7a8a3e', '#6b5a35'], n: 90 },
+  forest: { base: '#5f8a34', spots: ['#6f9a3c', '#4c7a2c', '#87983f', '#557f30'], n: 90, size: 512, leaves: true },
   pasture: { base: '#8cc65a', spots: ['#9ad466', '#7cb94f', '#a6d873'], n: 70 },
   fields: { base: '#d9b54a', spots: ['#e6c45a', '#c9a23c', '#a8913f'], n: 50 },
   hills: { base: '#b9653c', spots: ['#c97447', '#a65532', '#8f4a2c'], n: 60 },
@@ -38,8 +39,9 @@ function groundTexture(kind) {
   if (paintCache.has(kind)) return paintCache.get(kind);
   const P = PAINT[kind];
   const c = document.createElement('canvas');
-  c.width = c.height = 256;
+  c.width = c.height = P.size || 256;
   const x = c.getContext('2d');
+  x.scale(c.width / 256, c.width / 256);
   x.fillStyle = P.base;
   x.fillRect(0, 0, 256, 256);
   const rnd = rand(kind.length * 31 + 7);
@@ -49,6 +51,26 @@ function groundTexture(kind) {
     x.beginPath();
     x.ellipse(rnd() * 256, rnd() * 256, 6 + rnd() * 22, 4 + rnd() * 14, rnd() * 3, 0, Math.PI * 2);
     x.fill();
+  }
+  if (P.leaves) {
+    // bare earth showing through here and there, then low plants: little fans of brushed leaves
+    for (let i = 0; i < 9; i++) {
+      const px = rnd() * 256, py = rnd() * 256;
+      x.fillStyle = '#7d5f36';
+      for (let k = 0; k < 7; k++) {
+        x.globalAlpha = 0.13;
+        x.beginPath(); x.ellipse(px + (rnd() - 0.5) * 16, py + (rnd() - 0.5) * 12, 6 + rnd() * 9, 4 + rnd() * 6, rnd() * 3, 0, Math.PI * 2); x.fill();
+      }
+    }
+    for (let i = 0; i < 520; i++) {
+      const px = rnd() * 256, py = rnd() * 256, n = 5 + ((rnd() * 4) | 0), len = 3 + rnd() * 3.5, turn = rnd() * 6;
+      x.globalAlpha = 0.3 + rnd() * 0.4;
+      x.fillStyle = ['#7fa63f', '#93b34a', '#3f6d28', '#4b7a2e', '#a3b455'][(rnd() * 5) | 0];
+      for (let k = 0; k < n; k++) {
+        const a = turn + (k / n) * Math.PI * 2;
+        x.beginPath(); x.ellipse(px + Math.cos(a) * len * 0.6, py + Math.sin(a) * len * 0.6, len * 0.55, len * 0.17, a, 0, Math.PI * 2); x.fill();
+      }
+    }
   }
   if (P.swirl) {
     // dune ridges: light crests with a darker lee side
@@ -270,35 +292,41 @@ function scenery(kind, rnd, top, movers, smoke) {
   const g = new THREE.Group();
   const add = (o, x, z, y = 0) => { o.position.set(x, top + y, z); g.add(o); return o; };
   if (kind === 'forest') {
-    // dense mixed woods: tiered pines and cloud-crowned leafy trees, fallen logs, ferns
-    const pines = ['#2f6a3a', '#2a5f3f', '#3a7440'], leafy = ['#5b9a3a', '#6aa843', '#7fae45'];
-    for (let i = 0; i < 30; i++) {
-      const [x, z] = spot(rnd, 0.42, 0.7); // clear of the number token
-      const tree = new THREE.Group();
-      const trunk = mesh(GEO.trunk, mat('#6b4a2b'));
-      trunk.position.y = 0.06;
-      tree.add(trunk);
-      if (rnd() < 0.6) {
-        const shade = pines[(rnd() * 3) | 0];
-        for (let k = 0; k < 3; k++) {
-          const tier = mesh(GEO.tier, mat(shade));
-          tier.position.y = 0.15 + k * 0.09;
-          tier.scale.setScalar(1 - k * 0.24);
-          tree.add(tier);
-        }
-      } else {
-        const shade = leafy[(rnd() * 3) | 0];
-        for (const [bx, by, bz, bs] of [[0, 0.21, 0, 1.25], [0.05, 0.17, 0.02, 0.9], [-0.045, 0.18, -0.02, 0.9], [0, 0.27, 0.01, 0.85]]) {
-          const b = mesh(GEO.blob, mat(shade)); b.position.set(bx, by, bz); b.scale.setScalar(bs); tree.add(b);
-        }
+    // dense mixed woods, in Blender-made models: layered pines and round leafy trees, with
+    // logs, ferns, bushes and mushrooms on the forest floor
+    const set = (name, x, z, size, tint) => {
+      const o = add(sprout(name, tint), x, z, -0.002);
+      o.scale.setScalar(size);
+      o.rotation.y = rnd() * 6.28;
+      return o;
+    };
+    const pines = ['#ffffff', '#cfeef2', '#a8d4f0', '#eaf0b8'].map((c) => new THREE.Color(c));
+    const leafs = ['#ffffff', '#e4e88a', '#a5e0a8', '#fff0a8'].map((c) => new THREE.Color(c));
+    // logs first, then each tree in the roomiest of a few spots, clear of the token and the edge
+    const taken = [];
+    const room = (r, minR, edge) => {
+      let best = null, most = -Infinity;
+      for (let k = 0; k < 14; k++) {
+        const a = rnd() * Math.PI * 2, d = minR + rnd() * (0.8 - minR);
+        const x = Math.cos(a) * d, z = Math.sin(a) * d;
+        if (inTile(x, z) > edge) continue;
+        const free = Math.min(1, ...taken.map((t) => Math.hypot(t.x - x, t.z - z) - t.r - r));
+        if (free > most) { most = free; best = { x, z, r }; }
       }
-      tree.scale.setScalar(0.6 + rnd() * 0.4);
-      tree.rotation.y = rnd() * 6;
-      add(tree, x, z);
-      movers.push({ kind: 'sway', o: tree, phase: rnd() * 6 });
+      if (best) taken.push(best);
+      return best;
+    };
+    for (let i = 0; i < 2; i++) { const p = room(0.13, 0.46, 0.56); if (p) set('log', p.x, p.z, 0.85 + rnd() * 0.25).rotation.y = -Math.atan2(p.z, p.x) - Math.PI / 2 + (rnd() - 0.5) * 0.9; } // lying round the token, not into it
+    for (let i = 0; i < 30; i++) {
+      const p = room(0.07, 0.42, 0.665);
+      if (!p) continue;
+      const k = rnd(), size = 0.68 + rnd() * 0.37;
+      if (k < 0.6) set(k < 0.36 ? 'pineTall' : 'pineWide', p.x, p.z, size, pines[(rnd() * 4) | 0]);
+      else set(k < 0.86 ? 'leafyRound' : 'leafyTwin', p.x, p.z, size * 0.92, leafs[(rnd() * 4) | 0]);
     }
-    for (let i = 0; i < 2; i++) { const [x, z] = spot(rnd, 0.35, 0.6); const l = add(mesh(GEO.log, mat('#6f5a32')), x, z, 0.025); l.rotation.y = rnd() * 6; }
-    for (let i = 0; i < 6; i++) { const [x, z] = spot(rnd, 0.3, 0.7); add(mesh(GEO.fern, mat('#4d8a3a'), false), x, z, 0.015).rotation.y = rnd() * 6; }
+    for (const [name, n, r, edge] of [['bush', 6, 0.03, 0.69], ['fern', 16, 0.04, 0.69], ['mushrooms', 3, 0.02, 0.66]]) {
+      for (let i = 0; i < n; i++) { const p = room(r, 0.37, edge); if (p) set(name, p.x, p.z, 0.75 + rnd() * 0.45); }
+    }
   } else if (kind === 'pasture') {
     for (let i = 0; i < 3; i++) {
       const sheep = new THREE.Group();
@@ -617,7 +645,7 @@ export function buildIsland(world, board, fx = null) {
         if ([-1, -0.5, 0, 0.5, 1].some((k) => near(o.position.x, k * half) < 0.13)) group.remove(o);
         continue;
       }
-      const p = clear(o.position.x, o.position.z, gap);
+      const p = clear(o.position.x, o.position.z, o.userData.model === 'log' ? 0.21 : gap);
       if (!p) { group.remove(o); continue; }
       o.position.x = p.x; o.position.z = p.z; o.rotation.y -= p.d;
     }
@@ -683,6 +711,7 @@ export function buildIsland(world, board, fx = null) {
     tile.add(land);
     tile.userData = { hex: h.id };
     if (streams.has(h.id)) layStream(tile, land, streams.get(h.id), moversBefore, before);
+    plant(land).forEach(keep);
     if (board.camp === h.id) camp(tile);
     if (kind === 'lake') {
       const tok = mesh(GEO.token, [mat('#d8c9a3'), keep(new THREE.MeshStandardMaterial({ map: keep(fishTexture(window.BOARD.FISH.lake)), roughness: 0.7 })), mat('#d8c9a3')]);
@@ -910,6 +939,7 @@ export function buildIsland(world, board, fx = null) {
   function faceEdge(edge) { faceTarget = [0, -Math.PI / 2, Math.PI, Math.PI / 2][edge] || 0; }
 
   const off = world.onFrame((t, dt) => {
+    breeze.value = t;
     if (streams.size) riverTex.offset.y = (-t * 0.22) % 1;
     for (const m of movers) {
       if (m.kind === 'bob') { m.o.position.y = m.y + Math.sin(t * 1.5 + m.phase) * 0.015; continue; }
