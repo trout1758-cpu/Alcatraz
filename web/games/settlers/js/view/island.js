@@ -4,6 +4,8 @@
 // Traders & Barbarians boxes: rivers, the lake, fishing grounds and the caravans' camp.
 import * as THREE from '../vendor/three.module.min.js';
 import { toWorld, SEA_Y } from './world.js';
+import { sprout, plant, settle, single, breeze } from './models.js';
+import { dune, level, paintSand } from './dunes.js';
 
 export const TILE_H = 0.22;   // how tall a tile stands
 const R = 0.985;              // the cream frame's radius (frames meet their neighbours)
@@ -24,12 +26,12 @@ const TERRAIN = {
 // painted ground for each terrain: a base colour with soft blotches and, for sand, swirling
 // dune streaks. Drawn once per terrain and shared.
 const PAINT = {
-  forest: { base: '#4e7f34', spots: ['#5d8f3c', '#40702c', '#7a8a3e', '#6b5a35'], n: 90 },
-  pasture: { base: '#8cc65a', spots: ['#9ad466', '#7cb94f', '#a6d873'], n: 70 },
-  fields: { base: '#d9b54a', spots: ['#e6c45a', '#c9a23c', '#a8913f'], n: 50 },
-  hills: { base: '#b9653c', spots: ['#c97447', '#a65532', '#8f4a2c'], n: 60 },
-  mountains: { base: '#8a8f94', spots: ['#9aa0a6', '#7a7f85', '#6d7a5c'], n: 60 },
-  desert: { base: '#e6a75a', spots: ['#f0bd72', '#d8924a'], n: 20, swirl: true },
+  forest: { base: '#5f8a34', spots: ['#6f9a3c', '#4c7a2c', '#87983f', '#557f30'], n: 90, size: 512, leaves: true },
+  pasture: { base: '#7eae48', spots: ['#8cbb52', '#6f9f3e', '#9cc25e', '#86a848'], n: 90, size: 512, grass: true },
+  fields: { base: '#a5793a', spots: ['#b28745', '#946a30', '#8f7a3a'], n: 70, size: 512, straw: true },
+  hills: { base: '#b4613a', spots: ['#c47347', '#a35433', '#94492d', '#a8753f'], n: 80, size: 512, clay: true },
+  mountains: { base: '#7c7f80', spots: ['#8e9293', '#6c7072', '#84827c'], n: 70, size: 512, stones: true },
+  desert: { base: '#eca452', spots: [], n: 0, size: 512, dunes: true },
   lake: { base: '#86b85c', spots: ['#94c667', '#76a850', '#c9b878'], n: 60 },
   gold: { base: '#9c7a45', spots: ['#b08a4e', '#8a6a3a', '#c9a45a'], n: 60, stream: true },
 };
@@ -38,8 +40,9 @@ function groundTexture(kind) {
   if (paintCache.has(kind)) return paintCache.get(kind);
   const P = PAINT[kind];
   const c = document.createElement('canvas');
-  c.width = c.height = 256;
+  c.width = c.height = P.size || 256;
   const x = c.getContext('2d');
+  x.scale(c.width / 256, c.width / 256);
   x.fillStyle = P.base;
   x.fillRect(0, 0, 256, 256);
   const rnd = rand(kind.length * 31 + 7);
@@ -50,18 +53,92 @@ function groundTexture(kind) {
     x.ellipse(rnd() * 256, rnd() * 256, 6 + rnd() * 22, 4 + rnd() * 14, rnd() * 3, 0, Math.PI * 2);
     x.fill();
   }
-  if (P.swirl) {
-    // dune ridges: light crests with a darker lee side
+  if (P.leaves) {
+    // bare earth showing through here and there, then low plants: little fans of brushed leaves
     for (let i = 0; i < 9; i++) {
-      const y0 = 10 + i * 28 + rnd() * 10, amp = 10 + rnd() * 14, f = 0.02 + rnd() * 0.02, ph = rnd() * 6;
-      for (const [dy, col, w, a] of [[0, '#fbd28c', 7, 0.7], [6, '#c9813f', 4, 0.35]]) {
-        x.globalAlpha = a; x.strokeStyle = col; x.lineWidth = w;
-        x.beginPath();
-        for (let px = 0; px <= 256; px += 4) { const py = y0 + dy + Math.sin(px * f + ph) * amp; if (px) x.lineTo(px, py); else x.moveTo(px, py); }
-        x.stroke();
+      const px = rnd() * 256, py = rnd() * 256;
+      x.fillStyle = '#7d5f36';
+      for (let k = 0; k < 7; k++) {
+        x.globalAlpha = 0.13;
+        x.beginPath(); x.ellipse(px + (rnd() - 0.5) * 16, py + (rnd() - 0.5) * 12, 6 + rnd() * 9, 4 + rnd() * 6, rnd() * 3, 0, Math.PI * 2); x.fill();
+      }
+    }
+    for (let i = 0; i < 520; i++) {
+      const px = rnd() * 256, py = rnd() * 256, n = 5 + ((rnd() * 4) | 0), len = 3 + rnd() * 3.5, turn = rnd() * 6;
+      x.globalAlpha = 0.3 + rnd() * 0.4;
+      x.fillStyle = ['#7fa63f', '#93b34a', '#3f6d28', '#4b7a2e', '#a3b455'][(rnd() * 5) | 0];
+      for (let k = 0; k < n; k++) {
+        const a = turn + (k / n) * Math.PI * 2;
+        x.beginPath(); x.ellipse(px + Math.cos(a) * len * 0.6, py + Math.sin(a) * len * 0.6, len * 0.55, len * 0.17, a, 0, Math.PI * 2); x.fill();
       }
     }
   }
+  if (P.clay) {
+    // sun-baked clay: a net of fine cracks, pebbles, and thin dry grass
+    for (let i = 0; i < 150; i++) {
+      let px = rnd() * 256, py = rnd() * 256, a = rnd() * 6;
+      x.globalAlpha = 0.25 + rnd() * 0.25; x.strokeStyle = '#6f3320'; x.lineWidth = 0.5 + rnd() * 0.6;
+      x.beginPath(); x.moveTo(px, py);
+      for (let k = 0; k < 5; k++) { a += (rnd() - 0.5) * 1.6; px += Math.cos(a) * 5; py += Math.sin(a) * 5; x.lineTo(px, py); }
+      x.stroke();
+    }
+    for (let i = 0; i < 260; i++) {
+      const px = rnd() * 256, py = rnd() * 256, r = 0.6 + rnd() * 1.6;
+      x.globalAlpha = 0.5; x.fillStyle = '#7a3a24';
+      x.beginPath(); x.ellipse(px + 0.3, py + 0.5, r * 1.1, r * 0.8, 0, 0, Math.PI * 2); x.fill();
+      x.globalAlpha = 0.8; x.fillStyle = i % 3 ? '#d08a5c' : '#bf6f48';
+      x.beginPath(); x.ellipse(px, py, r, r * 0.7, 0, 0, Math.PI * 2); x.fill();
+    }
+    for (let i = 0; i < 130; i++) {
+      const px = rnd() * 256, py = rnd() * 256;
+      x.globalAlpha = 0.6; x.strokeStyle = i % 2 ? '#a89a48' : '#8a8a3c'; x.lineWidth = 0.7;
+      for (let k = 0; k < 6; k++) { const a = rnd() * 6.28; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * 3.4, py + Math.sin(a) * 3.4); x.stroke(); }
+    }
+  }
+  if (P.grass) {
+    // short brushed blades, light over dark
+    for (let i = 0; i < 5200; i++) {
+      const px = rnd() * 256, py = rnd() * 256, a = -1.57 + (rnd() - 0.5) * 1.6, l = 1.5 + rnd() * 3;
+      x.globalAlpha = 0.25 + rnd() * 0.4;
+      x.strokeStyle = ['#55812f', '#648f38', '#a3c964', '#b9d87a', '#8fb450'][(rnd() * 5) | 0];
+      x.lineWidth = 0.4 + rnd() * 0.6;
+      x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); x.stroke();
+    }
+  }
+  if (P.straw) {
+    // tilled soil strewn with straw
+    for (let i = 0; i < 1500; i++) {
+      const px = rnd() * 256, py = rnd() * 256, a = rnd() * 6.28, l = 1.5 + rnd() * 3.5;
+      x.globalAlpha = 0.35 + rnd() * 0.45;
+      x.strokeStyle = ['#8a6428', '#e8cd78', '#f2dc94', '#7d8a38', '#d8b554'][(rnd() * 5) | 0];
+      x.lineWidth = 0.5 + rnd() * 0.5;
+      x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); x.stroke();
+    }
+  }
+  if (P.stones) {
+    // bare stony ground: a little moss in the hollows, then broken flat stones lying close
+    // together, each with a lit top edge
+    for (let i = 0; i < 7; i++) {
+      const px = rnd() * 256, py = rnd() * 256;
+      for (let k = 0; k < 8; k++) {
+        x.globalAlpha = 0.16;
+        x.fillStyle = k % 2 ? '#6b8a42' : '#5a7838';
+        x.beginPath(); x.ellipse(px + (rnd() - 0.5) * 26, py + (rnd() - 0.5) * 20, 5 + rnd() * 10, 4 + rnd() * 7, rnd() * 3, 0, Math.PI * 2); x.fill();
+      }
+    }
+    for (let i = 0; i < 900; i++) {
+      const px = rnd() * 256, py = rnd() * 256, r = (1 - i / 900) ** 2 * 9 * rnd() + 1.3 + rnd() * 2.2, n = 5 + ((rnd() * 3) | 0), turn = rnd() * 6;
+      const pts = Array.from({ length: n }, (_, k) => { const a = turn + (k / n) * Math.PI * 2, q = r * (0.75 + rnd() * 0.4); return [Math.cos(a) * q, Math.sin(a) * q * 0.8]; });
+      const slab = (dx, dy, k, fill, alpha) => {
+        x.globalAlpha = alpha; x.fillStyle = fill;
+        x.beginPath(); for (const [a, b] of pts) x.lineTo(px + dx + a * k, py + dy + b * k); x.closePath(); x.fill();
+      };
+      slab(0.4, 0.5, 1.05, '#555a5d', 0.45);
+      slab(0, 0, 1, '#a3a5a2', 0.6);
+      slab(0.3, 0.35, 0.86, ['#8f9596', '#9b9d98', '#868c90'][(rnd() * 3) | 0], 0.9);
+    }
+  }
+  if (P.dunes) paintSand(x, P.size, SLAB);
   if (P.stream) {
     // a winding stream across the tile, with gold glinting in its bed
     x.globalAlpha = 1;
@@ -117,40 +194,10 @@ const GEO = {
   frame: new THREE.CylinderGeometry(R, R, FRAME_H, 6),
   groove: (() => { const t = new THREE.TorusGeometry(R - 0.06, 0.008, 3, 6); t.rotateX(Math.PI / 2); t.rotateY(Math.PI / 2); return t; })(),
   slab: new THREE.CylinderGeometry(SLAB, SLAB, TILE_H, 6),
-  tier: new THREE.ConeGeometry(0.1, 0.17, 7),
-  blob: new THREE.IcosahedronGeometry(0.075, 1),
-  log: (() => { const l = new THREE.CylinderGeometry(0.025, 0.028, 0.3, 7); l.rotateZ(Math.PI / 2); return l; })(),
-  fern: new THREE.ConeGeometry(0.05, 0.03, 5),
-  stone: new THREE.DodecahedronGeometry(0.06, 0),
-  block: new THREE.CylinderGeometry(0.075, 0.09, 0.09, 6),
   tuft: new THREE.ConeGeometry(0.018, 0.05, 4),
-  trunk: new THREE.CylinderGeometry(0.025, 0.035, 0.12, 5),
-  cone: new THREE.ConeGeometry(0.11, 0.3, 6),
-  sheep: new THREE.BoxGeometry(0.11, 0.08, 0.16),
-  head: new THREE.BoxGeometry(0.05, 0.05, 0.06),
-  wheat: new THREE.BoxGeometry(0.035, 0.12, 0.5),
-  mound: new THREE.SphereGeometry(0.16, 7, 5),
-  rock: new THREE.ConeGeometry(0.22, 0.45, 5),
-  snow: new THREE.ConeGeometry(0.085, 0.13, 5),
-  brick: new THREE.BoxGeometry(0.08, 0.04, 0.05),
-  dune: new THREE.SphereGeometry(0.2, 8, 5),
-  cactus: new THREE.CylinderGeometry(0.025, 0.03, 0.16, 6),
   token: new THREE.CylinderGeometry(0.33, 0.33, 0.04, 24),
-  plank: new THREE.BoxGeometry(0.5, 0.04, 0.22),
   post: new THREE.CylinderGeometry(0.02, 0.02, 0.18, 5),
-  cone2: new THREE.ConeGeometry(0.085, 0.2, 6),
-  round: new THREE.IcosahedronGeometry(0.11, 0),
-  leg: new THREE.BoxGeometry(0.022, 0.05, 0.022),
-  flower: new THREE.SphereGeometry(0.018, 5, 4),
-  rail: new THREE.BoxGeometry(0.32, 0.018, 0.018),
-  bale: (() => { const b = new THREE.CylinderGeometry(0.055, 0.055, 0.11, 10); b.rotateZ(Math.PI / 2); return b; })(),
   pit: (() => { const c = new THREE.CircleGeometry(0.15, 10); c.rotateX(-Math.PI / 2); return c; })(),
-  kiln: new THREE.CylinderGeometry(0.05, 0.07, 0.12, 8),
-  kilnTop: new THREE.ConeGeometry(0.05, 0.06, 8),
-  mine: new THREE.BoxGeometry(0.12, 0.1, 0.04),
-  arm: new THREE.CylinderGeometry(0.016, 0.016, 0.07, 5),
-  weed: new THREE.IcosahedronGeometry(0.045, 0),
-  bush: new THREE.IcosahedronGeometry(0.06, 0),
   nugget: new THREE.IcosahedronGeometry(0.03, 0),
   boulder: new THREE.DodecahedronGeometry(0.1, 0),
   sluice: new THREE.BoxGeometry(0.34, 0.03, 0.08),
@@ -266,140 +313,238 @@ function spot(rnd, minR = 0.4, maxR = 0.68) {
   return [Math.cos(a) * r, Math.sin(a) * r];
 }
 
+// a windmill's sails sit on its axle, HUB in fields.py
+function hang(sails) {
+  const { position: p, rotation: r } = sails.userData.mill;
+  sails.position.set(p.x + Math.sin(r.y) * 0.062, p.y + 0.262, p.z + Math.cos(r.y) * 0.062);
+  sails.rotation.y = r.y;
+}
+
 function scenery(kind, rnd, top, movers, smoke) {
   const g = new THREE.Group();
   const add = (o, x, z, y = 0) => { o.position.set(x, top + y, z); g.add(o); return o; };
+  // a Blender-made model (models.js), turned any which way
+  const set = (name, x, z, size, tint) => {
+    const o = add(sprout(name, tint), x, z, -0.002);
+    o.scale.setScalar(size);
+    o.rotation.y = rnd() * 6.28;
+    return o;
+  };
   if (kind === 'forest') {
-    // dense mixed woods: tiered pines and cloud-crowned leafy trees, fallen logs, ferns
-    const pines = ['#2f6a3a', '#2a5f3f', '#3a7440'], leafy = ['#5b9a3a', '#6aa843', '#7fae45'];
-    for (let i = 0; i < 30; i++) {
-      const [x, z] = spot(rnd, 0.42, 0.7); // clear of the number token
-      const tree = new THREE.Group();
-      const trunk = mesh(GEO.trunk, mat('#6b4a2b'));
-      trunk.position.y = 0.06;
-      tree.add(trunk);
-      if (rnd() < 0.6) {
-        const shade = pines[(rnd() * 3) | 0];
-        for (let k = 0; k < 3; k++) {
-          const tier = mesh(GEO.tier, mat(shade));
-          tier.position.y = 0.15 + k * 0.09;
-          tier.scale.setScalar(1 - k * 0.24);
-          tree.add(tier);
-        }
-      } else {
-        const shade = leafy[(rnd() * 3) | 0];
-        for (const [bx, by, bz, bs] of [[0, 0.21, 0, 1.25], [0.05, 0.17, 0.02, 0.9], [-0.045, 0.18, -0.02, 0.9], [0, 0.27, 0.01, 0.85]]) {
-          const b = mesh(GEO.blob, mat(shade)); b.position.set(bx, by, bz); b.scale.setScalar(bs); tree.add(b);
-        }
+    // dense mixed woods, in Blender-made models: layered pines and round leafy trees, with
+    // logs, ferns, bushes and mushrooms on the forest floor
+    const pines = ['#ffffff', '#cfeef2', '#a8d4f0', '#eaf0b8'].map((c) => new THREE.Color(c));
+    const leafs = ['#ffffff', '#e4e88a', '#a5e0a8', '#fff0a8'].map((c) => new THREE.Color(c));
+    // logs first, then each tree in the roomiest of a few spots, clear of the token and the edge
+    const taken = [];
+    const room = (r, minR, edge) => {
+      let best = null, most = -Infinity;
+      for (let k = 0; k < 14; k++) {
+        const a = rnd() * Math.PI * 2, d = minR + rnd() * (0.8 - minR);
+        const x = Math.cos(a) * d, z = Math.sin(a) * d;
+        if (inTile(x, z) > edge) continue;
+        const free = Math.min(1, ...taken.map((t) => Math.hypot(t.x - x, t.z - z) - t.r - r));
+        if (free > most) { most = free; best = { x, z, r }; }
       }
-      tree.scale.setScalar(0.6 + rnd() * 0.4);
-      tree.rotation.y = rnd() * 6;
-      add(tree, x, z);
-      movers.push({ kind: 'sway', o: tree, phase: rnd() * 6 });
-    }
-    for (let i = 0; i < 2; i++) { const [x, z] = spot(rnd, 0.35, 0.6); const l = add(mesh(GEO.log, mat('#6f5a32')), x, z, 0.025); l.rotation.y = rnd() * 6; }
-    for (let i = 0; i < 6; i++) { const [x, z] = spot(rnd, 0.3, 0.7); add(mesh(GEO.fern, mat('#4d8a3a'), false), x, z, 0.015).rotation.y = rnd() * 6; }
-  } else if (kind === 'pasture') {
-    for (let i = 0; i < 3; i++) {
-      const sheep = new THREE.Group();
-      // a fluffy body of wool puffs
-      for (const [bx, by, bz, bs] of [[0, 0.06, -0.035, 0.75], [0, 0.065, 0.025, 0.8], [0.025, 0.08, 0, 0.55], [-0.025, 0.08, 0, 0.55]]) {
-        const puff = mesh(GEO.blob, mat('#f4f1e8')); puff.position.set(bx, by, bz); puff.scale.setScalar(bs); sheep.add(puff);
-      }
-      const head = mesh(GEO.head, mat('#2e2a26'));
-      head.position.set(0, 0.075, 0.085);
-      sheep.add(head);
-      for (const [lx, lz] of [[-0.035, -0.05], [0.035, -0.05], [-0.035, 0.05], [0.035, 0.05]]) {
-        const leg = mesh(GEO.leg, mat('#2e2a26'), false); leg.position.set(lx, 0.012, lz); sheep.add(leg);
-      }
-      sheep.position.y = top;
-      g.add(sheep);
-      movers.push({ kind: 'graze', o: sheep, top, phase: rnd() * 6, r: 0.42 + rnd() * 0.22, speed: 0.08 + rnd() * 0.06 });
-    }
-    for (let i = 0; i < 4; i++) { const [x, z] = spot(rnd, 0.3, 0.7); add(mesh(GEO.mound, mat('#79b84f')), x, z, -0.12).scale.set(0.6, 0.35, 0.6); }
-    const petals = ['#ffffff', '#ffd94a', '#f28cb1', '#b79cff'];
-    for (let i = 0; i < 14; i++) { const [x, z] = spot(rnd, 0.32, 0.78); add(mesh(GEO.flower, mat(petals[i % 4]), false), x, z, 0.012); }
-    // a bit of fence near the edge
-    const [fx, fz] = spot(rnd, 0.62, 0.66);
-    const fence = new THREE.Group();
-    for (const px of [-0.15, 0, 0.15]) { const p = mesh(GEO.post, mat('#8a6239')); p.scale.set(0.8, 0.45, 0.8); p.position.set(px, 0.04, 0); fence.add(p); }
-    for (const ry of [0.03, 0.065]) { const r = mesh(GEO.rail, mat('#a07445')); r.position.y = ry; fence.add(r); }
-    fence.rotation.y = Math.atan2(fx, fz) + Math.PI / 2;
-    add(fence, fx, fz);
-  } else if (kind === 'fields') {
-    // rows either side of the token, shorter toward the hex's edge, and a couple of hay bales
-    for (const x of [-0.6, -0.48, -0.36, 0.36, 0.48, 0.6]) {
-      const row = add(mesh(GEO.wheat, mat('#d8a92a')), x, 0, 0.05);
-      row.scale.z = 2.2 - Math.abs(x) * 2;
-      movers.push({ kind: 'ripple', o: row, phase: x * 8 });
-    }
-    add(mesh(GEO.bale, mat('#e9cf72')), 0, 0.5, 0.055).rotation.y = rnd() * 3;
-    add(mesh(GEO.bale, mat('#e2c35f')), 0.12, 0.56, 0.055).rotation.y = rnd() * 3;
-  } else if (kind === 'hills') {
-    for (let i = 0; i < 3; i++) { const [x, z] = spot(rnd); add(mesh(GEO.mound, mat('#a9502f')), x, z, -0.04).scale.set(1, 0.55, 1); }
-    const [x, z] = spot(rnd, 0.45, 0.55);
-    for (let i = 0; i < 3; i++) add(mesh(GEO.brick, mat('#b8432a')), x + (i % 2) * 0.04, z, 0.02 + i * 0.04);
-    // a clay pit and a little brick kiln that smokes
-    const [px, pz] = spot(rnd, 0.5, 0.6);
-    add(mesh(GEO.pit, mat('#6e3520'), false), px, pz, 0.004);
-    const [kx, kz] = [-x * 0.9, -z * 0.9];
-    add(mesh(GEO.kiln, mat('#8a3b25')), kx, kz, 0.06);
-    add(mesh(GEO.kilnTop, mat('#5a2a1a')), kx, kz, 0.15);
-    smoke.push(new THREE.Vector3(kx, top + 0.2, kz));
-  } else if (kind === 'mountains') {
-    for (let i = 0; i < 3; i++) {
-      const [x, z] = spot(rnd, 0.38, 0.62);
-      const s = 0.8 + rnd() * 0.5;
-      const rock = add(mesh(GEO.rock, mat('#6f757d')), x, z, 0.22 * s);
-      rock.scale.setScalar(s);
-      add(mesh(GEO.snow, mat('#f4f6f8')), x, z, 0.22 * s + 0.17 * s).scale.setScalar(s);
-    }
-    // a mine entrance in the slope
-    const [mx, mz] = spot(rnd, 0.55, 0.62);
-    const mine = new THREE.Group();
-    mine.add(mesh(GEO.mine, mat('#1d1f22')));
-    for (const sx of [-0.065, 0.065]) { const p = mesh(GEO.post, mat('#7a5634')); p.scale.set(0.8, 0.6, 0.8); p.position.set(sx, 0, 0.02); mine.add(p); }
-    const beam = mesh(GEO.rail, mat('#7a5634')); beam.scale.x = 0.5; beam.position.set(0, 0.055, 0.02); mine.add(beam);
-    mine.rotation.y = Math.atan2(mx, mz);
-    add(mine, mx, mz, 0.05);
-  } else if (kind === 'desert') {
-    // red sandstone: stacked pillars and an arch on one side, scattered stones and grass tufts
-    const sand = ['#c9683c', '#b95c34', '#d47a48'];
-    const stack = (x, z, n, w) => {
-      const grp = new THREE.Group();
-      let y = 0;
-      for (let k = 0; k < n; k++) {
-        const b = mesh(GEO.block, mat(sand[k % 3]));
-        const sc = w * (1 - k * 0.12) * (0.9 + rnd() * 0.2);
-        b.scale.set(sc, 0.9 + rnd() * 0.5, sc);
-        b.rotation.y = rnd() * 3;
-        y += 0.045 * b.scale.y; b.position.y = y; y += 0.045 * b.scale.y;
-        grp.add(b);
-      }
-      add(grp, x, z);
-      return y;
+      if (best) taken.push(best);
+      return best;
     };
-    const side = rnd() * Math.PI * 2;
-    const ax = Math.cos(side) * 0.45, az = Math.sin(side) * 0.45;
-    const tx = -Math.sin(side), tz = Math.cos(side); // along the edge
-    const hA = stack(ax - tx * 0.16, az - tz * 0.16, 3, 0.8);
-    const hB = stack(ax + tx * 0.16, az + tz * 0.16, 3, 0.8);
-    const lintel = mesh(GEO.block, mat('#c06238'));
-    lintel.scale.set(2.6, 0.7, 1.0);
-    lintel.rotation.y = -side;
-    add(lintel, ax, az, Math.max(hA, hB) + 0.02);
-    stack(ax + tx * 0.42, az + tz * 0.42, 5, 1.1);
-    stack(ax - tx * 0.4 + Math.cos(side) * 0.12, az - tz * 0.4 + Math.sin(side) * 0.12, 2, 0.7);
-    for (let i = 0; i < 5; i++) {
-      const [x, z] = spot(rnd, 0.35, 0.68);
-      const st = add(mesh(GEO.stone, mat(sand[i % 3])), x, z, 0.02); st.scale.set(1, 0.7, 1);
-      add(mesh(GEO.tuft, mat('#7d9a45'), false), x + 0.05, z + 0.03, 0.02);
+    for (let i = 0; i < 2; i++) { const p = room(0.13, 0.46, 0.56); if (p) set('log', p.x, p.z, 0.85 + rnd() * 0.25).rotation.y = -Math.atan2(p.z, p.x) - Math.PI / 2 + (rnd() - 0.5) * 0.9; } // lying round the token, not into it
+    for (let i = 0; i < 30; i++) {
+      const p = room(0.07, 0.42, 0.665);
+      if (!p) continue;
+      const k = rnd(), size = 0.68 + rnd() * 0.37;
+      if (k < 0.6) set(k < 0.36 ? 'pineTall' : 'pineWide', p.x, p.z, size, pines[(rnd() * 4) | 0]);
+      else set(k < 0.86 ? 'leafyRound' : 'leafyTwin', p.x, p.z, size * 0.92, leafs[(rnd() * 4) | 0]);
     }
+    for (const [name, n, r, edge] of [['bush', 6, 0.03, 0.69], ['fern', 16, 0.04, 0.69], ['mushrooms', 3, 0.02, 0.66]]) {
+      for (let i = 0; i < n; i++) { const p = room(r, 0.37, edge); if (p) set(name, p.x, p.z, 0.75 + rnd() * 0.45); }
+    }
+  } else if (kind === 'pasture') {
+    // rolling grass, a dry stone wall with a gate along two sides, a shelter and a trough,
+    // and a small flock grazing its way about
+    const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
+    const way = rnd() < 0.5 ? 1 : -1;
+    // the wall follows the slab's two far sides, meeting at the far corner
+    for (const side of [-1, 1]) {
+      const n = -Math.PI / 2 + side * Math.PI / 6, nx = Math.cos(n), nz = Math.sin(n), tx = -nz * side, tz = nx * side;
+      for (let k = 0; k < 6; k++) {
+        const u = 0.33 - k * 0.119; // along the side, from the open end to the corner
+        const o = set(side === way && k === 2 ? 'fieldGate' : 'stoneWall', nx * 0.69 + tx * u, nz * 0.69 + tz * u, 1);
+        o.rotation.y = -Math.atan2(tz, tx) + (o.userData.model === 'stoneWall' && rnd() < 0.5 ? Math.PI : 0);
+        o.userData.wall = true;
+      }
+    }
+    const taken = [];
+    const stand = (name, a, r, size, gap) => { const [x, z] = at(a, r); taken.push([x, z, gap]); return set(name, x, z, size); };
+    const hut = stand('shelter', -Math.PI / 2 - way * 0.12, 0.54, 1, 0.14);
+    hut.rotation.y = Math.atan2(-hut.position.x, -hut.position.z) + way * 0.5;
+    const ta = Math.PI / 2 + way * 0.95;
+    stand('trough', ta, 0.58, 1, 0.08).rotation.y = -ta + Math.PI / 2 + (rnd() - 0.5) * 0.5;
+    stand('leafyRound', Math.PI / 2 - way * 0.72, 0.62, 0.62, 0.06);
+    for (const [a, r] of [[-way * 0.2, 0.55], [Math.PI / 2 + way * 0.25, 0.57], [Math.PI + way * 0.25, 0.54]]) set('knoll', ...at(a + (rnd() - 0.5) * 0.2, r), 0.8 + rnd() * 0.4);
+    // each sheep keeps to a stretch of its own; the lamb stays by its mother
+    const flock = [[Math.PI / 2 - way * 2.02, 0.53, 1], [Math.PI / 2 - way * 0.05, 0.47, 1], [Math.PI / 2 + way * 1.69, 0.58, 0.94]];
+    flock.push([flock[1][0] + way * 0.05, 0.63, 0.6]);
+    let lead = null;
+    flock.forEach(([a, r, size], i) => {
+      const o = new THREE.Group(), body = single('sheep'), head = single('sheepHead');
+      head.position.set(0, 0.088, 0.062); // NECK in pasture.py
+      o.add(body, head);
+      o.scale.setScalar(size);
+      add(o, ...at(a, r));
+      const m = { kind: 'graze', o, head, top, at: a, r, swing: 0.14 + rnd() * 0.09, phase: rnd() * 6.28, speed: 0.1 + rnd() * 0.08 };
+      if (i === 1) lead = m;
+      if (i === 3) Object.assign(m, { swing: lead.swing, phase: lead.phase - 0.35, speed: lead.speed });
+      movers.push(m);
+    });
+    const free = (x, z) => inTile(x, z) < 0.71 && taken.every(([tx, tz, r]) => Math.hypot(tx - x, tz - z) > r);
+    for (let i = 0; i < 70; i++) { const [x, z] = spot(rnd, 0.35, 0.78); if (free(x, z)) set('grassTuft', x, z, 0.7 + rnd() * 0.6); }
+    for (let i = 0; i < 9; i++) { const [x, z] = spot(rnd, 0.37, 0.7); if (free(x, z)) set('daisies', x, z, 0.9 + rnd() * 0.4); }
+  } else if (kind === 'fields') {
+    // a windmill on a rise, standing wheat in long rows, and one side already cut: stubble
+    // with sheaves, bales and a hay cart. A scarecrow keeps watch.
+    const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
+    const way = rnd() < 0.5 ? 1 : -1, wa = -Math.PI / 2 + (rnd() - 0.5) * 0.5, ca = Math.PI / 2 + way * 0.55;
+    const [wx, wz] = at(wa, 0.54);
+    const mill = set('windmill', wx, wz, 1);
+    mill.rotation.y = Math.atan2(-wx, -wz) + (rnd() - 0.5) * 0.5;
+    const turning = single('sails');
+    turning.rotation.order = 'YXZ'; // spins about its own axle, whichever way the mill faces
+    turning.userData.mill = mill;
+    hang(turning);
+    g.add(turning);
+    movers.push({ kind: 'mill', o: turning, phase: rnd() * 6, speed: 0.35 + rnd() * 0.45 });
+    // what stands among the crop, each in a clearing of its own: [x, z, clear radius]
+    const clear = [[wx, wz, 0.125]];
+    const stand = (name, a, r, size, gap) => { const [x, z] = at(a, r); clear.push([x, z, gap]); return set(name, x, z, size); };
+    // (all of it clear of where the robber, raiders and merchant stand)
+    stand('hayCart', ca, 0.55, 1, 0.1).rotation.y = -ca + (rnd() - 0.5) * 0.8;
+    stand('bale', ca - way * 0.36, 0.62, 1, 0.07);
+    stand('bale', ca + way * 0.33, 0.62, 0.95, 0.07);
+    stand('stook', ca + way * 0.62, 0.62, 1, 0.06);
+    stand('stook', ca + way * 0.42, 0.45, 0.95, 0.06);
+    const [sx, sz] = at(wa - way * 0.78, 0.57);
+    clear.push([sx, sz, 0.05]);
+    set('scarecrow', sx, sz, 1.1).rotation.y = Math.atan2(sx, sz) + (rnd() - 0.5) * 0.6;
+    const along = rnd() * Math.PI, ux = Math.cos(along), uz = Math.sin(along);
+    for (let row = -14; row <= 14; row++) {
+      if ((row + 15) % 6 === 0) continue; // a way through for the farmer
+      for (let k = -8; k <= 8; k++) {
+        const u = k * 0.1 + (row % 2) * 0.05 + (rnd() - 0.5) * 0.015, v = row * 0.052 + Math.sin(u * 4) * 0.02;
+        const x = ux * u - uz * v, z = uz * u + ux * v;
+        if (inTile(x, z) > 0.695 || Math.hypot(x, z) < 0.375 || clear.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r)) continue;
+        const off = Math.atan2(z, x) - ca - way * 0.12, cut = Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.82;
+        const o = set(cut ? 'stubble' : 'wheat', x, z, 1);
+        o.rotation.y = -along + (rnd() < 0.5 ? Math.PI : 0) + (rnd() - 0.5) * 0.12;
+        o.scale.y = 0.88 + rnd() * 0.24;
+      }
+    }
+  } else if (kind === 'hills') {
+    // clay hills along one side, and a brickworks across the token from them: a kiln that
+    // smokes, the pit the clay comes from, and bricks drying under a roof
+    const mid = -Math.PI / 2 + (rnd() - 0.5) * 0.36, way = rnd() < 0.5 ? 1 : -1;
+    const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
+    const range = (name, a, r, size) => { set(name, ...at(a, r), size).rotation.y = -a - Math.PI / 2 + (rnd() - 0.5) * 0.4; };
+    range('hillBig', mid - way * 0.2, 0.54, 0.95 + rnd() * 0.12);
+    range('hillTwin', mid + way * 0.68, 0.55, 0.92 + rnd() * 0.14);
+    range('hillLow', mid - way * 0.95, 0.56, 0.95 + rnd() * 0.2);
+    const ka = Math.PI / 2 - way * 0.72, pa = Math.PI / 2 + way * 0.42, sa = Math.PI / 2 + way * 1.12;
+    const [kx, kz] = at(ka, 0.55);
+    set('kiln', kx, kz, 1).rotation.y = -ka + Math.PI / 2 + way * 0.5;
+    smoke.push(new THREE.Vector3(kx, top + 0.2, kz));
+    set('clayPit', ...at(pa, 0.545), 1);
+    set('dryingShed', ...at(sa, 0.56), 1).rotation.y = -sa + Math.PI / 2;
+    const big = g.children.map((o) => [o.position.x, o.position.z]).concat([[0.45, 0]]);
+    for (const [name, n, size, gap] of [['hillLow', 3, 0.55, 0.19], ['brickPile', 3, 1, 0.16], ['clod', 14, 1, 0.13], ['dryBush', 16, 1.1, 0.11]]) {
+      for (let i = 0; i < n; i++) {
+        for (let k = 0; k < 8; k++) {
+          const [x, z] = spot(rnd, 0.4, 0.68);
+          if (inTile(x, z) > 0.67 || big.some(([bx, bz]) => Math.hypot(bx - x, bz - z) < gap)) continue;
+          set(name, x, z, size * (0.8 + rnd() * 0.4));
+          if (name === 'brickPile' || name === 'hillLow') big.push([x, z]);
+          break;
+        }
+      }
+    }
+  } else if (kind === 'mountains') {
+    // a range along one side (clear of where the robber, raiders and merchant stand), foothills
+    // running off it, a mine at its foot, and boulders, scree and a few hardy pines
+    const mid = -Math.PI / 2 + (rnd() - 0.5) * 0.36, way = rnd() < 0.5 ? 1 : -1;
+    const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
+    // long side round the token
+    const range = (name, a, r, size) => { set(name, ...at(a, r), size).rotation.y = -a - Math.PI / 2 + (rnd() - 0.5) * 0.4; };
+    range('peakTall', mid - way * 0.15, 0.55, 0.92 + rnd() * 0.12);
+    range('peakTwin', mid + way * 0.66, 0.55, 0.88 + rnd() * 0.14);
+    range('foothill', mid - way * 0.82, 0.55, 1.05 + rnd() * 0.2);
+    range('foothill', mid + way * 1.12, 0.58, 0.8 + rnd() * 0.2);
+    const ma = Math.PI / 2 - way * (0.62 + rnd() * 0.12);
+    const mine = set('mine', ...at(ma, 0.55), 1.2);
+    mine.rotation.y = -ma + Math.PI / 2 + Math.PI / 2 * way; // its rails run round the token
+    // the small things keep off the slopes, the mine and the robber's spot (pieces.js),
+    // and the way out for the ore cart stays open
+    const big = g.children.map((o) => [o.position.x, o.position.z]).concat([[0.45, 0]]);
+    const out = mine.rotation.y;
+    big.push([mine.position.x + Math.sin(out) * 0.2, mine.position.z + Math.cos(out) * 0.2]);
+    const strew = (name, n, size, gap) => {
+      for (let i = 0; i < n; i++) {
+        for (let k = 0; k < 8; k++) {
+          const [x, z] = spot(rnd, 0.4, 0.68);
+          if (inTile(x, z) > 0.68 || big.some(([bx, bz]) => Math.hypot(bx - x, bz - z) < gap)) continue;
+          set(name, x, z, size * (0.75 + rnd() * 0.5));
+          break;
+        }
+      }
+    };
+    // bare rock nearly everywhere: big things first, each keeping the next off itself
+    const heap = (name, n, size, gap, edge = 0.62) => {
+      for (let i = 0; i < n; i++) {
+        let best = null, most = gap;
+        for (let k = 0; k < 16; k++) {
+          const [x, z] = spot(rnd, 0.44, 0.66);
+          if (inTile(x, z) > edge) continue;
+          const free = Math.min(...big.map(([bx, bz]) => Math.hypot(bx - x, bz - z)));
+          if (free > most) { most = free; best = [x, z]; }
+        }
+        if (!best) continue;
+        big.push(best);
+        set(name, ...best, size * (0.85 + rnd() * 0.35));
+      }
+    };
+    heap('crag', 2, 1.05, 0.2, 0.59);
+    heap('ledge', 3, 1, 0.17);
+    heap('cragLow', 4, 1, 0.13);
+    strew('boulder', 6, 0.8, 0.1);
+    strew('scree', 16, 1.1, 0.07);
+    strew('pineWide', 2, 0.42, 0.11);
+  } else if (kind === 'desert') {
+    // swept dunes, with a red sandstone arch and stacked pillars along the far side
+    g.userData.field = dune;
+    const back = -2.0, out = [Math.cos(back), Math.sin(back)], way = [-out[1], out[0]];
+    // along: how far along that side; r: how far out from the middle
+    const rock = (name, along, r, size, turn) => {
+      const o = set(name, out[0] * r + way[0] * along, out[1] * r + way[1] * along, size);
+      o.rotation.y = Math.atan2(-out[0], -out[1]) + turn; // facing in
+      return o;
+    };
+    const flip = rnd() < 0.5 ? 1 : -1;
+    rock('butte', flip * 0.06, 0.56, 1, 0);
+    rock('arch', flip * -0.2, 0.42, 1, flip * -0.35);
+    rock('spire', flip * 0.25, 0.53, 1, 1);
+    rock('spire', flip * -0.33, 0.57, 0.8, 2.4);
+    for (const [a, r, size] of [[2.55, 0.62, 0.9], [1.05, 0.44, 0.75], [0.55, 0.62, 1], [-0.5, 0.6, 0.85], [1.75, 0.66, 0.7]]) {
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      set('redRocks', x, z, size);
+      for (const turn of [0.6, 3.4]) set('desertGrass', x + Math.cos(a + turn) * 0.055, z + Math.sin(a + turn) * 0.055, 0.8 + rnd() * 0.4);
+    }
+    set('cactus', 0.5, -0.4, 1.15).rotation.y = -0.4;
+    set('cactus', -0.36, 0.53, 0.85).rotation.y = 0.5;
+    set('desertGrass', 0.44, -0.37, 1);
+    set('skull', 0.3, 0.3, 1.05).rotation.y = 0.6;
     // a tumbleweed rolling across
-    const weed = mesh(GEO.weed, mat('#9c7a45', { wireframe: true }), false);
-    weed.position.y = top + 0.045;
-    g.add(weed);
-    movers.push({ kind: 'roll', o: weed, phase: rnd() * 10 });
+    const weed = single('tumbleweed');
+    add(weed, 0, 0.42, 0.045);
+    movers.push({ kind: 'roll', o: weed, top, phase: rnd() * 10 });
   } else if (kind === 'gold') {
     // a gold-panning creek: boulders flecked with nuggets, a wooden sluice and a pan
     for (let i = 0; i < 4; i++) {
@@ -594,40 +739,83 @@ export function buildIsland(world, board, fx = null) {
       streams.set(id, { pts: riverLine(i ? at(r.edges[i - 1]) : null, at(r.edges[i])), spring: i === 0, mouth: i === r.hexes.length - 1 });
     });
   }
+  // No two tiles of a kind alike: each is turned its own way (by sixths, so it still fits its
+  // slab), and what grows on it is dealt afresh for every board, the same after a reload.
+  const deal = [...board.terrain.join() + board.tokens.join()].reduce((n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619), 2166136261);
+  const luck = (n) => { let k = Math.imul(deal ^ Math.imul(n + 1, 0x9e3779b1), 0x85ebca6b); k = Math.imul(k ^ (k >>> 13), 0xc2b2ae35); return rand(((k ^ (k >>> 16)) >>> 0) % 233280); };
+  const SIXTH = Math.PI / 3, turns = {}, dealt = {};
+  // tile coordinates as they are on land turned by `turn`, and back again
+  const turned = (pts, turn) => pts.map((p) => ({ x: p.x * Math.cos(turn) - p.z * Math.sin(turn), z: p.x * Math.sin(turn) + p.z * Math.cos(turn) }));
+  const ROBBER = { x: 0.45, z: 0 }, MERCHANT = { x: 0.06, z: 0.52 }; // where they stand before the turn
+  function turnOf(hex, kind = board.terrain[hex]) {
+    if (hex in turns) return turns[hex];
+    if (!dealt[kind]) {
+      const rnd = luck([...kind].reduce((n, c) => n * 31 + c.charCodeAt(0), 1000));
+      dealt[kind] = [0, 1, 2, 3, 4, 5].map((k) => [rnd(), k]).sort((a, b) => a[0] - b[0]).map(([, k]) => k);
+    }
+    const deck = dealt[kind], s = streams.get(hex);
+    // with a river, a turn that keeps the robber's and the merchant's feet dry if there is one
+    const wet = (k) => (s ? [ROBBER, MERCHANT].filter((q) => { const [a] = turned([q], -k * SIXTH); return Math.min(...s.pts.map((p) => Math.hypot(p.x - a.x, p.z - a.z))) < 0.16; }).length : 0);
+    const k = deck.reduce((best, c) => (wet(c) < wet(best) ? c : best));
+    deck.splice(deck.indexOf(k), 1);
+    deck.push(k); // more tiles of a kind than ways to turn: go round again
+    return (turns[hex] = k * SIXTH);
+  }
+  board.terrain.forEach((kind, hex) => { if (kind !== 'sea' && kind !== 'fog') turnOf(hex, kind); });
+  function standing(hex, spot, h) {
+    const [a] = turned([spot], -(turns[hex] || 0)), p = hexPos(hex, h);
+    p.x += a.x; p.z += a.z;
+    return p;
+  }
+  // beside the token, so the number still shows
+  const robberPos = (hex, h) => standing(hex, ROBBER, h);
+  const merchantPos = (hex, h) => standing(hex, MERCHANT, h);
+
   // the water itself, with sandy banks, and everything standing in its way moved aside
   function layStream(tile, group, s, wasMovers, wasSmoke) {
-    const near = (x, z) => Math.min(...s.pts.map((p) => Math.hypot(p.x - x, p.z - z)));
+    const course = turned(s.pts, group.rotation.y);
+    const near = (x, z) => Math.min(...course.map((p) => Math.hypot(p.x - x, p.z - z)));
     // turn a spot round the token until it is clear of the water
-    const clear = (x, z, gap) => {
+    const clear = (x, z, gap, free = () => true) => {
       const r = Math.hypot(x, z), a = Math.atan2(z, x);
       for (let k = 0; k < 36; k++) {
         const d = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.175;
         const p = [Math.cos(a + d) * r, Math.sin(a + d) * r];
-        if (near(...p) > gap) return { x: p[0], z: p[1], d };
+        if (near(...p) > gap && free(...p)) return { x: p[0], z: p[1], d };
       }
       return null;
     };
     const grazing = new Set(movers.slice(wasMovers).filter((m) => m.kind === 'graze').map((m) => m.o));
-    const gap = board.terrain[tile.userData.hex] === 'mountains' ? 0.2 : 0.15;
+    const gap = ['mountains', 'hills'].includes(board.terrain[tile.userData.hex]) ? 0.2 : 0.15;
+    const CROP = ['wheat', 'stubble', 'grassTuft', 'stoneWall', 'fieldGate'];
+    // the room each building and farm piece needs round it
+    const ROOM = { windmill: 0.12, hayCart: 0.1, bale: 0.07, stook: 0.06, scarecrow: 0.05, kiln: 0.12, clayPit: 0.12, dryingShed: 0.12, shelter: 0.12, trough: 0.07 }, stood = [];
     for (const o of group.children.slice()) {
       if (grazing.has(o)) continue;
-      if (o.geometry === GEO.wheat) {
-        // a row of wheat is long: it goes if the river runs anywhere through it
-        const half = 0.25 * o.scale.z;
-        if ([-1, -0.5, 0, 0.5, 1].some((k) => near(o.position.x, k * half) < 0.13)) group.remove(o);
+      if (o.userData.mill) { if (o.userData.mill.parent) hang(o); else group.remove(o); continue; }
+      if (CROP.includes(o.userData.model)) {
+        // crops, grass and walls aren't moved: there are just none in the river, or where something now stands
+        if (near(o.position.x, o.position.z) < 0.115 || (!o.userData.wall && stood.some((q) => Math.hypot(q.x - o.position.x, q.z - o.position.z) < q.room))) group.remove(o);
         continue;
       }
-      const p = clear(o.position.x, o.position.z, gap);
-      if (!p) { group.remove(o); continue; }
+      const p = clear(o.position.x, o.position.z, o.userData.model === 'log' ? 0.21 : gap);
+      // one moved onto another is left out
+      const room = ROOM[o.userData.model];
+      if (!p || (room && stood.some((q) => (p.d || q.d) && Math.hypot(q.x - p.x, q.z - p.z) < q.room + room))) { group.remove(o); continue; }
+      if (room) stood.push({ ...p, room });
+      else if (o.userData.model === 'leafyRound') stood.push({ ...p, room: 0.05 }); // sheep go round a tree
       o.position.x = p.x; o.position.z = p.z; o.rotation.y -= p.d;
     }
     for (const v of smoke.slice(wasSmoke)) { const p = clear(v.x, v.z, gap); if (p) { v.x = p.x; v.z = p.z; } }
     // sheep keep to one bank
     for (const m of movers.slice(wasMovers)) {
       if (m.kind !== 'graze') continue;
-      const p = clear(Math.cos(m.phase) * m.r, Math.sin(m.phase) * m.r, 0.26);
+      const lamb = m.o.scale.x < 0.7;
+      const p = clear(Math.cos(m.at) * m.r, Math.sin(m.at) * m.r, 0.2, (x, z) => lamb || stood.every((q) => Math.hypot(q.x - x, q.z - z) > q.room + 0.1));
       if (!p) { group.remove(m.o); continue; }
-      m.kind = 'linger'; m.at = Math.atan2(p.z, p.x);
+      m.swing = 0.12; m.at = Math.atan2(p.z, p.x);
+      m.o.position.x = p.x; m.o.position.z = p.z;
+      stood.push({ ...p, room: lamb ? 0 : 0.1 });
     }
     const last = s.pts[s.pts.length - 1];
     const pts = s.pts.slice();
@@ -651,10 +839,10 @@ export function buildIsland(world, board, fx = null) {
   }
 
   // Caravans: tents where the camels set out
-  function camp(tile) {
+  function camp(tile, turn) {
     const cloth = ['#c8452f', '#e9d9b0', '#2f7f8f'];
     for (let i = 0; i < 3; i++) {
-      const a = Math.PI / 6 + (i * Math.PI * 2) / 3 + 0.5;
+      const a = Math.PI / 6 + (i * Math.PI * 2) / 3 + 0.5 - turn;
       const tent = mesh(GEO.tent, mat(cloth[i]));
       tent.position.set(Math.cos(a) * 0.62, TILE_H - 0.05 + 0.085, Math.sin(a) * 0.62);
       tent.rotation.y = a;
@@ -679,11 +867,18 @@ export function buildIsland(world, board, fx = null) {
     foot.position.y = -0.2;
     tile.add(foot);
     const before = smoke.length, moversBefore = movers.length;
-    const land = scenery(kind, rand(h.id * 7 + 3), TILE_H - 0.05, movers, smoke);
+    const turn = turnOf(h.id, kind);
+    const land = scenery(kind, luck(h.id), TILE_H - 0.05, movers, smoke);
+    land.rotation.y = body.rotation.y = turn;
     tile.add(land);
     tile.userData = { hex: h.id };
     if (streams.has(h.id)) layStream(tile, land, streams.get(h.id), moversBefore, before);
-    if (board.camp === h.id) camp(tile);
+    const course = streams.has(h.id) && turned(streams.get(h.id).pts, turn);
+    const dry = (x, z) => (course ? Math.min(...course.map((p) => Math.hypot(p.x - x, p.z - z))) : 9);
+    for (const m of settle(land, TILE_H - 0.05, groundMat(kind), { slab: SLAB, token: board.tokens[h.id] ? 0.33 : -1, dry, level })) keep(m.geometry);
+    for (const m of movers.slice(moversBefore)) m.rise = land.userData.rise;
+    plant(land).forEach(keep);
+    if (board.camp === h.id) camp(tile, turn);
     if (kind === 'lake') {
       const tok = mesh(GEO.token, [mat('#d8c9a3'), keep(new THREE.MeshStandardMaterial({ map: keep(fishTexture(window.BOARD.FISH.lake)), roughness: 0.7 })), mat('#d8c9a3')]);
       tok.position.y = TILE_H - 0.03;
@@ -691,7 +886,7 @@ export function buildIsland(world, board, fx = null) {
       tokens.push(tok);
       tok.rotation.y = faceAngle + Math.PI / 2;
     }
-    for (let k = before; k < smoke.length; k++) smoke[k].add(tile.position);
+    for (let k = before; k < smoke.length; k++) { smoke[k].applyAxisAngle(new THREE.Vector3(0, 1, 0), turn).add(tile.position); smoke[k].next = luck(h.id + 500)() * 4; }
     tiles[h.id] = tile;
     const n = board.tokens[h.id];
     if (n) {
@@ -875,7 +1070,6 @@ export function buildIsland(world, board, fx = null) {
 
   // a roll: the tiles showing that number pulse
   const pulses = new Map();
-  let nextKiln = 0;
   function pulse(hexes) {
     for (const h of hexes) pulses.set(h, world.time);
     if (hexes.length) world.wake(1.8);
@@ -901,6 +1095,7 @@ export function buildIsland(world, board, fx = null) {
   function face(angle) { faceTarget = angle; }
 
   const off = world.onFrame((t, dt) => {
+    breeze.value = t;
     if (streams.size) riverTex.offset.y = (-t * 0.22) % 1;
     for (const m of movers) {
       if (m.kind === 'bob') { m.o.position.y = m.y + Math.sin(t * 1.5 + m.phase) * 0.015; continue; }
@@ -911,26 +1106,23 @@ export function buildIsland(world, board, fx = null) {
         if (a < 1) { m.o.position.y = m.base - 0.03 + Math.sin(a * Math.PI) * m.high; m.o.rotation.set(0, m.turn, (0.5 - a) * 2); }
         continue;
       }
-      if (m.kind === 'linger') {
-        const a = m.at + Math.sin(t * 0.25 + m.phase) * 0.16;
-        m.o.position.set(Math.cos(a) * m.r, m.top, Math.sin(a) * m.r);
-        m.o.rotation.y = -a + (Math.cos(t * 0.25 + m.phase) > 0 ? 0 : Math.PI);
-        continue;
-      }
       if (m.kind === 'sway') m.o.rotation.z = Math.sin(t * 1.3 + m.phase) * 0.05;
-      else if (m.kind === 'ripple') m.o.rotation.x = Math.sin(t * 1.6 + m.phase * 0.5) * 0.06;
+      else if (m.kind === 'mill') m.o.rotation.z = -m.phase - t * m.speed;
       else if (m.kind === 'graze') {
-        const a = m.phase + t * m.speed;
-        m.o.position.x = Math.cos(a) * m.r;
-        m.o.position.z = Math.sin(a) * m.r;
-        m.o.rotation.y = -a;
-        m.o.position.y = m.top + Math.abs(Math.sin(t * 7 + m.phase)) * 0.012; // a little trot
+        // amble to one end of its stretch, stop there with its head down, turn and amble back
+        const q = t * m.speed + m.phase, c = Math.cos(q), far = Math.sin(q) > 0;
+        const a = m.at + Math.max(-1, Math.min(1, Math.sin(q) * 1.5)) * m.swing;
+        const walking = Math.min(1, Math.max(0, (Math.abs(c) - 0.72) * 12)), turned = Math.min(1, Math.max(0, 0.5 - c * (far ? 2.5 : -2.5)));
+        const x = Math.cos(a) * m.r, z = Math.sin(a) * m.r;
+        m.o.position.set(x, m.top + (m.rise ? m.rise(x, z) : 0) + walking * Math.abs(Math.sin(t * 5 + m.phase)) * 0.005, z);
+        m.o.rotation.y = -a + Math.PI * (turned * turned * (3 - 2 * turned) + (far ? 0 : 1));
+        m.head.rotation.x = (1 - walking) * Math.min(1, Math.abs(Math.abs(c) - 0.36) * 8) * (0.95 + Math.sin(t * 3 + m.phase) * 0.08);
       } else if (m.kind === 'roll') {
         // across the tile now and then, tumbling
         const c = (t * 0.09 + m.phase) % 1;
         const on = c < 0.45;
         m.o.visible = on;
-        if (on) { const a = c / 0.45; m.o.position.x = -0.62 + a * 1.24; m.o.position.z = 0.42 + Math.sin(a * 9) * 0.03; m.o.rotation.z = -a * 20; }
+        if (on) { const a = c / 0.45; m.o.position.x = -0.62 + a * 1.24; m.o.position.z = 0.34 + Math.sin(a * 9) * 0.03; m.o.position.y = m.top + 0.045 + (m.rise ? m.rise(m.o.position.x, m.o.position.z) : 0) + Math.abs(Math.sin(a * 22)) * 0.015; m.o.rotation.z = -a * 27; }
       } else if (m.kind === 'twinkle') {
         m.o.scale.setScalar(1 + Math.max(0, Math.sin(t * 2.3 + m.phase * 3)) * 0.35);
       } else if (m.kind === 'drift') {
@@ -940,10 +1132,11 @@ export function buildIsland(world, board, fx = null) {
         m.o.position.y = h.y + Math.sin(t * 0.6 + m.phase) * 0.02;
       }
     }
-    // kilns smoke now and then
-    if (fx && t >= nextKiln) {
-      nextKiln = t + 0.8 + Math.random();
-      for (const p of smoke) fx.puff(p, { vx: 0.03, vy: 0.14, life: 2.2, from: 0.03, to: 0.16, alpha: 0.4, color: '#d9d4cc' });
+    // each kiln smokes now and then, in its own time
+    for (const p of fx ? smoke : []) {
+      if (t < p.next) continue;
+      p.next = t + 0.8 + Math.random();
+      fx.puff(p, { vx: 0.03, vy: 0.14, life: 2.2, from: 0.03, to: 0.16, alpha: 0.4, color: '#d9d4cc' });
     }
     // tiles whose number came up rise and glow
     for (const [hex, start] of pulses) {
@@ -979,9 +1172,10 @@ export function buildIsland(world, board, fx = null) {
   function raiderPos(hex, i) {
     const s = streams.get(hex), R1 = 0.49, apart = 0.36;
     const dry = (a) => !s || Math.min(...s.pts.map((p) => Math.hypot(p.x - Math.cos(a) * R1, p.z - Math.sin(a) * R1))) > 0.15;
-    let at = Math.PI;
+    const from = Math.PI - (turns[hex] || 0);
+    let at = from;
     for (let k = 0; k < 24; k++) {
-      const a = Math.PI + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.175;
+      const a = from + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.175;
       if (dry(a - apart) && dry(a + apart)) { at = a; break; }
     }
     const p = hexPos(hex, TILE_H - 0.05), a = at + (i ? apart : -apart);
@@ -1010,5 +1204,5 @@ export function buildIsland(world, board, fx = null) {
     return toWorld(e.x + dx * k, e.y + dy * k, h);
   }
 
-  return { root, board, dispose, pulse, swap, tiles, vertexPos, edgePos, hexPos, edgeAngle, shipPos, landSide, raiderPos, setGlow, pick, face, reveal, dropFog, get glowing() { return glowing; } };
+  return { root, board, dispose, pulse, swap, tiles, vertexPos, edgePos, hexPos, edgeAngle, shipPos, landSide, raiderPos, robberPos, merchantPos, setGlow, pick, face, reveal, dropFog, get glowing() { return glowing; } };
 }

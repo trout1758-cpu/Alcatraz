@@ -220,7 +220,7 @@ export function createPieces(world, island, fx) {
   }
 
   // the merchant's tent: in front of the number, clear of the robber beside it
-  function merchantPos(hex) { const p = island.hexPos(hex, TILE_H - 0.05); p.z += 0.52; p.x += 0.06; return p; }
+  const merchantPos = (hex) => island.merchantPos(hex, TILE_H - 0.05);
   // Cities & Knights: the barbarians' ship (made when the game has one)
   let voyage = null;
 
@@ -328,8 +328,7 @@ export function createPieces(world, island, fx) {
         world.wake(sail.start - now + sail.dur + 0.5);
       }
     }
-    const target = island.hexPos(state.board.robber, TILE_H - 0.05);
-    target.x += 0.45; // beside the token so its number still shows
+    const target = island.robberPos(state.board.robber, TILE_H - 0.05);
     if (!hop.to || instant) { robber.position.copy(target); hop.to = target.clone(); hop.from = null; setShade(state.board.robber, true); }
     else if (!hop.to.equals(target)) {
       hop.from = robber.position.clone(); hop.to = target.clone(); hop.start = now; hop.hex = state.board.robber;
@@ -367,8 +366,7 @@ export function createPieces(world, island, fx) {
       const b = new THREE.Mesh(GEO.pawnBody, GHOST_ROBBER), h = new THREE.Mesh(GEO.pawnHead, GHOST_ROBBER);
       h.position.y = 0.5;
       g.add(b, h);
-      g.position.copy(island.hexPos(at, TILE_H - 0.05));
-      g.position.x += 0.45; // beside the token, so the number still shows
+      g.position.copy(island.robberPos(at, TILE_H - 0.05));
       ghost.obj = g;
     } else {
       ghost.obj = shape(kind, color, true);

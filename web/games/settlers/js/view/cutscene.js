@@ -272,8 +272,7 @@ export function createCutscenes(deps) {
           slammed = true;
           shake = 0.4;
           sfx.play('slam');
-          const at = island.hexPos(hex, TILE_H);
-          at.x += 0.45;
+          const at = island.robberPos(hex, TILE_H);
           fx.dust(at, 14, '#bdb3a0');
           caption('The robber strikes!', where, edge, '#ff8072');
         }
@@ -334,8 +333,7 @@ export function createCutscenes(deps) {
     const edge = viewEdge(seat);
     const color = deps.color(seat);
     const n = clamp(knights || 3, 3, 8);
-    const foe = island.hexPos(board.robber, PIECE_Y);
-    foe.x += 0.45;
+    const foe = island.robberPos(board.robber, PIECE_Y);
     const [nx, nz] = camera.side(edge);
     const toward = new THREE.Vector3(-nx, 0, -nz); // from the player's side toward the robber
     const side = new THREE.Vector3(-toward.z, 0, toward.x);

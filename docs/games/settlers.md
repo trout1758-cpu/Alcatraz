@@ -103,6 +103,9 @@ web/games/settlers/
   js/devcards.js, css/devcards.css   the development cards' art, words and look (phone and tablet)
   js/buildart.js               the pictures on the phone's action tiles and Build screen
   js/view/                     three.js island, pieces, camera, dice, overlay, sounds
+  js/view/models.js            plants scenery made in Blender: one draw per model per tile, swaying on the graphics chip; settle() makes the ground swell up to meet the hills
+  js/view/dunes.js             the shape of the desert's dunes, and the sand painted to match
+  js/view/models/*.js          the forest's, mountains', brick hills', wheat fields', pasture's and desert's models, made by tools/settlers/scenery/<tile>.py
   js/view/grain.js             the painted-wood texture on every playing piece
   js/view/realm.js             Cities & Knights' pieces: knights, walls, metropolises, merchant, longship
   js/view/cutscene.js          the cutscenes (incl. Seafarers' discovery and pirate): borrows the camera, holds the CPUs, tap to skip
@@ -114,5 +117,7 @@ web/games/settlers/
 ```
 
 After changing a piece's model, its texture or the player colors, run `node tools/settlers/piece-pictures.js` (needs Playwright) to take the pictures again.
+
+The forest's, mountains', brick hills', wheat fields', pasture's and desert's scenery is modelled by script in Blender. After changing `forest.py`, `mountains.py`, `hills.py`, `fields.py`, `pasture.py` or `desert.py` in `tools/settlers/scenery/`, run `pip install bpy` once and then that script with Python to rebuild its models. `kit.py` beside it holds the shared parts (shapes, painting with baked soft shadow, export) for the next tiles.
 
 Run the tests with `node --test test/*/*.test.js`.
