@@ -24,13 +24,15 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.PartyPack">
 
+        <!-- userLandscape: always landscape, and turns over with the tablet only when
+             Android's auto-rotate is on (sensorLandscape ignores the rotation lock) -->
         <activity
             android:name=".MainActivity"
             android:banner="@drawable/banner"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
             android:exported="true"
             android:launchMode="singleTask"
-            android:screenOrientation="sensorLandscape">
+            android:screenOrientation="userLandscape">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
