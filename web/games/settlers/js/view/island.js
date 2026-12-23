@@ -714,6 +714,7 @@ export function buildIsland(world, board, fx = null) {
     };
     const grazing = new Set(movers.slice(wasMovers).filter((m) => m.kind === 'graze').map((m) => m.o));
     const gap = ['mountains', 'hills'].includes(board.terrain[tile.userData.hex]) ? 0.2 : 0.15;
+    const WORKS = ['kiln', 'clayPit', 'dryingShed'], stood = [];
     for (const o of group.children.slice()) {
       if (grazing.has(o)) continue;
       if (o.geometry === GEO.wheat) {
@@ -723,7 +724,10 @@ export function buildIsland(world, board, fx = null) {
         continue;
       }
       const p = clear(o.position.x, o.position.z, o.userData.model === 'log' ? 0.21 : gap);
-      if (!p) { group.remove(o); continue; }
+      // a building moved onto another one is left out
+      const works = WORKS.includes(o.userData.model);
+      if (!p || (works && p.d && stood.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 0.24))) { group.remove(o); continue; }
+      if (works) stood.push(p);
       o.position.x = p.x; o.position.z = p.z; o.rotation.y -= p.d;
     }
     for (const v of smoke.slice(wasSmoke)) { const p = clear(v.x, v.z, gap); if (p) { v.x = p.x; v.z = p.z; } }
