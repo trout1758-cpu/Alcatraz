@@ -76,7 +76,7 @@ Expansions stack: each one should work with the others ticked, the bigger island
 - In the tilted view, "down" is always the screen edge where the badge of the player **whose turn it is** sits, however the board is turned. When the turn moves to another edge, the camera glides straight to that player's view in one movement, keeping its middle and zoom (to the opposite edge, that's straight over the board). Same edge, or eagle's eye view: it stays put. Someone else acting for a moment (a discard, the building window) doesn't move it.
 - Cutscenes are filmed for the player whose turn it is, too.
 - How it works (`js/rig.js`): a view is a middle point, a distance, a `spin` (how the board lies on the screen) and a `tilt` toward a screen edge. Turns only change the tilt, gestures only change the rest.
-- Sounds play on the tablet only. The volume is in **Settings**.
+- Sounds play on the tablet only: wood, cards, dice and acoustic instruments, all recorded (credits in `sounds/CREDITS.md`). The volume is in **Settings**.
 - **Cutscenes** play for the big moments: a new settlement or city going up on scaffolding (not the quick setup ones), the robber leaping onto a tile, the longest road changing hands (a sweep along the road), the largest army (that player's knights march toward the robber), and the win (fireworks and a turn round the island, then the scores with everyone's secret victory point cards). The title faces the player it's about. **Tap anywhere** to skip one. CPUs wait while a cutscene plays.
 
 ## Leaving, coming back, CPUs
@@ -107,6 +107,7 @@ web/games/settlers/
   js/view/dunes.js             the shape of the desert's dunes, and the sand painted to match
   js/view/models/*.js          the forest's, mountains', brick hills', wheat fields', pasture's and desert's models, made by tools/settlers/scenery/<tile>.py
   js/view/grain.js             the painted-wood texture on every playing piece
+  sounds/                      the sound effects, built by tools/settlers/sounds/build.py
   js/view/realm.js             Cities & Knights' pieces: knights, walls, metropolises, merchant, longship
   js/view/cutscene.js          the cutscenes (incl. Seafarers' discovery and pirate): borrows the camera, holds the CPUs, tap to skip
   js/vendor/three.module.min.js   three.js 0.187.0 (MIT, see LICENSE-three.txt)
