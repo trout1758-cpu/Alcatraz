@@ -77,7 +77,7 @@ Expansions stack: each one should work with the others ticked, the bigger island
 - In the tilted view, "down" is always the screen edge where the badge of the player **whose turn it is** sits, however the board is turned. When the turn moves to another edge, the camera glides straight to that player's view in one movement, keeping its middle and zoom (to the opposite edge, that's straight over the board). Same edge, or eagle's eye view: it stays put. Someone else acting for a moment (a discard, the building window) doesn't move it.
 - Cutscenes are filmed for the player whose turn it is, too.
 - How it works (`js/rig.js`): a view is a middle point, a distance, a `spin` (how the board lies on the screen) and a `tilt` toward a screen edge. Turns only change the tilt, gestures only change the rest.
-- Sounds play on the tablet only. The volume is in **Settings**.
+- Sounds play on the tablet only: wood, cards, dice and acoustic instruments, all recorded (credits in `sounds/CREDITS.md`). The volume is in **Settings**.
 - **Cutscenes** play for the big moments, each in its own light (`js/view/mood.js`):
   - **A new settlement or city** (not the quick setup ones): two little builders put up scaffolding and hammer it together piece by piece; a city first knocks down the old settlement.
   - **The robber** crouches, springs across the island with the camera after him, and slams down in the gloom, filmed from his own side of the tile so no mountain hides him.
@@ -117,6 +117,7 @@ web/games/settlers/
   js/view/kit.js               small helpers both kinds of scenery share
   js/view/models/*.js          every tile's models, made by tools/settlers/scenery/<tile>.py
   js/view/grain.js             the painted-wood texture on every playing piece
+  sounds/                      the sound effects, built by tools/settlers/sounds/build.py
   js/view/realm.js             Cities & Knights' pieces: knights, walls, metropolises, merchant, longship
   js/view/cutscene.js          the cutscenes (incl. Seafarers' discovery and pirate): borrows the camera, holds the CPUs, tap to skip
   js/view/actors.js            what appears only in cutscenes: knights and banner, builders, scaffolding, chips

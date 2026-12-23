@@ -220,7 +220,7 @@ function story(e) {
       for (const [seat, n] of Object.entries(e.fish || {})) overlay.float(+seat, `+ ${n} 🐟`);
       if (Object.keys(e.gains || {}).length) sfx.play('gain');
       break;
-    case 'ship': if (e.at < CITIES.SAIL) sfx.play(e.at >= CITIES.SAIL - 2 ? 'lurk' : 'road'); break;
+    case 'ship': if (e.at < CITIES.SAIL) sfx.play(e.at >= CITIES.SAIL - 2 ? 'warhorn' : 'ship'); break;
     case 'attack': cine.attack(e, armies, schedule); break;
     case 'pillage':
       later(() => { if (island) fx.dust(island.vertexPos(e.at, 0.1), 14, '#8a7f75'); overlay.float(e.seat, '− 1 city', 'loss'); sfx.play('slam'); });
@@ -271,7 +271,7 @@ function story(e) {
       sfx.play('steal');
       break;
     case 'coins': overlay.float(e.seat, `+ ${e.n} 🪙`); break;
-    case 'coinTrade': overlay.float(e.seat, `− ${e.n} 🪙   + 1 ${RES_ICON[e.get]}`); sfx.play('trade'); break;
+    case 'coinTrade': overlay.float(e.seat, `− ${e.n} 🪙   + 1 ${RES_ICON[e.get]}`); sfx.play('coin'); break;
     case 'baron': if (e.seat !== null) { say(`${nameOf(e.seat)} is the richest  ·  +1 point`, e.seat); sfx.play('fanfare'); } break;
     case 'camel': setTimeout(() => sfx.play('road'), 400); break;
     case 'raid':
@@ -288,7 +288,7 @@ function story(e) {
       if (e.seat !== null) { say(`${nameOf(e.seat)} is the harbormaster  ·  +2 points`, e.seat); sfx.play('fanfare'); }
       else if (e.from !== null) say('Nobody is the harbormaster now', e.from, '#c9c2b4');
       break;
-    case 'moveShip': setTimeout(() => sfx.play('road'), 400); break;
+    case 'moveShip': setTimeout(() => sfx.play('ship'), 400); break;
     case 'gains':
       for (const [seat, cards] of Object.entries(e.gains || {})) { const text = cardsText(cards); if (text) overlay.float(+seat, `+ ${text}`); }
       sfx.play('gain');
@@ -296,7 +296,7 @@ function story(e) {
     case 'build':
       // settlements and cities get built on screen (not the quick setup ones)
       if (!e.setup && (e.piece === 'settlement' || e.piece === 'city')) cine.build(e.seat, e.piece, e.at);
-      else setTimeout(() => sfx.play(e.piece === 'road' || e.piece === 'ship' || e.piece === 'bridge' ? 'road' : 'build'), 400); // when it lands
+      else setTimeout(() => sfx.play(e.piece === 'ship' ? 'ship' : e.piece === 'road' || e.piece === 'bridge' ? 'road' : 'build'), 400); // when it lands
       break;
     case 'buyDev': overlay.float(e.seat, '+1 development card'); sfx.play('card'); break;
     case 'play': overlay.banner(`${nameOf(e.seat)} plays ${CARD[e.card] || 'a card'}`, edgeOf(e.seat), entry(e.seat) && entry(e.seat).color); overlay.played(e.seat, DEVCARDS.html(e.card, { seafarers: !!T.state.expansions.seafarers }), e.card === 'knight' || e.card === 'roadBuilding'); sfx.play('card'); break;
