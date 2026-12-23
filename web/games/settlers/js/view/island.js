@@ -1029,16 +1029,6 @@ export function buildIsland(world, board, fx = null) {
     const hit = ray.intersectObjects(hits, false)[0];
     return hit ? hit.object.userData : null;
   }
-  // the hex under a screen point (for double-tap close-ups)
-  function hexAt(px, py) {
-    const r = world.canvas.getBoundingClientRect();
-    ray.setFromCamera(new THREE.Vector2(((px - r.left) / r.width) * 2 - 1, -((py - r.top) / r.height) * 2 + 1), world.camera);
-    const p = new THREE.Vector3();
-    if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -TILE_H), p)) return null;
-    let best = null, bd = 1;
-    for (const h of g.hexes) { const d = Math.hypot(h.x - p.x, h.y - p.z); if (d < bd) { bd = d; best = h.id; } }
-    return best;
-  }
 
   // a roll: the tiles showing that number pulse
   const pulses = new Map();
@@ -1064,7 +1054,8 @@ export function buildIsland(world, board, fx = null) {
   }
 
   // tokens and signs turn to face whoever's turn it is
-  function faceEdge(edge) { faceTarget = [0, -Math.PI / 2, Math.PI, Math.PI / 2][edge] || 0; }
+  // (an angle on the board, 0 = toward +z)
+  function face(angle) { faceTarget = angle; }
 
   const off = world.onFrame((t, dt) => {
     breeze.value = t;
@@ -1174,5 +1165,5 @@ export function buildIsland(world, board, fx = null) {
     return toWorld(e.x + dx * k, e.y + dy * k, h);
   }
 
-  return { root, board, dispose, pulse, swap, tiles, vertexPos, edgePos, hexPos, edgeAngle, shipPos, landSide, raiderPos, setGlow, pick, hexAt, faceEdge, reveal, dropFog, get glowing() { return glowing; } };
+  return { root, board, dispose, pulse, swap, tiles, vertexPos, edgePos, hexPos, edgeAngle, shipPos, landSide, raiderPos, setGlow, pick, face, reveal, dropFog, get glowing() { return glowing; } };
 }

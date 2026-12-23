@@ -8,7 +8,7 @@
   const { ICONS, money, kmoney, times } = BF_ART;
 
   let padAt = 0;
-  const S = { ws: null, joined: false, rejected: false, lastMsg: 0, st: null, tab: 'farm', watching: false, wasMyTurn: false, armed: null };
+  const S = { ws: null, joined: false, rejected: false, lastMsg: 0, st: null, tab: 'farm', watching: false, wasMyTurn: false, armed: null, offerSeen: 0 };
 
   // ---- connection ------------------------------------------------------------------
   function connect() {
@@ -61,6 +61,8 @@
     for (const s of ['join', 'wait', 'claim', 'game', 'over']) $(s).classList.toggle('hidden', s !== name);
   }
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const trade = FARM_TRADE.create({ box: $('tab-trade'), send, buzz: (ms) => { if (navigator.vibrate) navigator.vibrate(ms); } });
 
   // ---- drawing ---------------------------------------------------------------------
   function render() {
@@ -126,6 +128,16 @@
     const mine = st.turn === st.you;
     if (mine && !S.wasMyTurn && navigator.vibrate) navigator.vibrate(120);
     S.wasMyTurn = mine;
+    // somebody wants to trade (or has answered with an offer of their own): show it, once
+    const o = trade.incoming(st);
+    if (o && o.id !== S.offerSeen) {
+      S.offerSeen = o.id;
+      S.tab = 'trade';
+      closeTray();
+      closePad(true);
+      if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
+    }
+    $('trade-dot').classList.toggle('hidden', !o);
     renderAct(st);
     renderTabs(st);
   }
@@ -141,8 +153,11 @@
     $('end').classList.toggle('hidden', !(free && st.step === 'after'));
     const who = st.farms[st.turn];
     let s;
+    const o = st.offer;
     if (st.busy) s = 'One moment…';
-    else if (mine && st.step === 'office') s = 'Your turn! Buy a deal or visit the bank first if you like, then roll.';
+    else if (o && o.to === st.you) s = `${st.farms[o.from].name} has an offer for you.`;
+    else if (o && o.from === st.you) s = mine ? `Waiting for ${st.farms[o.to].name}. ${st.step === 'office' ? 'Rolling' : 'Ending your turn'} takes your offer back.` : `Waiting for ${st.farms[o.to].name}.`;
+    else if (mine && st.step === 'office') s = 'Your turn! Buy, trade or visit the bank first if you like, then roll.';
     else if (mine) s = st.hand.length ? 'Buy a deal if you want one, then end your turn.' : 'All done? End your turn.';
     else s = who.cpu ? `${who.name} (CPU) is farming…` : `${who.name}’s turn.`;
     $('status').textContent = s;
@@ -151,10 +166,11 @@
 
   function renderTabs(st) {
     for (const b of document.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === S.tab);
-    for (const t of ['farm', 'deals', 'bank', 'all']) $('tab-' + t).classList.toggle('hidden', t !== S.tab);
+    for (const t of ['farm', 'deals', 'trade', 'bank', 'all']) $('tab-' + t).classList.toggle('hidden', t !== S.tab);
     document.querySelector('.tabs').classList.toggle('hidden', st.you < 0);
     if (S.tab === 'farm' && st.you >= 0) renderFarm(st);
     if (S.tab === 'deals' && st.you >= 0) renderDeals(st);
+    if (S.tab === 'trade' && st.you >= 0) trade.draw(st);
     if (S.tab === 'bank' && st.you >= 0) renderBank(st);
     if (S.tab === 'all') $('tab-all').innerHTML = allList(st);
   }

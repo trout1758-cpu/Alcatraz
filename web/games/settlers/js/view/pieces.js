@@ -453,23 +453,6 @@ export function createPieces(world, island, fx) {
 
   function dispose() { off(); world.scene.remove(root); }
 
-  // the piece under a screen point (for double-tap orbit), as its world position
-  const ray = new THREE.Raycaster();
-  function pieceAt(px, py) {
-    const r = world.canvas.getBoundingClientRect();
-    ray.setFromCamera(new THREE.Vector2(((px - r.left) / r.width) * 2 - 1, -((py - r.top) / r.height) * 2 + 1), world.camera);
-    const objs = [robber, pirate];
-    for (const p of placed.values()) objs.push(p.obj);
-    if (voyage) objs.push(voyage.ship);
-    const hit = ray.intersectObjects(objs, true)[0];
-    if (!hit) return null;
-    let o = hit.object;
-    while (o.parent && o.parent !== root) o = o.parent;
-    const b = new THREE.Box3().setFromObject(o);
-    const c = new THREE.Vector3(); b.getCenter(c);
-    return c;
-  }
-
   // the placed piece of a kind at a spot (cutscenes lift and light them)
   function find(kind, at) {
     for (const [k, p] of placed) if (k.startsWith(`${kind}:${at}:`)) return p.obj;
@@ -490,5 +473,5 @@ export function createPieces(world, island, fx) {
   // a leap already waiting starts at world time t instead (a cutscene began early or was skipped)
   function robberStart(t) { if (hop.from && world.time < hop.start) { hop.start = t; world.wake(t - world.time + hop.dur + 0.5); } }
 
-  return { get voyage() { return voyage; }, claim, sync, ghost: showGhost, robber, pirate, pirateWait, pirateStart, pieceAt, dispose, find, ofSeat, robberLeap, robberStart, get robberLanding() { return hop.from ? hop.start + hop.dur : 0; } };
+  return { get voyage() { return voyage; }, claim, sync, ghost: showGhost, robber, pirate, pirateWait, pirateStart, dispose, find, ofSeat, robberLeap, robberStart, get robberLanding() { return hop.from ? hop.start + hop.dur : 0; } };
 }

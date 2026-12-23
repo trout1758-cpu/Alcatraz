@@ -12,7 +12,9 @@
 //   PACK.bar(parent, opts) the buttons every screen has in the same top-right spot:
 //                       All games (not on the home screen), How to play (opts.rules:
 //                       a <template> with the rules), Music (opts.music) and Settings,
-//                       always last, so it sits in the same place everywhere
+//                       always last, so it sits in the same place everywhere.
+//                       opts.settings: the game's own switches, at the top of Settings:
+//                       { title, toggles: [{ label, on, set(on) }] }
 //   PACK.seats(list, o) a lobby's seat list, the same in every game: a crown on the
 //                       host, (reconnecting), open seats, and a Remove button per seat
 //   PACK.lobbyHint(o)   the line under Start, worded the same in every game
@@ -76,6 +78,7 @@
     b.lastChild.textContent = label;
     return b;
   }
+  let gameSettings = null;
   PACK.bar = (parent = document.body, opts = {}) => {
     const bar = document.createElement('div');
     bar.className = 'pack-bar';
@@ -100,6 +103,7 @@
       show();
       bar.appendChild(mus);
     }
+    gameSettings = opts.settings || null;
     const set = pill('pack-open-settings', 'settings', 'Settings');
     set.addEventListener('click', () => PACK.openSettings());
     bar.appendChild(set);
@@ -322,6 +326,23 @@
           <button class="pack-btn" id="pack-close">Close</button>
         </div>
       </div>`;
+    if (gameSettings) {
+      const sec = document.createElement('section');
+      const h = document.createElement('h3');
+      h.textContent = gameSettings.title;
+      sec.appendChild(h);
+      for (const t of gameSettings.toggles) {
+        const label = document.createElement('label');
+        label.className = 'pack-toggle';
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.checked = t.on;
+        box.addEventListener('change', () => t.set(box.checked));
+        label.append(box, ` ${t.label}`);
+        sec.appendChild(label);
+      }
+      $('h2', el).after(sec);
+    }
     document.body.appendChild(el);
     el.addEventListener('click', (e) => { if (e.target === el) closeSettings(); });
     $('#pack-close').addEventListener('click', closeSettings);

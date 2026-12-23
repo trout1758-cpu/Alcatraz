@@ -31,6 +31,15 @@ A screen that can't draw 3D (or the TV page opened with `?flat`) gets a flat boa
 4. **Where you land:** an **Almanac** square draws a luck card, a **Deal** square gives you a Deal card, and the other squares say what they do.
 5. **End turn** on your phone (you can still buy a Deal first).
 
+## Trading
+
+On your turn, before or after you roll, the **Trade** tab on your phone makes an offer to one other farmer. Each side can put in **cash, land, cattle, machines, Deal cards and rented ridges**, and both have to give something. Loans can't be traded, nobody can end up with two of the same machine, and a ridge's new renter pays its rent from the next New Year.
+
+- The other farmer's phone opens the offer: **Accept**, **Counter-offer** (change anything and send it back) or **No thanks**. The board shows the offer while it's open.
+- Rolling or ending your turn takes the offer back, so nobody ever has to wait for an answer.
+- You can't see another farmer's Deal cards. They can add one with a counter-offer.
+- **CPU farmers** pay what land, cattle and machines are worth and want about 20% more than that for their own land and machines (10% for cattle). If you're a little short they name their price once. They keep $3,000 cash, never agree to a trade that hands somebody the win, and don't start trades themselves.
+
 ## The board (one year)
 
 | | Square | |
@@ -64,6 +73,7 @@ A screen that can't draw 3D (or the TV page opened with `?flat`) gets a flat boa
 
 - `web/games/farms/js/cards.js` has the board squares and all three decks (Bills, Almanac, Deals), with the card text. Each card's effect is a few fields (see the top of the file).
 - `web/games/farms/js/rules.js` has the prices, harvest tables, wages, interest, loan limit and goals.
+- `web/games/farms/js/cpu.js` has what a CPU thinks things are worth in a trade (`worthTo`).
 - `test/farms/` checks the rules and plays hundreds of CPU games to make sure every goal ends in a sensible number of years. Run `node --test test/*/*.test.js` after changing numbers.
 
 Open the TV page with `?fast=10` to speed every animation up ten times.
@@ -82,5 +92,5 @@ web/games/farms/
   js/view3d.js     the 3D board: the valley, ridges, farms, trucks, the die, effects and the camera
   js/dicepath.js   the die's flight (shared idea with Settlers)
   js/vendor/       three.js
-  pad/             the phone page (dice tray, Look around touchpad)
+  pad/             the phone page (dice tray, Look around touchpad); trade.js is the Trade tab
 ```

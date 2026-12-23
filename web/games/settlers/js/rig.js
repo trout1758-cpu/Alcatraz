@@ -1,133 +1,300 @@
-// Settlers — camera positions and touch gestures, as plain math (no three.js), so
-// they can be tested. camera.js applies them to the real camera.
+// Settlers — where the camera is and how touches move it, as plain math (no three.js), so
+// it can be tested. camera.js puts the result on the real camera.
 //
-// The tablet lies flat; edges are 0 bottom (+z), 1 left (-x), 2 top (-z), 3 right (+x).
-//   target({ level, edge, pan:[x,z], twist, aspect, scale }) -> { pos, look, up }
-//     scale: how much bigger the island is than the 3-4 player one (the table and board
-//     views stand that much further back; the close-up stays as close)
-//     level 0  table view: straight down over the whole island, the active edge at the bottom
-//     level 1  board view: tilted ~40 degrees from the active player's side
-//     level 2  close-up: low and close, orbiting the pan point (lookY high, tilt degrees)
-//   createGestures({ now }) -> { down, move, up, cancel } turning pointers into
-//     tap / doubletap / pan / zoom / twist
+// The tablet lies flat with people all round it. Edges are 0 bottom, 1 left, 2 top, 3 right
+// of the SCREEN. A view is described by four things that never get mixed up:
+//   look  [x, y, z]  the point of the board in the middle of the screen
+//   spin  radians    how the board lies on the screen, seen from straight above
+//   dist             how far the camera is from that point (the zoom)
+//   tilt  [x, y]     which way, in degrees, the camera leans over toward a SCREEN edge
+//                    (screen x right, y down). [0, 0] is the eagle's eye view.
+// Leaning toward an edge makes that edge "down" and the opposite one "up", whatever the spin.
+// That is why the turn never touches the spin: a new player only changes where the lean goes.
+//
+//   createRig()      the state: two views (eagle's eye, tilted), gestures, turns and glides
+//   createGestures({ now }) -> { down, move, up, cancel, poll } turning pointers into
+//     tap / doubletap / drag (one finger) / two (two fingers: pan and zoom together)
 (function (root) {
   'use strict';
-  const NORMAL = [[0, 1], [-1, 0], [0, -1], [1, 0]]; // [x, z] toward each edge
+  const NORMAL = [[0, 1], [-1, 0], [0, -1], [1, 0]]; // [x, y] on screen toward each edge
+  const RAD = Math.PI / 180;
+  const FOV = 38;                  // the camera's vertical field of view, degrees
+  const HALF = Math.tan((FOV * RAD) / 2);
+  const TILE_W = Math.sqrt(3);     // a tile, flat side to flat side
+
+  const EAGLE_FAR = 15.5;          // the whole island (the bigger ones: times the scale)
+  const EAGLE_NEAR = 4;            // tile widths across the short side of the screen
+  const TILT_FAR = 9.5, TILT_NEAR = 3.6;
+  const TILT = 40, TILT_MIN = 20, TILT_MAX = 75;
+  const PAN = 4;                   // how far the middle of the screen may leave the island's
+
+  const FLY = 650;                 // ms for a glide
+  const FLY_TURN = 800;            // ms for one to another player's edge
+
+  const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  const rot = ([x, y], a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
+  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const ease = (a) => (a <= 0 ? 0 : a >= 1 ? 1 : a < 0.5 ? 4 * a * a * a : 1 - Math.pow(-2 * a + 2, 3) / 2);
+
+  // the direction on the board ([x, z]) that lies toward a screen edge
+  const side = (edge, spin) => rot(NORMAL[edge], spin);
+  // the lean toward an edge
+  const lean = (edge, deg) => [NORMAL[edge][0] * deg, NORMAL[edge][1] * deg];
+
+  // a view -> where the camera stands: { pos, look, up, right }
+  function place(v) {
+    const deg = Math.hypot(v.tilt[0], v.tilt[1]);
+    const n = deg > 1e-9 ? [v.tilt[0] / deg, v.tilt[1] / deg] : [0, 1];
+    const [dx, dz] = rot(n, v.spin);
+    const s = Math.sin(deg * RAD), c = Math.cos(deg * RAD);
+    // a screen direction seen from straight above, carried along as the camera leans over
+    const carry = (dir) => {
+      const [x, z] = rot(dir, v.spin);
+      const k = x * dx + z * dz;
+      return [x - k * dx + k * c * dx, -k * s, z - k * dz + k * c * dz];
+    };
+    return {
+      pos: [v.look[0] + dx * v.dist * s, v.look[1] + v.dist * c, v.look[2] + dz * v.dist * s],
+      look: v.look.slice(),
+      up: carry([0, -1]),
+      right: carry([1, 0]),
+    };
+  }
+
+  // part way (k 0..1) from one view to another. The lean goes straight across, so a turn
+  // passing to the next edge swings the camera there directly (easing up a little on the way),
+  // and one passing to the opposite edge goes straight over the board.
+  function mix(a, b, k) {
+    const l = (x, y) => x + (y - x) * k;
+    return { look: a.look.map((x, i) => l(x, b.look[i])), spin: a.spin + wrap(b.spin - a.spin) * k, dist: l(a.dist, b.dist), tilt: a.tilt.map((x, i) => l(x, b.tilt[i])) };
+  }
+
+  function createRig() {
+    const s = { tilted: false, edge: 0, spin: 0, focus: [0, 0], dist: EAGLE_FAR, tilt: TILT, turns: true, scale: 1, w: 1600, h: 1000 };
+    let glide = null; // { from, at, ms }
+
+    // how close and how far each view can zoom
+    function range(tilted = s.tilted) {
+      const aspect = s.w / s.h;
+      if (tilted) return [TILT_NEAR, TILT_FAR * s.scale];
+      // (a narrow screen stands further back to fit the island in)
+      const far = EAGLE_FAR * s.scale * Math.max(1, 1.6 / aspect);
+      return [Math.min(far, (EAGLE_NEAR * TILE_W) / (2 * HALF * Math.min(1, aspect))), far];
+    }
+    const goal = () => ({ look: [s.focus[0], 0, s.focus[1]], spin: s.spin, dist: s.dist, tilt: s.tilted ? lean(s.edge, s.tilt) : [0, 0] });
+
+    function view(now) {
+      if (!glide) return goal();
+      const to = goal(), t = (now - glide.at) / glide.ms;
+      if (t >= 1) { glide = null; return to; }
+      return mix(glide.from, to, ease(t));
+    }
+    // glide from a view to where the state now says
+    function glideFrom(from, now, ms = FLY) {
+      glide = { from, at: now, ms };
+      return glide.ms;
+    }
+
+    // whose turn it is: their screen edge is "down" from here on
+    function setEdge(edge, now) {
+      if (edge === s.edge) return 0;
+      const from = view(now);
+      s.edge = edge;
+      return s.tilted ? glideFrom(from, now, FLY_TURN) : 0;
+    }
+
+    // eagle's eye <-> tilted: the same middle and the same zoom, or the closest there is
+    function flip(now) {
+      const from = view(now);
+      s.tilted = !s.tilted;
+      s.tilt = TILT;
+      const [near, far] = range();
+      s.dist = clamp(from.dist, near, far);
+      return glideFrom(from, now);
+    }
+
+    // the board under a screen point. Points up near the horizon count as lower on the
+    // screen, or the board would race away under a finger there.
+    function ground(cam, x, y) {
+      const a = ((x / s.w) * 2 - 1) * HALF * (s.w / s.h), b = (1 - (y / s.h) * 2) * HALF;
+      const f = cam.look.map((q, i) => q - cam.pos[i]);
+      const n = Math.hypot(...f);
+      const d = f.map((q, i) => q / n + cam.right[i] * a + cam.up[i] * b);
+      if (-d[1] / Math.hypot(...d) < 0.3) return null;
+      const k = -cam.pos[1] / d[1];
+      return [cam.pos[0] + d[0] * k, cam.pos[2] + d[2] * k];
+    }
+
+    function shift(by) {
+      const lim = PAN * s.scale;
+      const to = [clamp(s.focus[0] + by[0], -lim, lim), clamp(s.focus[1] + by[1], -lim, lim)];
+      if (glide) { glide.from.look[0] += to[0] - s.focus[0]; glide.from.look[2] += to[1] - s.focus[1]; }
+      s.focus = to;
+    }
+
+    // zoom by a factor (over 1 is closer); the board under (x, y) stays there
+    function zoom(factor, x, y, now) {
+      const [near, far] = range();
+      const dist = clamp(s.dist / factor, near, far), k = dist / s.dist;
+      if (k === 1) return;
+      const v = view(now), g = ground(place(v), x, y) || [v.look[0], v.look[2]];
+      s.dist = dist;
+      if (glide) glide.from.dist *= k;
+      shift([(g[0] - v.look[0]) * (1 - k), (g[1] - v.look[2]) * (1 - k)]);
+    }
+
+    // the board follows the fingers from (x0, y0) to (x1, y1)
+    function pan(x0, y0, x1, y1, now) {
+      const cam = place(view(now));
+      const [nx, ny] = s.tilted ? NORMAL[s.edge] : [0, 0];
+      for (let i = 0; i < 25; i++) {
+        const ox = nx * i * 0.04 * s.w, oy = ny * i * 0.04 * s.h;
+        const a = ground(cam, x0 + ox, y0 + oy), b = ground(cam, x1 + ox, y1 + oy);
+        if (a && b) { shift([a[0] - b[0], a[1] - b[1]]); return; }
+      }
+    }
+
+    // one finger pulls the board round the middle of the screen
+    function orbit(dx, dy, x, y) {
+      let turn;
+      if (s.tilted) {
+        // sideways, as the player whose turn it is sees it: the near side comes with the
+        // finger. Toward them looks more from above, away looks lower.
+        const [nx, ny] = NORMAL[s.edge];
+        turn = (dx * ny - dy * nx) / (0.32 * Math.min(s.w, s.h));
+        if (!glide) s.tilt = clamp(s.tilt - (dx * nx + dy * ny) * 0.12, TILT_MIN, TILT_MAX);
+      } else {
+        // from above: the spot under the finger goes round with it (gently, close to the middle)
+        const ax = x - dx - s.w / 2, ay = y - dy - s.h / 2, bx = ax + dx, by = ay + dy, soft = 80;
+        const cross = ax * by - ay * bx;
+        turn = -(Math.min(Math.hypot(ax, ay), Math.hypot(bx, by)) > soft ? Math.atan2(cross, ax * bx + ay * by) : cross / (soft * soft));
+      }
+      s.spin += turn;
+      if (glide) glide.from.spin += turn;
+    }
+
+    // Settings > Board rotation. Off: the board lies straight again, and stays that way.
+    function setTurns(on, now) {
+      s.turns = on;
+      if (on || (!wrap(s.spin) && s.tilt === TILT)) return 0;
+      const from = view(now);
+      s.spin = 0;
+      s.tilt = TILT;
+      return glideFrom(from, now);
+    }
+
+    // what the fingers do: one turns the board and two pull it along, or with board rotation
+    // off, one pulls it along. Two always zoom.
+    function drag(dx, dy, x, y, now) {
+      if (s.turns) orbit(dx, dy, x, y); else pan(x - dx, y - dy, x, y, now);
+    }
+    function two(x0, y0, x, y, scale, now) {
+      if (s.turns) pan(x0, y0, x, y, now);
+      if (scale !== 1) zoom(scale, x, y, now);
+    }
+
+    // a different screen or island: all the way out stays all the way out
+    function fit(change) {
+      const out = s.dist >= range()[1] - 1e-6;
+      Object.assign(s, change);
+      const [near, far] = range();
+      s.dist = out ? far : clamp(s.dist, near, far);
+      shift([0, 0]);
+    }
+
+    // a new game starts from the eagle's eye view of the whole island
+    function reset() {
+      Object.assign(s, { tilted: false, spin: 0, focus: [0, 0], tilt: TILT });
+      s.dist = range()[1];
+      glide = null;
+    }
+
+    return {
+      state: s, view, range, setEdge, setTurns, flip, zoom, pan, orbit, drag, two, fit, reset, glideFrom,
+      // the board direction [x, z] toward a screen edge, as the board lies now
+      side: (edge) => side(edge, s.spin),
+      gliding: (now) => !!glide && now < glide.at + glide.ms,
+    };
+  }
+
+  // ---- touches ---------------------------------------------------------------------------
   const TAP_MOVE = 12;     // px a tap may wander
   const TAP_TIME = 400;    // ms a tap may last
-  const DOUBLE_TIME = 300; // ms between the taps of a double tap
+  const DOUBLE_TIME = 280; // ms between the taps of a double tap
   const DOUBLE_MOVE = 40;  // px between them
+  const PINCH_MIN = 24;    // px two fingers must spread or close before it's a zoom
 
-  const LEVELS = [
-    { dist: 15.5, tilt: 0 },
-    { dist: 9.5, tilt: 40 },
-    { dist: 3.6, tilt: 58 },
-  ];
-
-  function target(o) {
-    const level = Math.max(0, Math.min(2, o.level | 0));
-    const edge = ((o.edge | 0) % 4 + 4) % 4;
-    const twist = o.twist || 0;
-    const pan = level === 0 ? [0, 0] : (o.pan || [0, 0]);
-    const aspect = o.aspect || 1.6;
-    // the player's direction, turned by the twist
-    const [nx, nz] = NORMAL[edge];
-    const c = Math.cos(twist), s = Math.sin(twist);
-    const dx = nx * c - nz * s, dz = nx * s + nz * c;
-    const L = LEVELS[level];
-    // a narrow screen needs to stand further back to fit the island in
-    const dist = L.dist * (level === 0 ? Math.max(1, 1.6 / aspect) : 1) * (level < 2 ? o.scale || 1 : 1);
-    const tiltDeg = level === 2 && o.tilt !== undefined ? clampTilt(o.tilt) : L.tilt;
-    const t = (tiltDeg * Math.PI) / 180;
-    const look = [pan[0], level === 2 ? (o.lookY || 0) : 0, pan[1]];
-    if (level === 0) {
-      return { pos: [look[0], dist, look[2]], look, up: [-dx, 0, -dz] };
-    }
-    const pos = [look[0] + dx * dist * Math.sin(t), look[1] + dist * Math.cos(t), look[2] + dz * dist * Math.sin(t)];
-    return { pos, look, up: [0, 1, 0] };
-  }
-
-  const clampTilt = (deg) => Math.max(20, Math.min(80, deg));
-
-  // how far a finger went round the screen point (cx, cy), in radians, clockwise on
-  // screen positive. Near the middle the angle jumps about, so it counts as no turn.
-  const RING_MIN = 60; // px
-  function ringAngle(cx, cy, ax, ay, bx, by) {
-    if (Math.hypot(ax - cx, ay - cy) < RING_MIN || Math.hypot(bx - cx, by - cy) < RING_MIN) return 0;
-    const d = Math.atan2(by - cy, bx - cx) - Math.atan2(ay - cy, ax - cx);
-    return Math.atan2(Math.sin(d), Math.cos(d));
-  }
-  // the twist that turns the table view the same way the finger went
-  const ringTwist = (angle) => -angle;
-
-  const busy = (flyingUntil, now) => now < flyingUntil;
-
+  // A single tap is only reported once no second one can follow (ask with poll()), so a
+  // double tap on a glowing spot changes the view and never picks the spot.
   function createGestures(deps) {
     const pts = new Map();
     let multi = false;      // two fingers were down during this gesture
-    let lastTap = null;     // { t, x, y }
-    let pair = null;        // { d, a } distance and angle between two fingers
+    let waiting = null;     // { t, x, y } a tap that may become a double tap
+    let pair = null;        // { x, y, d, zooming } the middle of two fingers and their distance
 
-    function pairOf() {
+    function pairNow() {
       const [p, q] = [...pts.values()];
-      return { d: Math.hypot(q.x - p.x, q.y - p.y), a: Math.atan2(q.y - p.y, q.x - p.x) };
+      return { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, d: Math.hypot(q.x - p.x, q.y - p.y) };
+    }
+    const newPair = () => { pair = pts.size >= 2 ? Object.assign(pairNow(), { zooming: false }) : null; };
+    function release() {
+      if (!waiting) return [];
+      const w = waiting;
+      waiting = null;
+      return [{ t: 'tap', x: w.x, y: w.y }];
     }
 
     function down(id, x, y) {
-      pts.set(id, { x0: x, y0: y, x, y, t0: deps.now(), drag: false });
-      if (pts.size >= 2) { multi = true; pair = pairOf(); }
-      return [];
+      const t = deps.now();
+      const second = !pts.size && !!waiting && t - waiting.t <= DOUBLE_TIME && Math.hypot(x - waiting.x, y - waiting.y) <= DOUBLE_MOVE;
+      const out = second ? [] : release();
+      pts.set(id, { x0: x, y0: y, x, y, t0: t, drag: false, second });
+      if (pts.size >= 2) { multi = true; newPair(); }
+      return out;
     }
 
     function move(id, x, y) {
       const p = pts.get(id);
       if (!p) return [];
-      const out = [];
       const px = p.x, py = p.y;
       p.x = x; p.y = y;
       if (pts.size === 1 && !multi) {
-        if (!p.drag && Math.hypot(x - p.x0, y - p.y0) > TAP_MOVE) p.drag = true;
-        if (p.drag) {
-          const first = Math.hypot(px - p.x0, py - p.y0) <= TAP_MOVE;
-          out.push(first ? { t: 'pan', dx: x - p.x0, dy: y - p.y0, x, y } : { t: 'pan', dx: x - px, dy: y - py, x, y });
-        }
-      } else if (pts.size >= 2) {
-        const now = pairOf();
-        if (pair && pair.d > 0) {
-          out.push({ t: 'zoom', scale: now.d / pair.d });
-          let da = now.a - pair.a;
-          da = Math.atan2(Math.sin(da), Math.cos(da));
-          if (Math.abs(da) > 1e-4) out.push({ t: 'twist', angle: da });
-        }
-        pair = now;
+        if (p.drag) return [{ t: 'drag', dx: x - px, dy: y - py, x, y }];
+        if (Math.hypot(x - p.x0, y - p.y0) <= TAP_MOVE) return [];
+        p.drag = true;
+        return release().concat([{ t: 'drag', dx: x - p.x0, dy: y - p.y0, x, y }]);
       }
-      return out;
+      if (pts.size < 2) return [];
+      const was = pair, is = pairNow();
+      let scale = 1;
+      if (was.zooming) { scale = is.d / Math.max(1, was.d); } else if (Math.abs(is.d - was.d) > PINCH_MIN) { is.zooming = true; } else is.d = was.d;
+      pair = { x: is.x, y: is.y, d: is.d, zooming: was.zooming || !!is.zooming };
+      return [{ t: 'two', x0: was.x, y0: was.y, x: is.x, y: is.y, scale }];
     }
 
     function up(id, x, y) {
       const p = pts.get(id);
       pts.delete(id);
-      if (pts.size < 2) pair = null;
       if (!p) return [];
       const wasMulti = multi;
+      newPair();
       if (!pts.size) multi = false;
-      if (wasMulti || p.drag) return [];
       const t = deps.now();
-      if (t - p.t0 > TAP_TIME || Math.hypot(x - p.x0, y - p.y0) > TAP_MOVE) return [];
-      const out = [{ t: 'tap', x, y }];
-      if (lastTap && t - lastTap.t <= DOUBLE_TIME + TAP_TIME && p.t0 - lastTap.t <= DOUBLE_TIME && Math.hypot(x - lastTap.x, y - lastTap.y) <= DOUBLE_MOVE) {
-        out.push({ t: 'doubletap', x, y });
-        lastTap = null;
-      } else lastTap = { t, x, y };
-      return out;
+      if (wasMulti || p.drag || t - p.t0 > TAP_TIME || Math.hypot(x - p.x0, y - p.y0) > TAP_MOVE) return release();
+      if (p.second && waiting) { waiting = null; return [{ t: 'doubletap', x, y }]; }
+      waiting = { t, x, y };
+      return [];
     }
 
-    function cancel(id) { pts.delete(id); if (!pts.size) multi = false; pair = null; return []; }
+    function cancel(id) { pts.delete(id); newPair(); if (!pts.size) multi = false; return release(); }
 
-    return { down, move, up, cancel, get count() { return pts.size; } };
+    // a tap nothing followed
+    const poll = () => (waiting && !pts.size && deps.now() - waiting.t > DOUBLE_TIME ? release() : []);
+
+    return { down, move, up, cancel, poll, get count() { return pts.size; } };
   }
 
-  const RIG = { target, busy, ringAngle, ringTwist, clampTilt, createGestures, LEVELS, NORMAL };
+  const RIG = { NORMAL, FOV, TILE_W, TILT, DOUBLE_TIME, side, lean, place, mix, createRig, createGestures };
   if (typeof module === 'object' && module.exports) module.exports = RIG;
   else root.RIG = RIG;
 })(this);

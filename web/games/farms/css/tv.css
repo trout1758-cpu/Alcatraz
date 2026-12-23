@@ -204,6 +204,18 @@ button { font-family: inherit; }
   color: #6d5c49; border: 3px solid #6d5c49; padding: 6px 12px; border-radius: 8px; opacity: .85; text-transform: uppercase;
 }
 
+/* a trade: what each farmer hands over, side by side */
+.card.trade { width: min(100%, 42vw); }
+body.three .card.trade { width: min(100%, 42vw); }
+.tr-head { display: flex; align-items: center; justify-content: center; gap: .6vw; flex-wrap: wrap; font: 700 clamp(18px, 1.5vw, 26px)/1.1 Rubik, sans-serif; }
+.tr-head i { font-style: normal; font-weight: 400; color: var(--dim); }
+.tr-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2vw; margin-top: 1.6vh; }
+.tr-cols > div { background: #fff8e6; border-radius: 12px; padding: 1.2vh 1vw; border-top: 6px solid var(--c); }
+.tr-cols p { margin: 0 0 .8vh; color: var(--dim); font-size: clamp(14px, 1.1vw, 19px); }
+.bundle { list-style: none; margin: 0; padding: 0; display: grid; gap: .7vh; }
+.bundle li { display: flex; align-items: center; gap: .6vw; font-weight: 600; font-size: clamp(15px, 1.25vw, 22px); line-height: 1.15; }
+.bundle .ico, .bundle .emo { width: clamp(24px, 2vw, 38px); height: auto; flex: none; text-align: center; font-size: clamp(20px, 1.6vw, 30px); line-height: 1; }
+
 /* the farms, one row each */
 .farms { display: flex; flex-direction: column; gap: .9vh; justify-content: center; min-height: 0; }
 .farm {

@@ -27,11 +27,9 @@ let instantSync = false; // a fresh island shows its pieces at once (a resumed g
 let glowKey = '';
 // the camera keeps one handle while islands come and go
 const islandRef = {
-  hexAt: (x, y) => (island ? island.hexAt(x, y) : null),
-  hexPos: (h, y) => island.hexPos(h, y),
-  faceEdge: (e) => island && island.faceEdge(e),
+  faceAngle: (a) => island && island.face(a),
 };
-const camera = createCamera(world, islandRef, { onTap, pieceAt: (x, y) => (pieces ? pieces.pieceAt(x, y) : null) });
+const camera = createCamera(world, islandRef, { onTap });
 const dice = createDice(world);
 
 function showIsland(board) {
@@ -82,7 +80,7 @@ const cine = createCutscenes({
   name: (seat) => nameOf(seat),
   color: (seat) => (entry(seat) ? entry(seat).color : '#ffcf6b'),
   edge: (seat) => edgeOf(seat),
-  turnEdge: () => (T.state && T.state.phase !== 'setup' ? edgeOf(T.state.turn) : null),
+  turnEdge,
   sting: () => { if (MUSIC.on) MUSIC.sting('win'); else sfx.play('win'); }, // one jingle, not two
   revealed: () => { if (island && T.state) sealife.setIsland(island.board); },
   winLine: (seat) => {
@@ -142,6 +140,7 @@ function emit(ev) {
     case 'start':
       cine.reset();
       showIsland(T.state.board);
+      camera.reset();
       sampleSize = null;
       lastActor = null;
       $('lobby').classList.add('hidden');
@@ -337,6 +336,12 @@ function payOut(e) {
 }
 const CARD = { knight: 'a knight', roadBuilding: 'road building', yearOfPlenty: 'year of plenty', monopoly: 'monopoly' };
 const edgeOf = (seat) => (entry(seat) ? entry(seat).edge : 0);
+// the screen edge of the player whose turn it is: "down" in the tilted view and every cutscene.
+// Not of someone else who has to act for a moment (a discard, a camel, the building window).
+function turnEdge() {
+  const s = T.state;
+  return s ? edgeOf(s.phase === 'setup' ? RULES.actor(s) : s.turn) : null;
+}
 
 // ---- drawing, at most once a frame -----------------------------------------------------------
 let queued = false;
@@ -355,8 +360,9 @@ function draw() {
   pieces.sync(T.veil ? Object.assign({}, s, T.veil.board, T.veil.raids ? { raids: T.veil.raids } : {}) : s, colors(), instantSync);
   instantSync = false;
 
-  // the turn moved on: back to the table view, turned toward that player
-  // (during a cutscene the camera goes there once the scene hands it back)
+  // the camera leans toward whoever's turn it is (during a cutscene it goes there once the
+  // scene hands it back)
+  if (s.phase !== 'over') camera.setEdge(turnEdge());
   const a = actor();
   const win = s.phase === 'special' && s.special ? s.special.open : [];
   // 5-6 players: between turns a building window opens for everyone who can build. The
@@ -369,7 +375,6 @@ function draw() {
   if (a !== null && a !== lastActor && !s.special) {
     lastActor = a;
     const e = entry(a);
-    camera.newTurn(e.edge);
     overlay.banner(s.phase === 'setup' ? `${e.name}'s setup turn` : `${e.name}'s turn`, e.edge, e.color);
     sfx.play('turn');
   }
@@ -693,7 +698,19 @@ setInterval(() => { for (const pad of pads) send(pad, { t: 'hb' }); }, 1000);
 // (the building window's countdown on the badges redraws as it ticks)
 setInterval(() => { T.tick(); if (T.windowLeft() !== null) schedule(); }, 250);
 
-PACK.bar(document.body, { music: true, rules: $('rules') });
+// Settings > Settlers: whether fingers can turn the board (remembered on this tablet)
+const TURNS = 'hpp-settlers-rotation';
+let turns = true;
+try { turns = localStorage.getItem(TURNS) !== 'off'; } catch (e) { /* private mode */ }
+camera.setTurns(turns);
+PACK.bar(document.body, { music: true, rules: $('rules'), settings: { title: 'Settlers', toggles: [{
+  label: 'Board rotation',
+  on: turns,
+  set(on) {
+    camera.setTurns(on);
+    try { localStorage.setItem(TURNS, on ? 'on' : 'off'); } catch (e) { /* private mode */ }
+  },
+}] } });
 MUSIC.play('lobby');
 drawLobby();
 offerResume();
