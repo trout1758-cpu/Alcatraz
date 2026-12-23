@@ -29,13 +29,12 @@
   const PAN = 4;                   // how far the middle of the screen may leave the island's
 
   const FLY = 650;                 // ms for a glide
-  const FLY_TURN = 900;            // ms for one that goes up over the top and down again
+  const FLY_TURN = 800;            // ms for one to another player's edge
 
   const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
   const rot = ([x, y], a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   const ease = (a) => (a <= 0 ? 0 : a >= 1 ? 1 : a < 0.5 ? 4 * a * a * a : 1 - Math.pow(-2 * a + 2, 3) / 2);
-  const smooth = (a) => (1 - Math.cos(Math.PI * clamp(a, 0, 1))) / 2;
 
   // the direction on the board ([x, z]) that lies toward a screen edge
   const side = (edge, spin) => rot(NORMAL[edge], spin);
@@ -62,30 +61,12 @@
     };
   }
 
-  // the angle between two leans, 0 when either is (nearly) straight down
-  function between(a, b) {
-    if (Math.hypot(a[0], a[1]) < 0.5 || Math.hypot(b[0], b[1]) < 0.5) return 0;
-    return Math.abs(Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]));
-  }
-  // leaning toward another edge goes up to the eagle's eye view and down the other side
-  const overTop = (a, b) => between(a.tilt, b.tilt) > 0.02;
-
-  // part way (k 0..1) from one view to another
+  // part way (k 0..1) from one view to another. The lean goes straight across, so a turn
+  // passing to the next edge swings the camera there directly (easing up a little on the way),
+  // and one passing to the opposite edge goes straight over the board.
   function mix(a, b, k) {
     const l = (x, y) => x + (y - x) * k;
-    let tilt;
-    if (overTop(a, b)) tilt = k < 0.5 ? a.tilt.map((x) => x * (1 - 2 * k)) : b.tilt.map((x) => x * (2 * k - 1));
-    else tilt = [l(a.tilt[0], b.tilt[0]), l(a.tilt[1], b.tilt[1])];
-    return { look: a.look.map((x, i) => l(x, b.look[i])), spin: a.spin + wrap(b.spin - a.spin) * k, dist: l(a.dist, b.dist), tilt };
-  }
-
-  // one movement with no stop in it. Straight over to the opposite edge keeps its speed at
-  // the top; round a corner it slows a little there, so the change of direction isn't a jolt.
-  function pace(a, b, t) {
-    if (!overTop(a, b)) return ease(t);
-    const corner = 0.6 * Math.sin(between(a.tilt, b.tilt));
-    const whole = smooth(t), halves = t < 0.5 ? smooth(t * 2) / 2 : 0.5 + smooth(t * 2 - 1) / 2;
-    return whole + (halves - whole) * Math.max(0, corner);
+    return { look: a.look.map((x, i) => l(x, b.look[i])), spin: a.spin + wrap(b.spin - a.spin) * k, dist: l(a.dist, b.dist), tilt: a.tilt.map((x, i) => l(x, b.tilt[i])) };
   }
 
   function createRig() {
@@ -106,12 +87,11 @@
       if (!glide) return goal();
       const to = goal(), t = (now - glide.at) / glide.ms;
       if (t >= 1) { glide = null; return to; }
-      return mix(glide.from, to, pace(glide.from, to, t));
+      return mix(glide.from, to, ease(t));
     }
     // glide from a view to where the state now says
-    function glideFrom(from, now) {
-      const over = overTop(from, goal());
-      glide = { from, at: now, ms: over ? FLY_TURN : FLY };
+    function glideFrom(from, now, ms = FLY) {
+      glide = { from, at: now, ms };
       return glide.ms;
     }
 
@@ -120,7 +100,7 @@
       if (edge === s.edge) return 0;
       const from = view(now);
       s.edge = edge;
-      return s.tilted ? glideFrom(from, now) : 0;
+      return s.tilted ? glideFrom(from, now, FLY_TURN) : 0;
     }
 
     // eagle's eye <-> tilted: the same middle and the same zoom, or the closest there is

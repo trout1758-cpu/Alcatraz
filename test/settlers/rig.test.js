@@ -141,23 +141,29 @@ test('a double tap keeps the middle, and the zoom where both views have it', () 
   const o = rig(); o.flip(0); near(o.view(LATER).dist, 9.5);
 });
 
-test('a new turn glides over the top: same middle, zoom and spin, "down" ends at the new edge', () => {
+test('a new turn glides straight to the new edge: same middle, zoom and spin, no corner on the way', () => {
   for (const from of TOWARD.keys()) for (const to of TOWARD.keys()) {
     const r = rig(from, true);
     r.orbit(210, 0, 700, 400); r.orbit(0, 90, 700, 400);
     r.zoom(1.5, 800, 300, LATER);
     const a = r.view(LATER), ms = r.setEdge(to, LATER);
     if (from === to) { assert.equal(ms, 0); assert.deepEqual(r.view(LATER + 100), a); continue; }
-    let top = 99, jump = 0, last = RIG.place(a).pos, tilts = [];
+    let jump = 0, last = RIG.place(a).pos;
+    const end = RIG.lean(to, tiltOf(a)), way = [end[0] - a.tilt[0], end[1] - a.tilt[1]];
+    let done = 0;
     for (let k = 0; k <= 200; k++) {
       const v = r.view(LATER + (ms * k) / 200), p = RIG.place(v).pos;
       near(v.dist, a.dist); near(v.spin, a.spin); near(len(sub(v.look, a.look)), 0);
-      tilts.push(tiltOf(v)); top = Math.min(top, tiltOf(v)); jump = Math.max(jump, len(sub(p, last))); last = p;
+      // on the straight line between the two leans, always going forward
+      const d = [v.tilt[0] - a.tilt[0], v.tilt[1] - a.tilt[1]];
+      near(d[0] * way[1] - d[1] * way[0], 0, 1e-6);
+      const along = (d[0] * way[0] + d[1] * way[1]) / (way[0] ** 2 + way[1] ** 2);
+      assert.ok(k === 0 || k === 200 || along > done, `keeps moving at ${k}`); done = along;
+      // only the opposite edge is reached over the top
+      if ((from + to) % 2) assert.ok(tiltOf(v) > tiltOf(a) * 0.7, `${tiltOf(v)}`);
+      jump = Math.max(jump, len(sub(p, last))); last = p;
     }
-    assert.ok(top < 0.5, `goes through the eagle's eye view (${top})`);
     assert.ok(jump < 0.25, `no jump (${jump})`);
-    // it never stops on the way
-    for (let k = 40; k < 160; k++) assert.ok(Math.abs(tilts[k + 1] - tilts[k]) > 0.05 || Math.abs(k - 100) < 3, `keeps moving at ${k}`);
     const b = r.view(LATER + ms + 1), sky = skyward(b);
     near(sky[0], -TOWARD[to][0]); near(sky[1], -TOWARD[to][1]); near(tiltOf(b), tiltOf(a));
   }
