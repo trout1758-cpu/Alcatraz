@@ -110,7 +110,7 @@ test('zoom keeps to each view\'s limits and holds the spot between the fingers',
   e.zoom(1.2, 900, 300, 0);
   e.zoom(100, W / 2, H / 2, 0);
   const across = 2 * e.view(0).dist * Math.tan(19 * Math.PI / 180) / Math.sqrt(3);
-  assert.ok(across >= 3.99 && across <= 5, `${across} tiles across the short side`);
+  assert.ok(across >= 2 && across <= 3, `${across} tiles across the short side`);
   e.zoom(0.01, W / 2, H / 2, 0); near(e.view(0).dist, 15.5);
   const t = rig(WEST, true);
   near(t.view(LATER).dist, 9.5);
