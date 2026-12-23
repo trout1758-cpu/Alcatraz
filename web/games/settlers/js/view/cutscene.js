@@ -167,7 +167,7 @@ export function createCutscenes(deps) {
   const near = (edge, want, most = 1.1) => { const a = edgeAngle(edge); return a + clamp(Math.atan2(Math.sin(want - a), Math.cos(want - a)), -most, most); };
   const wobble = (a) => (a <= 0 ? 0 : Math.exp(-5.5 * a) * Math.cos(17 * a)); // a landing piece's spring, 1 fading to 0
 
-  // the robber: he crouches where he stands, springs, somersaults across the island with the
+  // the robber: he crouches where he stands, springs, and leaps across the island with the
   // camera after him, and lands so hard that the ground flies. The light goes out of the day.
   const GROUND = { forest: ['#3f6b2f', '#6b4a2a'], pasture: ['#6fa03c', '#7a5a34'], fields: ['#e0b23c', '#8a6428'], hills: ['#b5532d', '#7d3a22'], mountains: ['#8b9096', '#5f656d'], desert: ['#e0a850', '#b97b34'], gold: ['#f0c040', '#8a6428'], lake: ['#8fc4d8', '#5f93aa'] };
   function robber(hex, seat) {
@@ -182,17 +182,13 @@ export function createCutscenes(deps) {
     const NAME = { forest: 'forest stops', pasture: 'pasture stops', fields: 'wheat field stops', hills: 'hills stop', mountains: 'mountains stop' };
     const where = terrain === 'lake' ? 'No fish from the lake while he camps there' : terrain === 'desert' || !token ? 'The robber retreats to the desert' : `The ${token} ${NAME[terrain] || 'tile stops'} paying`;
     const CROUCH = 0.7, JUMP = 1.15, LAND = 2.05;
-    let from = to, way = new THREE.Vector3(1, 0, 0), high = 1.4, slammed = false, sprung = false;
-    const flip = new THREE.Quaternion(), axle = new THREE.Vector3(), middle = new THREE.Vector3();
+    let from = to, high = 1.4, slammed = false, sprung = false;
     play({
       len: 4.1, edge, mood: 'gloom',
       begin: () => {
         sfx.play('lurk');
         from = man.position.clone();
-        way = to.clone().sub(from).setY(0);
-        high = 1.1 + way.length() * 0.16;
-        way.normalize();
-        axle.set(way.z, 0, -way.x);
+        high = 1.1 + Math.hypot(to.x - from.x, to.z - from.z) * 0.16;
       },
       cam: (k) => {
         const a = ease((k - JUMP + 0.12) / (LAND - JUMP + 0.3)), settle = ease((k - LAND) / 2.4);
@@ -215,11 +211,7 @@ export function createCutscenes(deps) {
           const a = (k - JUMP) / (LAND - JUMP), e = a * a * (3 - 2 * a) * 0.35 + a * 0.65;
           const tall = 1 + 0.2 * (1 - bump(a));
           man.scale.set(1 / Math.sqrt(tall), tall, 1 / Math.sqrt(tall));
-          flip.setFromAxisAngle(axle, ease(a) * Math.PI * 2);
-          man.quaternion.copy(flip);
-          // he turns about his middle, not his feet
-          middle.set(0, 0.28, 0);
-          man.position.lerpVectors(from, to, e).add(middle).sub(middle.applyQuaternion(flip));
+          man.position.lerpVectors(from, to, e);
           man.position.y += 4 * a * (1 - a) * high;
           return;
         }
