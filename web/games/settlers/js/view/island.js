@@ -435,10 +435,6 @@ function scenery(kind, rnd, top, movers, smoke) {
         o.scale.y = 0.88 + rnd() * 0.24;
       }
     }
-    for (let i = 0; i < 9; i++) {
-      const [x, z] = spot(rnd, 0.4, 0.7);
-      if (!clear.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r)) set('fieldFlowers', x, z, 0.9 + rnd() * 0.4).scale.y *= 1.25;
-    }
   } else if (kind === 'hills') {
     // clay hills along one side, and a brickworks across the token from them: a kiln that
     // smokes, the pit the clay comes from, and bricks drying under a roof
@@ -763,7 +759,7 @@ export function buildIsland(world, board, fx = null) {
     };
     const grazing = new Set(movers.slice(wasMovers).filter((m) => m.kind === 'graze').map((m) => m.o));
     const gap = ['mountains', 'hills'].includes(board.terrain[tile.userData.hex]) ? 0.2 : 0.15;
-    const CROP = ['wheat', 'stubble', 'fieldFlowers'];
+    const CROP = ['wheat', 'stubble'];
     // the room each building and farm piece needs round it
     const ROOM = { windmill: 0.12, hayCart: 0.1, bale: 0.07, stook: 0.06, scarecrow: 0.05, kiln: 0.12, clayPit: 0.12, dryingShed: 0.12 }, stood = [];
     for (const o of group.children.slice()) {

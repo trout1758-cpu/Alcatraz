@@ -59,7 +59,7 @@ WHEAT.customProgramCacheKey = () => 'wheat';
 const LEAFY_SHADOW = bend(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
 const LOOK = {
   fern: { m: FROND, flat: true }, dryBush: { m: FROND, flat: true },
-  wheat: { m: WHEAT, flat: true }, stubble: { m: WHEAT, flat: true }, fieldFlowers: { m: WHEAT, flat: true },
+  wheat: { m: WHEAT, flat: true }, stubble: { m: WHEAT, flat: true },
 };
 // everything that doesn't bend in the wind
 for (const n of ['log', 'mushrooms', ...Object.keys(mountains), ...Object.keys(hills), ...Object.keys(fields)]) LOOK[n] = LOOK[n] || { m: PAINTED };

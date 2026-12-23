@@ -1,6 +1,6 @@
 """Settlers scenery — the wheat field's models, made in Blender: standing wheat and
 stubble by the row, a windmill (its sails apart, so they can turn), sheaves, round bales,
-a hay cart, a scarecrow and wild flowers.
+a hay cart and a scarecrow.
 
     pip install bpy          (Blender as a Python module; no Blender window needed)
     python tools/settlers/scenery/fields.py
@@ -332,26 +332,8 @@ def sails():
     return m
 
 
-def flowers():
-    """Poppies and cornflowers at the edge of the crop."""
-    rnd = random.Random(6)
-    m = Model('fieldFlowers')
-    green, red, blue = rgb('#6f8f3a'), rgb('#e0382a'), rgb('#4a6fd8')
-    for k in range(8):
-        a, r = k * 2.4, 0.008 + 0.006 * k ** 0.8
-        x, y, h = math.cos(a) * r, math.sin(a) * r, rnd.uniform(0.03, 0.05)
-        c = red if k % 3 else blue
-        m.add(obj('stem', [(x - 0.0014, y, 0), (x + 0.0014, y, 0), (x, y, h)], [(0, 1, 2)]), flat(green), up=0.7)
-        pts = [(x, y, h - 0.003)] + [(x + math.cos(TAU * i / 6) * 0.0085, y + math.sin(TAU * i / 6) * 0.0085, h + (0.004 if i % 2 else 0.0015)) for i in range(6)]
-        m.add(obj('petals', pts, [(0, i + 1, (i + 1) % 6 + 1) for i in range(6)]), lambda p, n, s, i, c=c, x=x, y=y: c * (0.35 if math.hypot(p.x - x, p.y - y) < 0.002 else 1.1), up=0.6)
-        if k % 2:
-            b = rnd.random() * TAU
-            m.add(obj('leaf', [(x, y, 0.004), (x + math.cos(b) * 0.018 - math.sin(b) * 0.003, y + math.sin(b) * 0.018 + math.cos(b) * 0.003, 0.014), (x + math.cos(b) * 0.018 + math.sin(b) * 0.003, y + math.sin(b) * 0.018 - math.cos(b) * 0.003, 0.014)], [(0, 1, 2)]), flat(green), up=0.7)
-    return m
-
-
 if __name__ == '__main__':
     reset()
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../web/games/settlers/js/view/models/fields.js')
-    pack([wheat(), stubble(), stook(), bale(), cart(), scarecrow(), windmill(), sails(), flowers()], out,
+    pack([wheat(), stubble(), stook(), bale(), cart(), scarecrow(), windmill(), sails()], out,
          '// Settlers — the wheat field\'s models. Made by tools/settlers/scenery/fields.py (Blender):\n// change that and run it again rather than editing this.\n')
