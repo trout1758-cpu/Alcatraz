@@ -6,6 +6,8 @@ import * as THREE from '../vendor/three.module.min.js';
 import { toWorld, SEA_Y } from './world.js';
 import { sprout, plant, settle, single, breeze } from './models.js';
 import { dune, level, paintSand } from './dunes.js';
+import { rand, mat, mesh, inTile, spot } from './kit.js';
+import { classicGround, classicScenery, classicClear, classicMove } from './classic.js';
 
 export const TILE_H = 0.22;   // how tall a tile stands
 const R = 0.985;              // the cream frame's radius (frames meet their neighbours)
@@ -171,25 +173,6 @@ function groundMat(kind) {
 const RES_COLOR = { wood: '#2f6b2c', brick: '#b5532e', wool: '#e9f3d8', grain: '#e7bf3a', ore: '#7c8592', any: '#ffffff' };
 const PIPS = { 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1 };
 
-// the same scenery every time for the same hex
-function rand(seed) {
-  let s = (seed * 9301 + 49297) % 233280;
-  return () => (s = (s * 9301 + 49297) % 233280) / 233280;
-}
-
-const mats = new Map();
-function mat(color, opts = {}) {
-  const key = color + JSON.stringify(opts);
-  if (!mats.has(key)) mats.set(key, new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.85, flatShading: true }, opts)));
-  return mats.get(key);
-}
-function mesh(geo, m, shadow = true) {
-  const o = new THREE.Mesh(geo, m);
-  o.castShadow = shadow;
-  o.receiveShadow = true;
-  return o;
-}
-
 const GEO = {
   frame: new THREE.CylinderGeometry(R, R, FRAME_H, 6),
   groove: (() => { const t = new THREE.TorusGeometry(R - 0.06, 0.008, 3, 6); t.rotateX(Math.PI / 2); t.rotateY(Math.PI / 2); return t; })(),
@@ -269,8 +252,6 @@ function riverLine(from, to) {
   pts.push(at(0, 0.74), at(0, 0.866));
   return new THREE.CatmullRomCurve3(pts, false, 'centripetal').getSpacedPoints(40).map((p) => ({ x: p.x, z: p.z }));
 }
-// how far a point is from the tile's middle, measured to its nearest side
-const inTile = (x, z) => Math.max(...[0, 60, 120, 180, 240, 300].map((d) => x * Math.cos((d * Math.PI) / 180) + z * Math.sin((d * Math.PI) / 180)));
 // a flat ribbon along the points, lying on the slab and dropping onto the frame at its edge
 function ribbon(pts, half, lift) {
   const pos = [], uv = [], idx = [];
@@ -304,13 +285,6 @@ function littleFish(color) {
   tail.position.x = -0.085;
   f.add(tail);
   return f;
-}
-
-// a point inside the hex, away from the middle (the token) and the corners
-function spot(rnd, minR = 0.4, maxR = 0.68) {
-  maxR = Math.min(maxR, 0.68); minR = Math.min(minR, maxR);
-  const a = rnd() * Math.PI * 2, r = minR + rnd() * (maxR - minR);
-  return [Math.cos(a) * r, Math.sin(a) * r];
 }
 
 // a windmill's sails sit on its axle, HUB in fields.py
@@ -695,7 +669,8 @@ const GLOW = {
   hex: new THREE.TorusGeometry(0.62, 0.04, 6, 6), hexHit: new THREE.CylinderGeometry(0.85, 0.85, 0.5, 6),
 };
 
-export function buildIsland(world, board, fx = null) {
+// high: the detailed looks; otherwise the simple old ones (Settings > Graphics quality)
+export function buildIsland(world, board, fx = null, high = true) {
   const root = new THREE.Group();
   world.scene.add(root);
   const movers = [];
@@ -749,6 +724,7 @@ export function buildIsland(world, board, fx = null) {
   const ROBBER = { x: 0.45, z: 0 }, MERCHANT = { x: 0.06, z: 0.52 }; // where they stand before the turn
   function turnOf(hex, kind = board.terrain[hex]) {
     if (hex in turns) return turns[hex];
+    if (!high) return (turns[hex] = 0);
     if (!dealt[kind]) {
       const rnd = luck([...kind].reduce((n, c) => n * 31 + c.charCodeAt(0), 1000));
       dealt[kind] = [0, 1, 2, 3, 4, 5].map((k) => [rnd(), k]).sort((a, b) => a[0] - b[0]).map(([, k]) => k);
@@ -771,20 +747,8 @@ export function buildIsland(world, board, fx = null) {
   const robberPos = (hex, h) => standing(hex, ROBBER, h);
   const merchantPos = (hex, h) => standing(hex, MERCHANT, h);
 
-  // the water itself, with sandy banks, and everything standing in its way moved aside
-  function layStream(tile, group, s, wasMovers, wasSmoke) {
-    const course = turned(s.pts, group.rotation.y);
-    const near = (x, z) => Math.min(...course.map((p) => Math.hypot(p.x - x, p.z - z)));
-    // turn a spot round the token until it is clear of the water
-    const clear = (x, z, gap, free = () => true) => {
-      const r = Math.hypot(x, z), a = Math.atan2(z, x);
-      for (let k = 0; k < 36; k++) {
-        const d = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.175;
-        const p = [Math.cos(a + d) * r, Math.sin(a + d) * r];
-        if (near(...p) > gap && free(...p)) return { x: p[0], z: p[1], d };
-      }
-      return null;
-    };
+  // everything standing in a river's way is moved aside, or left out
+  function makeWay(tile, group, near, clear, wasMovers, wasSmoke) {
     const grazing = new Set(movers.slice(wasMovers).filter((m) => m.kind === 'graze').map((m) => m.o));
     const gap = ['mountains', 'hills'].includes(board.terrain[tile.userData.hex]) ? 0.2 : 0.15;
     const CROP = ['wheat', 'stubble', 'grassTuft', 'stoneWall', 'fieldGate'];
@@ -817,6 +781,24 @@ export function buildIsland(world, board, fx = null) {
       m.o.position.x = p.x; m.o.position.z = p.z;
       stood.push({ ...p, room: lamb ? 0 : 0.1 });
     }
+  }
+
+  // the water itself, with sandy banks, and everything standing in its way moved aside
+  function layStream(tile, group, s, wasMovers, wasSmoke) {
+    const course = turned(s.pts, group.rotation.y);
+    const near = (x, z) => Math.min(...course.map((p) => Math.hypot(p.x - x, p.z - z)));
+    // turn a spot round the token until it is clear of the water
+    const clear = (x, z, gap, free = () => true) => {
+      const r = Math.hypot(x, z), a = Math.atan2(z, x);
+      for (let k = 0; k < 36; k++) {
+        const d = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.175;
+        const p = [Math.cos(a + d) * r, Math.sin(a + d) * r];
+        if (near(...p) > gap && free(...p)) return { x: p[0], z: p[1], d };
+      }
+      return null;
+    };
+    if (high) makeWay(tile, group, near, clear, wasMovers, wasSmoke);
+    else classicClear(group, board.terrain[tile.userData.hex] === 'mountains', near, clear, movers.slice(wasMovers), smoke.slice(wasSmoke));
     const last = s.pts[s.pts.length - 1];
     const pts = s.pts.slice();
     if (s.mouth) {
@@ -850,6 +832,7 @@ export function buildIsland(world, board, fx = null) {
     }
   }
 
+  const ground = high ? groundMat : classicGround;
   function landTile(h, kind) {
     const tile = new THREE.Group();
     tile.position.copy(toWorld(h.x, h.y));
@@ -860,7 +843,7 @@ export function buildIsland(world, board, fx = null) {
     const groove = mesh(GEO.groove, mat('#a8845a'), false);
     groove.position.y = FRAME_H - 0.05;
     tile.add(groove);
-    const body = mesh(GEO.slab, [mat(TERRAIN[kind].side), groundMat(kind), mat(TERRAIN[kind].side)]);
+    const body = mesh(GEO.slab, [mat(TERRAIN[kind].side), ground(kind), mat(TERRAIN[kind].side)]);
     body.position.y = TILE_H / 2 - 0.05;
     tile.add(body);
     const foot = mesh(footGeo, mat('#d9c48e'), false);
@@ -868,14 +851,14 @@ export function buildIsland(world, board, fx = null) {
     tile.add(foot);
     const before = smoke.length, moversBefore = movers.length;
     const turn = turnOf(h.id, kind);
-    const land = scenery(kind, luck(h.id), TILE_H - 0.05, movers, smoke);
+    const land = high ? scenery(kind, luck(h.id), TILE_H - 0.05, movers, smoke) : classicScenery(kind, rand(h.id * 7 + 3), TILE_H - 0.05, movers, smoke);
     land.rotation.y = body.rotation.y = turn;
     tile.add(land);
     tile.userData = { hex: h.id };
     if (streams.has(h.id)) layStream(tile, land, streams.get(h.id), moversBefore, before);
     const course = streams.has(h.id) && turned(streams.get(h.id).pts, turn);
     const dry = (x, z) => (course ? Math.min(...course.map((p) => Math.hypot(p.x - x, p.z - z))) : 9);
-    for (const m of settle(land, TILE_H - 0.05, groundMat(kind), { slab: SLAB, token: board.tokens[h.id] ? 0.33 : -1, dry, level })) keep(m.geometry);
+    for (const m of settle(land, TILE_H - 0.05, ground(kind), { slab: SLAB, token: board.tokens[h.id] ? 0.33 : -1, dry, level })) keep(m.geometry);
     for (const m of movers.slice(moversBefore)) m.rise = land.userData.rise;
     plant(land).forEach(keep);
     if (board.camp === h.id) camp(tile, turn);
@@ -1106,6 +1089,7 @@ export function buildIsland(world, board, fx = null) {
         if (a < 1) { m.o.position.y = m.base - 0.03 + Math.sin(a * Math.PI) * m.high; m.o.rotation.set(0, m.turn, (0.5 - a) * 2); }
         continue;
       }
+      if (!high && classicMove(m, t)) continue;
       if (m.kind === 'sway') m.o.rotation.z = Math.sin(t * 1.3 + m.phase) * 0.05;
       else if (m.kind === 'mill') m.o.rotation.z = -m.phase - t * m.speed;
       else if (m.kind === 'graze') {
