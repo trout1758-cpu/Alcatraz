@@ -200,8 +200,21 @@ def daisies():
     return m
 
 
+
+def rail_fence():
+    """A length of split-rail fence along x: a leaning post and three rough rails."""
+    rnd = random.Random(21)
+    m = Model('railFence')
+    m.add(tube('post', [(-0.058, 0, -0.02), (-0.057, 0.001, 0.058), (-0.057, 0.001, 0.063)], [0.0076, 0.0068, 0.003], 7), timber, smooth=30)
+    for k, z in enumerate((0.015, 0.033, 0.0505)):
+        a = Vector((-0.066, 0.006 * (1 if k % 2 else -1), z + rnd.uniform(-0.002, 0.002)))
+        b = Vector((0.07, -0.002 * (1 if k % 2 else -1), z + rnd.uniform(-0.003, 0.003)))
+        m.add(tube('rail', [a, a + (b - a) * 0.35 + Vector((0, 0, rnd.uniform(-0.0015, 0.0015))), a + (b - a) * 0.7, b], [0.0038, 0.0046, 0.0044, 0.0036], 6), timber, smooth=30)
+    return m
+
+
 if __name__ == '__main__':
     reset()
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../web/games/settlers/js/view/models/pasture.js')
-    pack([sheep(), sheep_head(), wall(), gate(), shelter(), trough(), tuft(), daisies()], out,
+    pack([sheep(), sheep_head(), wall(), gate(), shelter(), trough(), tuft(), daisies(), rail_fence()], out,
          '// Settlers — the sheep pasture\'s models. Made by tools/settlers/scenery/pasture.py (Blender):\n// change that and run it again rather than editing this.\n')

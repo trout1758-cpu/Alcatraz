@@ -119,7 +119,7 @@ const GOLD = new THREE.MeshStandardMaterial({ color: '#ffc935', metalness: 0.85,
 const WATER = new THREE.MeshStandardMaterial({ color: '#3f9cc0', roughness: 0.25, metalness: 0.1 });
 const SHORE = new THREE.MeshStandardMaterial({ color: '#d9c48e', roughness: 0.95 });
 
-function littleFish(color) {
+export function littleFish(color) {
   const f = new THREE.Group();
   f.add(mesh(GEO.fish, mat(color), false));
   const tail = mesh(GEO.fishTail, mat(color), false);

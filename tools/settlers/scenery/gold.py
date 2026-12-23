@@ -74,7 +74,7 @@ def gravel():
     import bpy
     for k in range(13):
         a, d = k * 2.4, 0.011 * math.sqrt(k) * rnd.uniform(0.9, 1.2)
-        r = rnd.uniform(0.005, 0.011) * (1.25 - d * 8)
+        r = rnd.uniform(0.007, 0.0135) * (1.25 - d * 8)
         if k % 5 == 3:
             nugget(m, rnd, (math.cos(a) * d, math.sin(a) * d, 0.003), 0.0048)
             continue
