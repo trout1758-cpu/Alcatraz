@@ -13,17 +13,17 @@ import random
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kit import Model, Vector, apply, blanket, mix, noise, obj, pack, reset, rgb, rings, terrain, tube, weather  # noqa: E402
+from kit import Model, Vector, apply, blanket, ease, mix, noise, obj, pack, reset, rgb, rings, terrain, tube, weather  # noqa: E402
 
 TAU = math.pi * 2
-CLAY_DEEP = rgb('#6b2c1c')
+CLAY_DEEP, GROUND = rgb('#6b2c1c'), rgb('#b4613a')
 LAYERS = [rgb(c) for c in ('#a8462a', '#d0743f', '#9c3f28', '#eab07a', '#b8502e', '#d98348', '#f2c692')]
 TURF_DEEP, TURF, TURF_LIGHT = rgb('#6b6a2c'), rgb('#9a9444'), rgb('#cdbd68')
 WOOD, WOOD_DARK, WOOD_LIGHT = rgb('#8a6239'), rgb('#4a301b'), rgb('#b98a55')
 BRICKS = [rgb(c) for c in ('#b5492d', '#c65a38', '#a33f28', '#cf6f49', '#bb5234')]
 
 
-def clay(seed, thick=0.03):
+def clay(seed, thick=0.03, foot=0.0):
     """Bands of red, orange and cream clay, lying a little unevenly; dark in the gullies."""
     off = Vector((seed * 2.1, seed * 0.9, 4))
 
@@ -32,7 +32,10 @@ def clay(seed, thick=0.03):
         k, t = int(math.floor(h)), h % 1
         c = mix(LAYERS[k % 7], LAYERS[(k + 1) % 7], (t - 0.8) / 0.2)
         c = mix(CLAY_DEEP, c, s * 1.5 - 0.05 + noise.noise(p * 40 + off) * 0.15)
-        return mix(c, rgb('#f0bd90'), (s - 0.85) * 1.2 + (n.z - 0.75) * 0.5)
+        c = mix(c, rgb('#f0bd90'), (s - 0.85) * 1.2 + (n.z - 0.75) * 0.5)
+        if foot:  # the lowest slopes are the ground's own colour
+            c = mix(c, GROUND * (0.75 + 0.25 * s), 1.6 - p.z / foot + noise.noise(p * 28 + off) * 0.45)
+        return c
     return paint
 
 
@@ -52,19 +55,20 @@ def hill(name, seed, tops, turf, tris):
             wander = noise.noise(Vector((dx * 7, dy * 7, 1)) + off)
             gully = abs(math.sin((a * ribs + turn) / 2 + wander * 1.6))        # 0 along a gully
             d /= 0.86 + (0.1 + 0.14 * noise.noise(Vector((math.cos(a), math.sin(a), 2)) * 1.5 + off)) * gully ** 0.6
-            if d >= 1.25:
+            if d >= 1.95:
                 continue
-            dome = h * (1 - d ** 1.55) if d < 1 else -0.05
+            dome = h * (ease(1 - d ** 1.55, 0.2) - 0.022)                     # the foot runs out into the ground
             total = max(total, dome) + (0.25 * min(total, dome) if dome > 0 and total > 0 else 0)
         if total <= 0:
-            return -0.012 if total == 0 else total
+            return -0.012
         z = total + 0.02 * noise.noise(Vector((x * 15, y * 15, 0)) + off) * min(1, total / 0.05)
         step = 0.034                                                      # the harder layers stand out
         q = (z + x * 0.06) / step
-        return z * 0.55 + (math.floor(q) + min(1.0, (q % 1) * 2.0) ** 1.5) * step * 0.45 - x * 0.027
+        ledge = (math.floor(q) + min(1.0, (q % 1) * 2.0) ** 1.5) * step - x * 0.06
+        return z + (ledge - z) * 0.45 * min(1.0, z / 0.05)
 
     m = Model(name)
-    land, faces = terrain('clay', height, max(math.hypot(x, y) + r * 1.15 for x, y, _, r in tops))
+    land, faces = terrain('clay', height, max(math.hypot(x, y) + r * 1.6 for x, y, _, r in tops), 180)
     line = max(h for _, _, h, _ in tops) * turf
     top = blanket('turf', land, faces, lambda w, q: w.z + noise.noise(w * 17 + off) * 0.1 + (q.z - 0.75) * 0.2 > line, tris * 0.38, 0.001)
     if top:
@@ -73,7 +77,7 @@ def hill(name, seed, tops, turf, tris):
             return mix(mix(TURF_DEEP, TURF, s * 1.4 - 0.3 + dab * 0.3), TURF_LIGHT, (n.z - 0.7) * 1.3 + dab * 0.6)
         m.add(top, grass)
     apply(land, 'DECIMATE', ratio=tris * (0.62 if top else 1) / (len(faces) * 2))
-    m.add(land, clay(seed), smooth=26)
+    m.add(land, clay(seed, foot=0.055), smooth=26)
     return m
 
 
@@ -188,7 +192,7 @@ def clay_pit():
     m = Model('clayPit')
     off = Vector((3, 1, 7))
     loops, n = [], 30
-    for q, z in ((1.0, -0.006), (0.93, 0.014), (0.84, 0.026), (0.76, 0.024), (0.7, 0.012), (0.66, 0.011), (0.6, 0.003)):
+    for q, z in ((1.3, -0.004), (1.12, 0.003), (1.02, 0.008), (0.93, 0.017), (0.84, 0.026), (0.76, 0.024), (0.7, 0.012), (0.66, 0.011), (0.6, 0.003)):
         loops.append([(math.cos(a) * 0.145 * q * k, math.sin(a) * 0.105 * q * k, z * (1 + 0.5 * noise.noise(Vector((math.cos(a) * 2, math.sin(a) * 2, q * 3)) + off)))
                       for a in (TAU * i / n for i in range(n)) for k in (1 + 0.14 * noise.noise(Vector((math.cos(a) * 1.4, math.sin(a) * 1.4, 0)) + off),)])
     wet, sheen = rgb('#5a2415'), rgb('#a8573a')
@@ -244,8 +248,8 @@ if __name__ == '__main__':
     reset()
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../web/games/settlers/js/view/models/hills.js')
     pack([
-        hill('hillBig', 4, [(0, 0, 0.26, 0.215), (0.14, 0.03, 0.17, 0.16), (-0.13, -0.02, 0.14, 0.15)], 0.62, 1700),
-        hill('hillTwin', 8, [(-0.07, 0, 0.2, 0.185), (0.1, 0.02, 0.15, 0.16)], 0.62, 1300),
-        hill('hillLow', 3, [(0, 0, 0.1, 0.145), (0.09, 0.02, 0.065, 0.1)], 0.75, 700),
+        hill('hillBig', 4, [(0, 0, 0.26, 0.215), (0.14, 0.03, 0.17, 0.16), (-0.13, -0.02, 0.14, 0.15)], 0.62, 2000),
+        hill('hillTwin', 8, [(-0.07, 0, 0.2, 0.185), (0.1, 0.02, 0.15, 0.16)], 0.62, 1600),
+        hill('hillLow', 3, [(0, 0, 0.1, 0.145), (0.09, 0.02, 0.065, 0.1)], 0.75, 850),
         kiln(), clay_pit(), drying_shed(), brick_pile(), clods(), dry_bush(),
     ], out, '// Settlers — the brick hills\' models. Made by tools/settlers/scenery/hills.py (Blender):\n// change that and run it again rather than editing this.\n')

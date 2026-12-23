@@ -101,6 +101,12 @@ def blobs(name, balls, voxel, tris, smooth=2):
     return o
 
 
+def ease(g, w):
+    """g, but instead of stopping dead at 0 it levels out softly: how a slope runs out into
+    flat ground. w: how much of the slope is taken up by the run-out."""
+    return w * math.log1p(math.exp(min(60.0, g / w)))
+
+
 def terrain(name, height, size, n=150):
     """A finely sculpted heap of land: height(x, y) over a square reaching `size` each way,
     left out where it dips below the ground. Returns it and its faces."""

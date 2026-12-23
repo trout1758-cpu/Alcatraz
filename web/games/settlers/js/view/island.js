@@ -4,7 +4,7 @@
 // Traders & Barbarians boxes: rivers, the lake, fishing grounds and the caravans' camp.
 import * as THREE from '../vendor/three.module.min.js';
 import { toWorld, SEA_Y } from './world.js';
-import { sprout, plant, breeze } from './models.js';
+import { sprout, plant, settle, breeze } from './models.js';
 
 export const TILE_H = 0.22;   // how tall a tile stands
 const R = 0.985;              // the cream frame's radius (frames meet their neighbours)
@@ -792,6 +792,9 @@ export function buildIsland(world, board, fx = null) {
     tile.add(land);
     tile.userData = { hex: h.id };
     if (streams.has(h.id)) layStream(tile, land, streams.get(h.id), moversBefore, before);
+    const s = streams.get(h.id);
+    const dry = (x, z) => (s ? Math.min(...s.pts.map((p) => Math.hypot(p.x - x, p.z - z))) : 9);
+    for (const m of settle(land, TILE_H - 0.05, groundMat(kind), { slab: SLAB, token: 0.33, dry })) keep(m.geometry);
     plant(land).forEach(keep);
     if (board.camp === h.id) camp(tile);
     if (kind === 'lake') {

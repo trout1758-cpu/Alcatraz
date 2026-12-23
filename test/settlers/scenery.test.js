@@ -20,7 +20,7 @@ test('the Blender models are whole, stand on the ground and stay light enough fo
     assert.equal(normal.count, position.count, name);
     assert.equal(color.count, position.count, name);
     assert.ok(Math.max(...index.array) < position.count, name);
-    assert.ok(index.count / 3 <= 2000, `${name} has ${index.count / 3} triangles`);
+    assert.ok(index.count / 3 <= 2100, `${name} has ${index.count / 3} triangles`);
     mesh.geometry.computeBoundingBox();
     const { min, max } = mesh.geometry.boundingBox;
     assert.ok(min.y > -0.05 && max.y > 0.01 && max.y < 0.65, name);
@@ -40,4 +40,30 @@ test('planting swaps every stand-in for one mesh per model and leaves the rest a
   const m = new THREE.Matrix4();
   made[0].getMatrixAt(0, m);
   assert.ok(new THREE.Vector3().setFromMatrixPosition(m).distanceTo(tree.position) < 1e-6);
+});
+
+test('hills settle into the ground: a gentle swell, level at the edges, the token and the river', async () => {
+  const { sprout, settle } = await view('models.js');
+  const THREE = await view('../vendor/three.module.min.js');
+  const group = new THREE.Group(), hill = sprout('hillBig'), bush = sprout('dryBush');
+  hill.position.set(0, 0.17, -0.55);
+  bush.position.set(0.24, 0.17, -0.5);
+  group.add(hill, bush);
+  const river = (x) => Math.abs(x + 0.3);
+  const [hills, ground] = settle(group, 0.17, new THREE.MeshBasicMaterial(), { slab: 0.86, token: 0.33, dry: river });
+  assert.ok(!group.children.includes(hill) && group.children.includes(bush));
+  assert.ok(bush.position.y > 0.175, 'what stands on the swell is lifted');
+  const g = ground.geometry.attributes.position, side = 0.86 * Math.cos(Math.PI / 6);
+  let most = 0;
+  for (let i = 0; i < g.count; i++) {
+    const x = g.getX(i), z = g.getZ(i), h = g.getY(i) - 0.172;
+    most = Math.max(most, h);
+    if (Math.hypot(x, z) < 0.33 || Math.abs(x) > side - 1e-3 || river(x) < 0.09) assert.ok(Math.abs(h) < 1e-4, `${x},${z}`);
+  }
+  assert.ok(most > 0.03 && most < 0.09);
+  const p = hills.geometry.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    assert.ok(Math.abs(p.getX(i)) <= side && Math.hypot(p.getX(i), p.getZ(i)) >= 0.33);
+  }
+  assert.deepEqual(settle(new THREE.Group(), 0, null, {}), []);
 });

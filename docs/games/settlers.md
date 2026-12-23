@@ -99,7 +99,7 @@ web/games/settlers/
   js/devcards.js, css/devcards.css   the development cards' art, words and look (phone and tablet)
   js/buildart.js               the pictures on the phone's action tiles and Build screen
   js/view/                     three.js island, pieces, camera, dice, overlay, sounds
-  js/view/models.js            plants scenery made in Blender: one draw per model per tile, swaying on the graphics chip
+  js/view/models.js            plants scenery made in Blender: one draw per model per tile, swaying on the graphics chip; settle() makes the ground swell up to meet the hills
   js/view/models/*.js          the forest's, mountains' and brick hills' models, made by tools/settlers/scenery/<tile>.py
   js/view/grain.js             the painted-wood texture on every playing piece
   js/view/realm.js             Cities & Knights' pieces: knights, walls, metropolises, merchant, longship

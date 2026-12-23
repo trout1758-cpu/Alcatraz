@@ -84,3 +84,103 @@ export function plant(group) {
   }
   return made;
 }
+
+// Some scenery is the land itself: how far the ground swells to meet each model's foot, and
+// the circles it swells round ([x, z, radius], as the model stands before it is turned)
+const LAND = {
+  peakTall: { rise: 0.055, round: [[0, 0, 0.19], [0.12, -0.03, 0.12], [-0.12, 0.02, 0.11]] },
+  peakTwin: { rise: 0.05, round: [[-0.06, 0, 0.16], [0.09, -0.02, 0.14]] },
+  foothill: { rise: 0.036, round: [[0, 0, 0.12], [0.08, -0.03, 0.08]] },
+  crag: { rise: 0.026, round: [[0, 0, 0.07], [0.06, -0.02, 0.055], [-0.055, -0.02, 0.05]] },
+  cragLow: { rise: 0.018, round: [[0, 0, 0.055], [0.05, 0, 0.045], [-0.045, -0.015, 0.04]] },
+  mine: { rise: 0.012, round: [[0, -0.06, 0.09]] },
+  hillBig: { rise: 0.05, round: [[0, 0, 0.18], [0.14, -0.03, 0.13], [-0.13, 0.02, 0.12]] },
+  hillTwin: { rise: 0.045, round: [[-0.07, 0, 0.155], [0.1, -0.02, 0.13]] },
+  hillLow: { rise: 0.026, round: [[0, 0, 0.12], [0.09, -0.02, 0.08]] },
+};
+const soft = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// Settles a tile's hills and crags into its ground, before plant(). The ground swells up to
+// meet them, they become one mesh draped over it and cut off cleanly at the token and the
+// slab's sides, and whatever stands on the swell is lifted with it.
+// slab: the slab's corner radius. token: the token's radius. dry(x, z): distance to the
+// nearest river. Returns the meshes made (added to the group), or none on a flat tile.
+export function settle(group, top, material, { slab, token, dry }) {
+  const land = group.children.filter((o) => LAND[o.userData.model]);
+  if (!land.length) return [];
+  const side = slab * Math.cos(Math.PI / 6);
+  const normals = [0, 1, 2, 3, 4, 5].map((k) => [Math.cos(k * Math.PI / 3), Math.sin(k * Math.PI / 3)]);
+  const swells = [];
+  for (const o of land) {
+    const { rise, round } = LAND[o.userData.model], k = o.scale.x, c = Math.cos(o.rotation.y) * k, s = Math.sin(o.rotation.y) * k;
+    for (const [x, z, r] of round) swells.push([o.position.x + x * c + z * s, o.position.z - x * s + z * c, r * k, rise * k]);
+  }
+  const height = (x, z) => {
+    let h = 0;
+    for (const [sx, sz, r, rise] of swells) {
+      const out = Math.max(0, Math.hypot(x - sx, z - sz) - r) / 0.12;
+      if (out < 3) h = Math.max(h, rise * Math.exp(-out * out * 0.9)) + Math.min(h, rise * Math.exp(-out * out * 0.9)) * 0.2;
+    }
+    if (!h) return 0;
+    const edge = side - Math.max(...normals.map(([a, b]) => x * a + z * b));
+    return h * soft(0, 0.09, edge) * soft(token, token + 0.09, Math.hypot(x, z)) * soft(0.09, 0.2, dry(x, z));
+  };
+
+  // the hills, in one piece
+  const geosIn = land.map((o) => geo(o.userData.model));
+  const total = geosIn.reduce((n, g) => n + g.attributes.position.count, 0);
+  const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), col = new Float32Array(total * 3), idx = [];
+  const p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  let at = 0;
+  land.forEach((o, i) => {
+    const g = geosIn[i], { position, normal, color } = g.attributes;
+    const sink = o.userData.model === 'mine' ? 0.003 : -0.005; // a hill's thin edge goes just under the ground, the mine's rails don't
+    o.updateMatrix();
+    for (const k of g.index.array) idx.push(k + at);
+    for (let k = 0; k < position.count; k++, at++) {
+      p.fromBufferAttribute(position, k).applyMatrix4(o.matrix);
+      for (const [a, b] of normals) { const over = p.x * a + p.z * b - (side - 0.004); if (over > 0) { p.x -= a * over; p.z -= b * over; } }
+      const d = Math.hypot(p.x, p.z), least = token + 0.004;
+      if (d < least) { p.x *= least / d; p.z *= least / d; }
+      p.y += height(p.x, p.z) + sink; // draped over the swell
+      p.toArray(pos, at * 3);
+      p.fromBufferAttribute(normal, k).applyAxisAngle(up, o.rotation.y).toArray(nor, at * 3);
+      col.set([color.getX(k), color.getY(k), color.getZ(k)], at * 3);
+    }
+    group.remove(o);
+  });
+  const hills = new THREE.BufferGeometry();
+  hills.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  hills.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  hills.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  hills.setIndex(idx);
+
+  // the ground: a fine skin over the slab's top, painted with the same picture in the same place
+  const N = 24, gp = [], uv = [], gi = [];
+  for (let k = 0; k < 6; k++) {
+    const corner = (j) => [Math.sin(j * Math.PI / 3) * slab, Math.cos(j * Math.PI / 3) * slab];
+    const [ax, az] = corner(k), [bx, bz] = corner(k + 1), first = gp.length / 3;
+    for (let i = 0; i <= N; i++) {
+      for (let j = 0; j <= i; j++) {
+        const x = (ax * (i - j) + bx * j) / N, z = (az * (i - j) + bz * j) / N;
+        gp.push(x, top + 0.002 + height(x, z), z);
+        uv.push(z / slab / 2 + 0.5, x / slab / 2 + 0.5);
+        if (i === N) continue;
+        const a = first + (i * (i + 1)) / 2 + j, b = a + i + 1;
+        gi.push(a, b, b + 1);
+        if (j < i) gi.push(a, b + 1, a + 1);
+      }
+    }
+  }
+  const ground = new THREE.BufferGeometry();
+  ground.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
+  ground.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  ground.setIndex(gi);
+  ground.computeVertexNormals();
+
+  for (const o of group.children) o.position.y += height(o.position.x, o.position.z);
+  const made = [new THREE.Mesh(hills, PAINTED), new THREE.Mesh(ground, material)];
+  made[0].castShadow = true;
+  for (const m of made) { m.receiveShadow = true; group.add(m); }
+  return made;
+}

@@ -12,11 +12,11 @@ import random
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kit import Model, Vector, apply, blanket, mix, noise, obj, pack, reset, rgb, rings, terrain, tube, weather  # noqa: E402
+from kit import Model, Vector, apply, blanket, ease, mix, noise, obj, pack, reset, rgb, rings, terrain, tube, weather  # noqa: E402
 
 TAU = math.pi * 2
 DEEP, ROCK, LIGHT = rgb('#353c4b'), rgb('#737c8a'), rgb('#d3d2cc')
-WARM, MOSS = rgb('#a2968a'), rgb('#6f8f45')
+WARM, MOSS, GROUND = rgb('#a2968a'), rgb('#6b7f4a'), rgb('#85898a')
 SNOW, SNOW_SHADE = rgb('#ffffff'), rgb('#a9c4e2')
 WOOD, WOOD_DARK, WOOD_LIGHT = rgb('#8a6239'), rgb('#4a301b'), rgb('#b98a55')
 
@@ -37,7 +37,8 @@ def stone(seed, moss=0.0, light=1.0, fine=1.0):
         c = mix(c, LIGHT, (n.z - 0.4) * 0.9 + (s - 0.8) * 1.4 + band * 0.25)
         c = c * light
         if moss:  # grass creeping up from the foot
-            c = mix(c, MOSS, (moss - p.z) / moss * 1.3 + noise.noise(p * 26 + off) * 0.5)
+            c = mix(c, MOSS, min(0.75, (moss - p.z) / moss * 0.9 + noise.noise(p * 26 + off) * 0.6))
+            c = mix(c, GROUND * (0.75 + 0.25 * s), 1.5 - p.z / moss * 2.0 + noise.noise(p * 30 + off) * 0.35)  # and the foot is the ground's own colour
         return c
     return paint
 
@@ -57,7 +58,7 @@ def sculpt(seed, summits):
             wander = noise.noise(Vector((dx * 9, dy * 9, 3)) + off) * 0.9
             t = abs(((a + turn + wander * d) * ribs / TAU) % 1 - 0.5) * 2     # 1 on a rib, 0 in a gully
             d /= 0.72 + 0.34 * t
-            best = max(best, h * (1 - d) * (0.8 + 0.2 * (1 - min(1, d))) if d < 1.3 else -1)
+            best = max(best, h * (ease(1 - d, 0.13) * (0.8 + 0.2 * (1 - min(1, d))) - 0.014) if d < 1.75 else -1)  # the foot runs out into the ground
         if best <= 0:
             return best
         rough = fbm(Vector((x * 14, y * 14, 0)) + off) * 0.05 * min(1, best / 0.1)
@@ -65,9 +66,9 @@ def sculpt(seed, summits):
         step = 0.052                                                       # broken into ledges
         q = z / step
         ledge = math.floor(q) + min(1.0, (q % 1) * 1.9) ** 1.5
-        return z * 0.6 + ledge * step * 0.4
+        return z + (ledge * step - z) * 0.4 * min(1.0, z / 0.09)
 
-    return terrain('rock', height, max(math.hypot(x, y) + r * 1.1 for x, y, _, r in summits))
+    return terrain('rock', height, max(math.hypot(x, y) + r * 1.55 for x, y, _, r in summits), 180)
 
 
 def mountain(name, seed, summits, snow, tris):
@@ -80,7 +81,7 @@ def mountain(name, seed, summits, snow, tris):
     if cap:
         m.add(cap, lambda p, q, s, i: mix(SNOW_SHADE, SNOW, s * 1.5 - 0.35 + q.z * 0.35))
     apply(rock, 'DECIMATE', ratio=tris * (0.62 if cap else 1) / (len(faces) * 2))
-    m.add(rock, stone(seed, 0.06), smooth=28)
+    m.add(rock, stone(seed, 0.075), smooth=28)
     return m
 
 
@@ -126,12 +127,15 @@ def slab(rnd, x, y, z, wide, deep, tall, turn, lean=0.0, sides=6):
     return rings('slab', loops, True, True)
 
 
-def crags(m, seed, summits, tris, k, at=(0, 0, 0)):
-    """Outcrops with all the detail of the peaks: carved at the size of one, then shrunk to k."""
+def crags(m, seed, summits, tris, k, at=(0, 0, 0), front=None):
+    """Outcrops with all the detail of the peaks: carved at the size of one, then shrunk to k.
+    front: nothing comes further forward (-y) than this."""
     rock, faces = sculpt(seed, summits)
     apply(rock, 'DECIMATE', ratio=tris / (len(faces) * 2))
     for v in rock.data.vertices:
         v.co = v.co * k + Vector(at)
+        if front is not None:
+            v.co.y = max(v.co.y, front)
     paint = stone(seed, 0.03)
     m.add(rock, lambda p, n, s, i: paint((p - Vector(at)) / k, n, s, i), smooth=28)
     return m
@@ -185,7 +189,7 @@ def mine():
         loops.append(loop)
     m.add(weather(rings('mound', loops, True, True), 5, 0.13, 420), stone(5, 0.03, 1.0, 2.2), smooth=28)
     # crags piled over and behind it
-    crags(m, 17, [(0, 0, 0.42, 0.27), (0.2, -0.06, 0.28, 0.18), (-0.2, -0.04, 0.32, 0.2), (0.08, 0.14, 0.26, 0.18), (-0.12, 0.13, 0.25, 0.16)], 900, 0.38, (0, 0.052, 0))
+    crags(m, 17, [(0, 0, 0.42, 0.27), (0.2, -0.06, 0.28, 0.18), (-0.2, -0.04, 0.32, 0.2), (0.08, 0.14, 0.26, 0.18), (-0.12, 0.13, 0.25, 0.16)], 1000, 0.38, (0, 0.052, 0), -0.04)
     dark = rgb('#0d0b0c')
     m.add(obj('hole', [(-0.034, -0.049, 0), (0.034, -0.049, 0), (0.03, -0.049, 0.074), (-0.03, -0.049, 0.074)], [(0, 1, 2, 3)]), lambda p, q, s, i: mix(rgb('#33261f'), dark, p.z / 0.03), smooth=False)
     for sx in (-1, 1):
@@ -221,13 +225,13 @@ if __name__ == '__main__':
     reset()
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../web/games/settlers/js/view/models/mountains.js')
     pack([
-        mountain('peakTall', 3, [(0, 0, 0.56, 0.235), (0.12, 0.03, 0.33, 0.15), (-0.12, -0.02, 0.27, 0.14)], 0.42, 1500),
-        mountain('peakTwin', 11, [(-0.06, 0, 0.43, 0.2), (0.09, 0.02, 0.34, 0.17)], 0.47, 1200),
-        mountain('foothill', 6, [(0, 0, 0.17, 0.15), (0.08, 0.03, 0.11, 0.1)], 9, 420),
+        mountain('peakTall', 3, [(0, 0, 0.56, 0.235), (0.12, 0.03, 0.33, 0.15), (-0.12, -0.02, 0.27, 0.14)], 0.42, 2000),
+        mountain('peakTwin', 11, [(-0.06, 0, 0.43, 0.2), (0.09, 0.02, 0.34, 0.17)], 0.47, 1600),
+        mountain('foothill', 6, [(0, 0, 0.17, 0.15), (0.08, 0.03, 0.11, 0.1)], 9, 640),
         boulder('boulder', 2, 320, ((0, 0, 0.05, 1.1), (0.055, 0.02, 0.028, 1))),
         boulder('scree', 5, 240, ((0, 0, 0.018, 1), (0.035, 0.012, 0.012, 1), (-0.02, 0.03, 0.014, 0.9), (0.01, -0.035, 0.01, 1), (-0.04, -0.012, 0.009, 1))),
-        crags(Model('crag'), 21, [(0, 0, 0.35, 0.21), (0.17, 0.05, 0.27, 0.17), (-0.15, 0.06, 0.22, 0.16), (0.03, -0.14, 0.16, 0.14)], 720, 0.36),
-        crags(Model('cragLow'), 13, [(0, 0, 0.27, 0.17), (0.15, -0.03, 0.2, 0.14), (-0.14, 0.05, 0.17, 0.13), (0.05, 0.14, 0.13, 0.11)], 420, 0.36),
+        crags(Model('crag'), 21, [(0, 0, 0.35, 0.21), (0.17, 0.05, 0.27, 0.17), (-0.15, 0.06, 0.22, 0.16), (0.03, -0.14, 0.16, 0.14)], 800, 0.36),
+        crags(Model('cragLow'), 13, [(0, 0, 0.27, 0.17), (0.15, -0.03, 0.2, 0.14), (-0.14, 0.05, 0.17, 0.13), (0.05, 0.14, 0.13, 0.11)], 500, 0.36),
         ledges('ledge', 7, [(0, 0, 0, 0.12, 0.075, 0.02), (-0.05, 0.022, 0.018, 0.062, 0.05, 0.026), (0.075, -0.035, 0, 0.055, 0.045, 0.034), (-0.075, 0.03, 0.04, 0.032, 0.03, 0.02), (0.03, 0.055, 0, 0.05, 0.04, 0.03)]),
         mine(),
     ], out, '// Settlers — the mountains\' models. Made by tools/settlers/scenery/mountains.py (Blender):\n// change that and run it again rather than editing this.\n')
