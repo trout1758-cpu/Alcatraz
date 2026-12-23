@@ -5,6 +5,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { toWorld, SEA_Y } from './world.js';
 import { sprout, plant, settle, single, breeze } from './models.js';
+import { dune, level, paintSand } from './dunes.js';
 
 export const TILE_H = 0.22;   // how tall a tile stands
 const R = 0.985;              // the cream frame's radius (frames meet their neighbours)
@@ -30,7 +31,7 @@ const PAINT = {
   fields: { base: '#a5793a', spots: ['#b28745', '#946a30', '#8f7a3a'], n: 70, size: 512, straw: true },
   hills: { base: '#b4613a', spots: ['#c47347', '#a35433', '#94492d', '#a8753f'], n: 80, size: 512, clay: true },
   mountains: { base: '#7c7f80', spots: ['#8e9293', '#6c7072', '#84827c'], n: 70, size: 512, stones: true },
-  desert: { base: '#e6a75a', spots: ['#f0bd72', '#d8924a'], n: 20, swirl: true },
+  desert: { base: '#eca452', spots: [], n: 0, size: 512, dunes: true },
   lake: { base: '#86b85c', spots: ['#94c667', '#76a850', '#c9b878'], n: 60 },
   gold: { base: '#9c7a45', spots: ['#b08a4e', '#8a6a3a', '#c9a45a'], n: 60, stream: true },
 };
@@ -137,18 +138,7 @@ function groundTexture(kind) {
       slab(0.3, 0.35, 0.86, ['#8f9596', '#9b9d98', '#868c90'][(rnd() * 3) | 0], 0.9);
     }
   }
-  if (P.swirl) {
-    // dune ridges: light crests with a darker lee side
-    for (let i = 0; i < 9; i++) {
-      const y0 = 10 + i * 28 + rnd() * 10, amp = 10 + rnd() * 14, f = 0.02 + rnd() * 0.02, ph = rnd() * 6;
-      for (const [dy, col, w, a] of [[0, '#fbd28c', 7, 0.7], [6, '#c9813f', 4, 0.35]]) {
-        x.globalAlpha = a; x.strokeStyle = col; x.lineWidth = w;
-        x.beginPath();
-        for (let px = 0; px <= 256; px += 4) { const py = y0 + dy + Math.sin(px * f + ph) * amp; if (px) x.lineTo(px, py); else x.moveTo(px, py); }
-        x.stroke();
-      }
-    }
-  }
+  if (P.dunes) paintSand(x, P.size, SLAB);
   if (P.stream) {
     // a winding stream across the tile, with gold glinting in its bed
     x.globalAlpha = 1;
@@ -204,13 +194,10 @@ const GEO = {
   frame: new THREE.CylinderGeometry(R, R, FRAME_H, 6),
   groove: (() => { const t = new THREE.TorusGeometry(R - 0.06, 0.008, 3, 6); t.rotateX(Math.PI / 2); t.rotateY(Math.PI / 2); return t; })(),
   slab: new THREE.CylinderGeometry(SLAB, SLAB, TILE_H, 6),
-  stone: new THREE.DodecahedronGeometry(0.06, 0),
-  block: new THREE.CylinderGeometry(0.075, 0.09, 0.09, 6),
   tuft: new THREE.ConeGeometry(0.018, 0.05, 4),
   token: new THREE.CylinderGeometry(0.33, 0.33, 0.04, 24),
   post: new THREE.CylinderGeometry(0.02, 0.02, 0.18, 5),
   pit: (() => { const c = new THREE.CircleGeometry(0.15, 10); c.rotateX(-Math.PI / 2); return c; })(),
-  weed: new THREE.IcosahedronGeometry(0.045, 0),
   nugget: new THREE.IcosahedronGeometry(0.03, 0),
   boulder: new THREE.DodecahedronGeometry(0.1, 0),
   sluice: new THREE.BoxGeometry(0.34, 0.03, 0.08),
@@ -528,43 +515,33 @@ function scenery(kind, rnd, top, movers, smoke) {
     strew('scree', 16, 1.1, 0.07);
     strew('pineWide', 2, 0.42, 0.11);
   } else if (kind === 'desert') {
-    // red sandstone: stacked pillars and an arch on one side, scattered stones and grass tufts
-    const sand = ['#c9683c', '#b95c34', '#d47a48'];
-    const stack = (x, z, n, w) => {
-      const grp = new THREE.Group();
-      let y = 0;
-      for (let k = 0; k < n; k++) {
-        const b = mesh(GEO.block, mat(sand[k % 3]));
-        const sc = w * (1 - k * 0.12) * (0.9 + rnd() * 0.2);
-        b.scale.set(sc, 0.9 + rnd() * 0.5, sc);
-        b.rotation.y = rnd() * 3;
-        y += 0.045 * b.scale.y; b.position.y = y; y += 0.045 * b.scale.y;
-        grp.add(b);
-      }
-      add(grp, x, z);
-      return y;
+    // swept dunes, with a red sandstone arch and stacked pillars along the far side
+    g.userData.field = dune;
+    const back = -2.0, out = [Math.cos(back), Math.sin(back)], way = [-out[1], out[0]];
+    // along: how far along that side; r: how far out from the middle
+    const rock = (name, along, r, size, turn) => {
+      const o = set(name, out[0] * r + way[0] * along, out[1] * r + way[1] * along, size);
+      o.rotation.y = Math.atan2(-out[0], -out[1]) + turn; // facing in
+      return o;
     };
-    const side = rnd() * Math.PI * 2;
-    const ax = Math.cos(side) * 0.45, az = Math.sin(side) * 0.45;
-    const tx = -Math.sin(side), tz = Math.cos(side); // along the edge
-    const hA = stack(ax - tx * 0.16, az - tz * 0.16, 3, 0.8);
-    const hB = stack(ax + tx * 0.16, az + tz * 0.16, 3, 0.8);
-    const lintel = mesh(GEO.block, mat('#c06238'));
-    lintel.scale.set(2.6, 0.7, 1.0);
-    lintel.rotation.y = -side;
-    add(lintel, ax, az, Math.max(hA, hB) + 0.02);
-    stack(ax + tx * 0.42, az + tz * 0.42, 5, 1.1);
-    stack(ax - tx * 0.4 + Math.cos(side) * 0.12, az - tz * 0.4 + Math.sin(side) * 0.12, 2, 0.7);
-    for (let i = 0; i < 5; i++) {
-      const [x, z] = spot(rnd, 0.35, 0.68);
-      const st = add(mesh(GEO.stone, mat(sand[i % 3])), x, z, 0.02); st.scale.set(1, 0.7, 1);
-      add(mesh(GEO.tuft, mat('#7d9a45'), false), x + 0.05, z + 0.03, 0.02);
+    const flip = rnd() < 0.5 ? 1 : -1;
+    rock('butte', flip * 0.06, 0.56, 1, 0);
+    rock('arch', flip * -0.2, 0.42, 1, flip * -0.35);
+    rock('spire', flip * 0.25, 0.53, 1, 1);
+    rock('spire', flip * -0.33, 0.57, 0.8, 2.4);
+    for (const [a, r, size] of [[2.55, 0.62, 0.9], [1.05, 0.44, 0.75], [0.55, 0.62, 1], [-0.5, 0.6, 0.85], [1.75, 0.66, 0.7]]) {
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      set('redRocks', x, z, size);
+      for (const turn of [0.6, 3.4]) set('desertGrass', x + Math.cos(a + turn) * 0.055, z + Math.sin(a + turn) * 0.055, 0.8 + rnd() * 0.4);
     }
+    set('cactus', 0.5, -0.4, 1.15).rotation.y = -0.4;
+    set('cactus', -0.36, 0.53, 0.85).rotation.y = 0.5;
+    set('desertGrass', 0.44, -0.37, 1);
+    set('skull', 0.3, 0.3, 1.05).rotation.y = 0.6;
     // a tumbleweed rolling across
-    const weed = mesh(GEO.weed, mat('#9c7a45', { wireframe: true }), false);
-    weed.position.y = top + 0.045;
-    g.add(weed);
-    movers.push({ kind: 'roll', o: weed, phase: rnd() * 10 });
+    const weed = single('tumbleweed');
+    add(weed, 0, 0.42, 0.045);
+    movers.push({ kind: 'roll', o: weed, top, phase: rnd() * 10 });
   } else if (kind === 'gold') {
     // a gold-panning creek: boulders flecked with nuggets, a wooden sluice and a pan
     for (let i = 0; i < 4; i++) {
@@ -860,7 +837,7 @@ export function buildIsland(world, board, fx = null) {
     if (streams.has(h.id)) layStream(tile, land, streams.get(h.id), moversBefore, before);
     const s = streams.get(h.id);
     const dry = (x, z) => (s ? Math.min(...s.pts.map((p) => Math.hypot(p.x - x, p.z - z))) : 9);
-    for (const m of settle(land, TILE_H - 0.05, groundMat(kind), { slab: SLAB, token: 0.33, dry })) keep(m.geometry);
+    for (const m of settle(land, TILE_H - 0.05, groundMat(kind), { slab: SLAB, token: board.tokens[h.id] ? 0.33 : -1, dry, level })) keep(m.geometry);
     for (const m of movers.slice(moversBefore)) m.rise = land.userData.rise;
     plant(land).forEach(keep);
     if (board.camp === h.id) camp(tile);
@@ -1117,7 +1094,7 @@ export function buildIsland(world, board, fx = null) {
         const c = (t * 0.09 + m.phase) % 1;
         const on = c < 0.45;
         m.o.visible = on;
-        if (on) { const a = c / 0.45; m.o.position.x = -0.62 + a * 1.24; m.o.position.z = 0.42 + Math.sin(a * 9) * 0.03; m.o.rotation.z = -a * 20; }
+        if (on) { const a = c / 0.45; m.o.position.x = -0.62 + a * 1.24; m.o.position.z = 0.34 + Math.sin(a * 9) * 0.03; m.o.position.y = m.top + 0.045 + (m.rise ? m.rise(m.o.position.x, m.o.position.z) : 0) + Math.abs(Math.sin(a * 22)) * 0.015; m.o.rotation.z = -a * 27; }
       } else if (m.kind === 'twinkle') {
         m.o.scale.setScalar(1 + Math.max(0, Math.sin(t * 2.3 + m.phase * 3)) * 0.35);
       } else if (m.kind === 'drift') {

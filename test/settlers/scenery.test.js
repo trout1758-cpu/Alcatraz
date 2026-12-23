@@ -8,7 +8,7 @@ const view = (f) => import(pathToFileURL(path.join(__dirname, '../../web/games/s
 
 test('the Blender models are whole, stand on the ground and stay light enough for the tablet', async () => {
   const models = {};
-  for (const f of ['forest', 'mountains', 'hills', 'fields', 'pasture']) Object.assign(models, (await view(`models/${f}.js`)).default);
+  for (const f of ['forest', 'mountains', 'hills', 'fields', 'pasture', 'desert']) Object.assign(models, (await view(`models/${f}.js`)).default);
   const { sprout, plant } = await view('models.js');
   const THREE = await view('../vendor/three.module.min.js');
   for (const name of Object.keys(models)) {
@@ -23,7 +23,7 @@ test('the Blender models are whole, stand on the ground and stay light enough fo
     assert.ok(index.count / 3 <= 2100, `${name} has ${index.count / 3} triangles`);
     mesh.geometry.computeBoundingBox();
     const { min, max } = mesh.geometry.boundingBox;
-    if (name === 'sails' || name === 'sheepHead') { assert.ok(Math.abs(min.y + max.y) < 0.02 && max.y < 0.25, name); continue; } // turn about a hub or a neck
+    if (name === 'sails' || name === 'sheepHead' || name === 'tumbleweed') { assert.ok(Math.abs(min.y + max.y) < 0.02 && max.y < 0.25, name); continue; } // turn about a hub, a neck or their middle
     assert.ok(min.y > -0.05 && max.y > 0.01 && max.y < 0.65, name);
   }
 });
@@ -67,4 +67,13 @@ test('hills settle into the ground: a gentle swell, level at the edges, the toke
     assert.ok(Math.abs(p.getX(i)) <= side && Math.hypot(p.getX(i), p.getZ(i)) >= 0.33);
   }
   assert.deepEqual(settle(new THREE.Group(), 0, null, {}), []);
+});
+
+test('the desert has dunes, but lies level where the robber, raiders and merchant stand', async () => {
+  const { dune } = await view('dunes.js');
+  let top = 0;
+  for (let x = -0.7; x < 0.7; x += 0.02) for (let z = -0.7; z < 0.7; z += 0.02) top = Math.max(top, dune(x, z));
+  assert.ok(top > 0.06 && top < 0.13, `dunes ${top}`);
+  const raider = (a) => [Math.cos(Math.PI + a) * 0.49, Math.sin(Math.PI + a) * 0.49];
+  for (const [x, z] of [[0.45, 0], raider(0.36), raider(-0.36), [0.06, 0.52]]) assert.ok(dune(x, z) < 0.002, `${x},${z}`);
 });

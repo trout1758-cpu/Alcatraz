@@ -8,8 +8,9 @@ import mountains from './models/mountains.js';
 import hills from './models/hills.js';
 import fields from './models/fields.js';
 import pasture from './models/pasture.js';
+import desert from './models/desert.js';
 
-const MODELS = { ...forest, ...mountains, ...hills, ...fields, ...pasture };
+const MODELS = { ...forest, ...mountains, ...hills, ...fields, ...pasture, ...desert };
 
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
 
@@ -64,11 +65,11 @@ const WHEAT = blades(WAVE, 'wheat'), GRASS = blades(TREE, 'grass');
 const LEAFY_SHADOW = bend(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
 const LOOK = {
   fern: { m: FROND, flat: true }, dryBush: { m: FROND, flat: true },
-  grassTuft: { m: GRASS, flat: true }, daisies: { m: GRASS, flat: true },
+  grassTuft: { m: GRASS, flat: true }, daisies: { m: GRASS, flat: true }, desertGrass: { m: GRASS, flat: true },
   wheat: { m: WHEAT, flat: true }, stubble: { m: WHEAT, flat: true },
 };
 // everything that doesn't bend in the wind
-for (const n of ['log', 'mushrooms', ...Object.keys(mountains), ...Object.keys(hills), ...Object.keys(fields), ...Object.keys(pasture)]) LOOK[n] = LOOK[n] || { m: PAINTED };
+for (const n of ['log', 'mushrooms', ...Object.keys(mountains), ...Object.keys(hills), ...Object.keys(fields), ...Object.keys(pasture), ...Object.keys(desert)]) LOOK[n] = LOOK[n] || { m: PAINTED };
 
 // a stand-in for one copy: scenery() places it and rivers may move it, then plant() draws it
 export function sprout(name, tint) {
@@ -127,6 +128,10 @@ const LAND = {
   hillTwin: { rise: 0.045, round: [[-0.07, 0, 0.155], [0.1, -0.02, 0.13]] },
   // nothing but the swell itself: a grassy knoll
   knoll: { rise: 0.085, round: [[0, 0, 0.03]] },
+  // sand drifted up round the red rocks
+  arch: { rise: 0.03, round: [[0.12, 0, 0.06], [-0.12, 0, 0.06]] },
+  butte: { rise: 0.045, round: [[0, 0, 0.12]] },
+  spire: { rise: 0.03, round: [[0, 0, 0.06]] },
   hillLow: { rise: 0.026, round: [[0, 0, 0.12], [0.09, -0.02, 0.08]] },
 };
 const soft = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -134,10 +139,13 @@ const soft = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))
 // Settles a tile's hills and crags into its ground, before plant(). The ground swells up to
 // meet them, they become one mesh draped over it and cut off cleanly at the token and the
 // slab's sides, and whatever stands on the swell is lifted with it.
+// group.userData.field(x, z), if there is one, is the lie of the land they stand on (dunes).
+// level(x, z): 0 where a piece will stand, so that a bare knoll leaves it flat ground, up to 1.
 // group.userData.rise(x, z) then tells how far the ground is lifted there.
 // slab: the slab's corner radius. token: the token's radius. dry(x, z): distance to the
 // nearest river. Returns the meshes made (added to the group), or none on a flat tile.
-export function settle(group, top, material, { slab, token, dry }) {
+export function settle(group, top, material, { slab, token, dry, level = () => 1 }) {
+  const { field } = group.userData;
   const land = group.children.filter((o) => LAND[o.userData.model]);
   if (!land.length) return [];
   const side = slab * Math.cos(Math.PI / 6);
@@ -145,13 +153,15 @@ export function settle(group, top, material, { slab, token, dry }) {
   const swells = [];
   for (const o of land) {
     const { rise, round } = LAND[o.userData.model], k = o.scale.x, c = Math.cos(o.rotation.y) * k, s = Math.sin(o.rotation.y) * k;
-    for (const [x, z, r] of round) swells.push([o.position.x + x * c + z * s, o.position.z - x * s + z * c, r * k, rise * k]);
+    for (const [x, z, r] of round) swells.push([o.position.x + x * c + z * s, o.position.z - x * s + z * c, r * k, rise * k, !MODELS[o.userData.model]]);
   }
   const height = (x, z) => {
-    let h = 0;
-    for (const [sx, sz, r, rise] of swells) {
+    let h = field ? field(x, z) : 0;
+    for (const [sx, sz, r, rise, bare] of swells) {
       const out = Math.max(0, Math.hypot(x - sx, z - sz) - r) / 0.12;
-      if (out < 3) h = Math.max(h, rise * Math.exp(-out * out * 0.9)) + Math.min(h, rise * Math.exp(-out * out * 0.9)) * 0.2;
+      if (out >= 3) continue;
+      const up = rise * Math.exp(-out * out * 0.9) * (bare ? level(x, z) : 1);
+      h = Math.max(h, up) + Math.min(h, up) * 0.2;
     }
     if (!h) return 0;
     const edge = side - Math.max(...normals.map(([a, b]) => x * a + z * b));
@@ -189,7 +199,7 @@ export function settle(group, top, material, { slab, token, dry }) {
   hills.setIndex(idx);
 
   // the ground: a fine skin over the slab's top, painted with the same picture in the same place
-  const N = 24, gp = [], uv = [], gi = [];
+  const N = field ? 56 : 24, gp = [], uv = [], gi = [];
   for (let k = 0; k < 6; k++) {
     const corner = (j) => [Math.sin(j * Math.PI / 3) * slab, Math.cos(j * Math.PI / 3) * slab];
     const [ax, az] = corner(k), [bx, bz] = corner(k + 1), first = gp.length / 3;
