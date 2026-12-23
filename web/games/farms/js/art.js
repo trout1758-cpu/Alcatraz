@@ -40,7 +40,21 @@
   const FRAC = { 0.5: '½', 0.25: '¼', 0.125: '⅛', 0.75: '¾', 1.5: '1½', 2.25: '2¼', 3: '3', 0.375: '⅜' };
   const times = (x) => `×${FRAC[x] || x}`;
 
-  const BF_ART = { ICONS, MARKS, SEASON, money, kmoney, times };
+  // one side of a trade, as a list: what it is and how much of it
+  const LAND = { hay: 'hay', wheat: 'wheat', corn: 'corn', orchard: 'orchard' };
+  function bundle(x) {
+    const out = [];
+    const line = (icon, text) => out.push(`<li>${icon}<span>${text}</span></li>`);
+    if (x.cash) line('<span class="emo">💵</span>', money(x.cash));
+    for (const k of Object.keys(LAND)) if (x[k]) line(ICONS[k], `${x[k] * 10} acres of ${LAND[k]}`);
+    if (x.cattle) line(ICONS.cattle, `${x.cattle} head of cattle`);
+    for (const k of ['tractor', 'harvester']) if (x[k]) line(ICONS[k], `The ${k}`);
+    for (const r of x.ridges) line('<span class="emo">⛰️</span>', root.BF.RIDGES[r].name);
+    for (const c of x.deals) line('<span class="emo">🤝</span>', `Deal: ${root.BF.DEALS[c].title}`);
+    return `<ul class="bundle">${out.join('')}</ul>`;
+  }
+
+  const BF_ART = { bundle, ICONS, MARKS, SEASON, money, kmoney, times };
   if (typeof module !== 'undefined' && module.exports) module.exports = BF_ART;
   else root.BF_ART = BF_ART;
 })(this);
