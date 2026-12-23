@@ -6,6 +6,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { toWorld, SEA_Y } from './world.js';
 import { sprout, plant, settle, single, breeze } from './models.js';
 import { dune, level, paintSand } from './dunes.js';
+import { banks, CREEK, creekLine, creekPool, diggings, offcreek, offshore, paintCreek, paintLake, shore } from './water.js';
 import { rand, mat, mesh, inTile, spot } from './kit.js';
 import { classicGround, classicScenery, classicClear, classicMove } from './classic.js';
 
@@ -34,12 +35,10 @@ const PAINT = {
   hills: { base: '#b4613a', spots: ['#c47347', '#a35433', '#94492d', '#a8753f'], n: 80, size: 512, clay: true },
   mountains: { base: '#7c7f80', spots: ['#8e9293', '#6c7072', '#84827c'], n: 70, size: 512, stones: true },
   desert: { base: '#eca452', spots: [], n: 0, size: 512, dunes: true },
-  lake: { base: '#86b85c', spots: ['#94c667', '#76a850', '#c9b878'], n: 60 },
-  gold: { base: '#9c7a45', spots: ['#b08a4e', '#8a6a3a', '#c9a45a'], n: 60, stream: true },
+  lake: { base: '#74a544', spots: ['#82b34e', '#66963a', '#92b95a', '#7ca046'], n: 90, size: 512, grass: true, water: true },
+  gold: { base: '#9c7a45', spots: ['#b08a4e', '#8a6a3a', '#c9a45a'], n: 60, size: 512, stream: true },
 };
-const paintCache = new Map();
-function groundTexture(kind) {
-  if (paintCache.has(kind)) return paintCache.get(kind);
+function groundTexture(kind, version) {
   const P = PAINT[kind];
   const c = document.createElement('canvas');
   c.width = c.height = P.size || 256;
@@ -141,34 +140,21 @@ function groundTexture(kind) {
     }
   }
   if (P.dunes) paintSand(x, P.size, SLAB);
-  if (P.stream) {
-    // a winding stream across the tile, with gold glinting in its bed
-    x.globalAlpha = 1;
-    x.lineCap = 'round';
-    for (const [w, col] of [[30, '#7a5a32'], [20, '#3f8fb0'], [9, '#78c3dc']]) {
-      x.strokeStyle = col; x.lineWidth = w;
-      x.beginPath();
-      for (let py = -10; py <= 266; py += 6) { const px = 128 + Math.sin(py * 0.035) * 46 + Math.sin(py * 0.011) * 20; if (py > -10) x.lineTo(px, py); else x.moveTo(px, py); }
-      x.stroke();
-    }
-    for (let i = 0; i < 70; i++) {
-      const py = rnd() * 256, px = 128 + Math.sin(py * 0.035) * 46 + Math.sin(py * 0.011) * 20 + (rnd() - 0.5) * 50;
-      x.globalAlpha = 0.6 + rnd() * 0.4;
-      x.fillStyle = rnd() < 0.5 ? '#ffd84a' : '#fff0a0';
-      x.beginPath(); x.arc(px, py, 1 + rnd() * 2.2, 0, Math.PI * 2); x.fill();
-    }
-  }
+  if (P.stream) paintCreek(x, rnd, SLAB, version);
+  if (P.water) paintLake(x, rnd, SLAB, version);
   x.globalAlpha = 1;
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  paintCache.set(kind, t);
   return t;
 }
+// (kinds whose land has a shape of its own are painted once for each version of it)
 const groundMats = new Map();
-function groundMat(kind) {
-  if (!groundMats.has(kind)) groundMats.set(kind, new THREE.MeshStandardMaterial({ map: groundTexture(kind), roughness: 0.95 }));
-  return groundMats.get(kind);
+function groundMat(kind, version = 0) {
+  const key = SHAPED.includes(kind) ? `${kind}${version}` : kind;
+  if (!groundMats.has(key)) groundMats.set(key, new THREE.MeshStandardMaterial({ map: groundTexture(kind, version), roughness: 0.95 }));
+  return groundMats.get(key);
 }
+const SHAPED = ['lake', 'gold'];
 
 const RES_COLOR = { wood: '#2f6b2c', brick: '#b5532e', wool: '#e9f3d8', grain: '#e7bf3a', ore: '#7c8592', any: '#ffffff' };
 const PIPS = { 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1 };
@@ -177,39 +163,57 @@ const GEO = {
   frame: new THREE.CylinderGeometry(R, R, FRAME_H, 6),
   groove: (() => { const t = new THREE.TorusGeometry(R - 0.06, 0.008, 3, 6); t.rotateX(Math.PI / 2); t.rotateY(Math.PI / 2); return t; })(),
   slab: new THREE.CylinderGeometry(SLAB, SLAB, TILE_H, 6),
-  tuft: new THREE.ConeGeometry(0.018, 0.05, 4),
   token: new THREE.CylinderGeometry(0.33, 0.33, 0.04, 24),
   post: new THREE.CylinderGeometry(0.02, 0.02, 0.18, 5),
   pit: (() => { const c = new THREE.CircleGeometry(0.15, 10); c.rotateX(-Math.PI / 2); return c; })(),
   nugget: new THREE.IcosahedronGeometry(0.03, 0),
-  boulder: new THREE.DodecahedronGeometry(0.1, 0),
-  sluice: new THREE.BoxGeometry(0.34, 0.03, 0.08),
-  pan: new THREE.CylinderGeometry(0.06, 0.045, 0.02, 12),
   puff: new THREE.IcosahedronGeometry(0.3, 2),
-  reed: new THREE.CylinderGeometry(0.006, 0.008, 0.16, 4),
-  reedTop: new THREE.CylinderGeometry(0.013, 0.013, 0.05, 6),
-  lily: (() => { const c = new THREE.CircleGeometry(0.04, 9, 0.5, 5.6); c.rotateX(-Math.PI / 2); return c; })(),
   float: new THREE.SphereGeometry(0.035, 8, 6),
-  fish: (() => { const b = new THREE.SphereGeometry(0.05, 8, 6); b.scale(1.5, 0.75, 0.5); return b; })(),
-  fishTail: (() => { const t = new THREE.ConeGeometry(0.035, 0.05, 4); t.rotateZ(-Math.PI / 2); t.scale(1, 1, 0.4); return t; })(),
   tent: new THREE.ConeGeometry(0.13, 0.17, 4),
-  pond: (() => {
-    // a pond with a wavy shore
-    const s = new THREE.Shape();
-    for (let i = 0; i <= 40; i++) {
-      const a = (i / 40) * Math.PI * 2, r = 0.55 + Math.sin(a * 3 + 1) * 0.045 + Math.sin(a * 5) * 0.025;
-      if (i) s.lineTo(Math.cos(a) * r, Math.sin(a) * r); else s.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-    }
-    const g = new THREE.ShapeGeometry(s); g.rotateX(-Math.PI / 2); return g;
-  })(),
   seaLine: (() => { const g = new THREE.RingGeometry(0.93, 0.975, 6, 1); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI / 6); return g; })(),
 };
-const GOLD = new THREE.MeshStandardMaterial({ color: '#ffc935', metalness: 0.85, roughness: 0.28, emissive: '#a86a00', emissiveIntensity: 0.25, flatShading: true });
+const GOLD = new THREE.MeshStandardMaterial({ color: '#ffc935', metalness: 0.3, roughness: 0.3, emissive: '#d08a00', emissiveIntensity: 0.45, flatShading: true });
 const SEA_LINE = new THREE.MeshBasicMaterial({ color: '#d8f1f7', transparent: true, opacity: 0.22, depthWrite: false });
 const FOG = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, emissive: '#c4d3dc', emissiveIntensity: 0.45 });
 
 const WATER = new THREE.MeshStandardMaterial({ color: '#3f9cc0', roughness: 0.25, metalness: 0.1 });
-const SHORE = new THREE.MeshStandardMaterial({ color: '#d9c48e', roughness: 0.95 });
+// still water: a glossy sheet of drifting glints over the painted lake bed
+const glintTex = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const x = c.getContext('2d'), rnd = rand(29);
+  x.fillStyle = 'rgba(120,205,225,0.10)';
+  x.fillRect(0, 0, 256, 256);
+  x.lineCap = 'round';
+  for (let i = 0; i < 70; i++) {
+    const px = rnd() * 256, py = rnd() * 256, l = 10 + rnd() * 26, h = 1.5 + rnd() * 3;
+    x.strokeStyle = `rgba(235,252,255,${0.25 + rnd() * 0.4})`; x.lineWidth = 0.8 + rnd() * 1.4;
+    for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) { x.beginPath(); x.moveTo(px + ox, py + oy); x.quadraticCurveTo(px + ox + l / 2, py + oy - h, px + ox + l, py + oy); x.stroke(); }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+})();
+const STILL = new THREE.MeshStandardMaterial({ map: glintTex, transparent: true, roughness: 0.12, metalness: 0.05, depthWrite: false });
+// a sheet of it with the outline r(angle), its glints all the same size
+function sheet(r, n = 72) {
+  const pos = [0, 0, 0], uv = [0, 0], idx = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, x = Math.cos(a) * r(a), z = Math.sin(a) * r(a);
+    pos.push(x, 0, z); uv.push(x * 1.6, z * 1.6);
+    idx.push(0, ((i + 1) % n) + 1, i + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+// each version's water, shaped when a board first needs it
+const waters = new Map();
+const water = (key, make) => waters.get(key) || waters.set(key, make()).get(key);
 
 // river water: pale streaks that drift downstream (the frame loop slides the texture)
 const riverTex = (() => {
@@ -278,15 +282,6 @@ function ribbon(pts, half, lift) {
   return g;
 }
 
-function littleFish(color) {
-  const f = new THREE.Group();
-  f.add(mesh(GEO.fish, mat(color), false));
-  const tail = mesh(GEO.fishTail, mat(color), false);
-  tail.position.x = -0.085;
-  f.add(tail);
-  return f;
-}
-
 // a windmill's sails sit on its axle, HUB in fields.py
 function hang(sails) {
   const { position: p, rotation: r } = sails.userData.mill;
@@ -294,7 +289,8 @@ function hang(sails) {
   sails.rotation.y = r.y;
 }
 
-function scenery(kind, rnd, top, movers, smoke) {
+// version: which of a kind's four looks this tile has (0 to 3)
+function scenery(kind, rnd, top, movers, smoke, version) {
   const g = new THREE.Group();
   const add = (o, x, z, y = 0) => { o.position.set(x, top + y, z); g.add(o); return o; };
   // a Blender-made model (models.js), turned any which way
@@ -520,45 +516,105 @@ function scenery(kind, rnd, top, movers, smoke) {
     add(weed, 0, 0.42, 0.045);
     movers.push({ kind: 'roll', o: weed, top, phase: rnd() * 10 });
   } else if (kind === 'gold') {
-    // a gold-panning creek: boulders flecked with nuggets, a wooden sluice and a pan
-    for (let i = 0; i < 4; i++) {
-      const [x, z] = spot(rnd, 0.42, 0.66);
-      const b = add(mesh(GEO.boulder, mat(['#7d7468', '#8c8273', '#6c645a'][i % 3])), x, z, 0.05);
-      b.scale.set(1 + rnd() * 0.4, 0.7 + rnd() * 0.3, 1 + rnd() * 0.3);
-      b.rotation.y = rnd() * 6;
-      for (let k = 0; k < 3; k++) {
-        const n = add(mesh(GEO.nugget, GOLD, false), x + (rnd() - 0.5) * 0.14, z + (rnd() - 0.5) * 0.14, 0.09 + rnd() * 0.03);
-        movers.push({ kind: 'twinkle', o: n, phase: rnd() * 6 });
+    // gold country: a creek running from a gold-veined bluff, and everything it takes to work it
+    g.userData.field = diggings(version);
+    const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
+    const line = creekLine[version], pool = creekPool[version];
+    if (line) add(mesh(water(`creek${version}`, () => ribbon(line, CREEK, 0)), RIVER, false), 0, 0, 0.008).position.y -= TILE_H - 0.05;
+    if (pool) add(mesh(water(`pool${version}`, () => sheet((a) => pool.r * (1 + 0.05 * Math.sin(a * 3)), 28)), STILL, false), pool.x, pool.z, 0.011);
+    const taken = [[0.45, 0, 0.13], [0.06, 0.52, 0.1], [-0.459, 0.173, 0.1], [-0.459, -0.173, 0.1]];
+    const stand = (name, a, r, size, face, room) => { const [x, z] = at(a, r); taken.push([x, z, room]); const o = set(name, x, z, size); o.rotation.y = face; return o; };
+    const facing = (a) => -a - Math.PI / 2; // its front to the token
+    const PLAN = [
+      { bluff: [-2.12, 0.565], sluice: [-1.2, 0.475, 2.75], tent: [0.72, 0.555], shaft: [2.2, 0.56], pan: [-0.42, 0.62] },
+      { bluff: [-0.98, 0.565], sluice: [-1.95, 0.47, 0.3], tent: [2.2, 0.56], shaft: [0.8, 0.56], pan: [-2.62, 0.62] },
+      { bluff: [-2.2, 0.57], sluice: [-1.42, 0.615, 3.0], tent: [2.25, 0.56], shaft: [-0.6, 0.57], pan: [-1.75, 0.6], rock: [0.8, 0.56] },
+      { bluff: [-1.85, 0.56], shaft: [0.78, 0.56], tent: [2.15, 0.56], pan: [-0.62, 0.62], rock: [-0.55, 0.45] },
+    ][version];
+    const b = stand('goldBluff', ...PLAN.bluff, 0.95 + rnd() * 0.1, 0, 0.2);
+    b.rotation.y = facing(PLAN.bluff[0]) + (rnd() - 0.5) * 0.3;
+    if (PLAN.sluice) stand('sluice', PLAN.sluice[0], PLAN.sluice[1], 1, PLAN.sluice[2], 0.12);
+    stand('goldTent', ...PLAN.tent, 1.2, facing(PLAN.tent[0]) + Math.PI + (rnd() - 0.5) * 0.7, 0.12);
+    stand('windlass', ...PLAN.shaft, 1.2, facing(PLAN.shaft[0]) + (rnd() - 0.5) * 0.8, 0.13);
+    stand('goldPan', ...PLAN.pan, 1.15, rnd() * 6.28, 0.07);
+    if (PLAN.rock) stand('goldRock', ...PLAN.rock, 1, rnd() * 6.28, 0.1);
+    const free = (x, z, room) => inTile(x, z) < 0.7 && offcreek(x, z, version) > room * 0.6 && taken.every(([tx, tz, q]) => Math.hypot(tx - x, tz - z) > q + room);
+    for (const [name, n, size, room, keep] of [['goldRock', 4, 0.75, 0.055, true], ['goldGravel', 9, 1, 0.02, true], ['pineWide', 3, 0.5, 0.05, true], ['desertGrass', 22, 1, 0.012], ['dryBush', 14, 1.15, 0.02]]) {
+      for (let i = 0; i < n; i++) {
+        for (let k = 0; k < 10; k++) {
+          const [x, z] = spot(rnd, 0.4, 0.72);
+          if (!free(x, z, room)) continue;
+          set(name, x, z, size * (0.75 + rnd() * 0.5));
+          if (keep) taken.push([x, z, room]);
+          break;
+        }
       }
     }
-    const [sx, sz] = spot(rnd, 0.5, 0.58);
-    const sl = add(mesh(GEO.sluice, mat('#9a7048')), sx, sz, 0.05);
-    sl.rotation.y = Math.atan2(sx, sz) + Math.PI / 2;
-    sl.rotation.z = 0.12;
-    for (const d of [-0.12, 0.12]) { const pst = mesh(GEO.post, mat('#7a5634')); pst.scale.set(0.7, 0.35, 0.7); pst.position.set(sx + Math.cos(sl.rotation.y) * d, top + 0.02, sz - Math.sin(sl.rotation.y) * d); g.add(pst); }
-    const [px, pz] = spot(rnd, 0.4, 0.5);
-    add(mesh(GEO.pan, mat('#5b5048')), px, pz, 0.012);
-    for (let i = 0; i < 4; i++) add(mesh(GEO.nugget, GOLD, false), px + (rnd() - 0.5) * 0.05, pz + (rnd() - 0.5) * 0.05, 0.03).scale.setScalar(0.5);
-    for (let i = 0; i < 5; i++) { const [x, z] = spot(rnd, 0.3, 0.7); add(mesh(GEO.tuft, mat('#7d9a45'), false), x, z, 0.02); }
-  } else if (kind === 'lake') {
-    // a pond with reeds, lily pads and fish that leap now and then
-    const shore = add(mesh(GEO.pond, SHORE, false), 0, 0, 0.003);
-    shore.scale.set(1.09, 1, 1.09);
-    add(mesh(GEO.pond, WATER, false), 0, 0, 0.007);
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2 + rnd() * 0.3, r = 0.58 + rnd() * 0.07;
-      const reed = new THREE.Group();
-      const stem = mesh(GEO.reed, mat('#5d8f3c')); stem.position.y = 0.08;
-      const tip = mesh(GEO.reedTop, mat('#7a4f2a'), false); tip.position.y = 0.15;
-      reed.add(stem, tip);
-      reed.scale.setScalar(0.7 + rnd() * 0.5);
-      add(reed, Math.cos(a) * r, Math.sin(a) * r);
-      movers.push({ kind: 'sway', o: reed, phase: rnd() * 6 });
+    // nuggets winking in the shallows
+    const bed = (line || []).filter((p, i) => i % 5 === 3 && i < line.length - 6).concat(pool ? [0.4, 2.4, 4.6].map((a) => ({ x: pool.x + Math.cos(a) * pool.r * 0.86, z: pool.z + Math.sin(a) * pool.r * 0.86 })) : []);
+    for (const p of bed) {
+      const n = add(mesh(GEO.nugget, GOLD, false), p.x + (rnd() - 0.5) * 0.05, p.z + (rnd() - 0.5) * 0.05, 0.012);
+      const size = 0.3 + rnd() * 0.25;
+      n.scale.setScalar(size);
+      movers.push({ kind: 'twinkle', o: n, size, phase: rnd() * 6 });
     }
-    for (let i = 0; i < 6; i++) { const a = rnd() * 6.28; add(mesh(GEO.lily, mat('#4f9a45', { side: THREE.DoubleSide }), false), Math.cos(a) * 0.45, Math.sin(a) * 0.45, 0.012).rotation.y = rnd() * 6; }
+  } else if (kind === 'lake') {
+    // a lake round its token: bulrushes and lilies, a jetty and a boat, ducks, leaping carp
+    g.userData.field = banks(version);
+    const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
+    add(mesh(water(`lake${version}`, () => sheet((a) => shore(a, version) + 0.004, 120)), STILL, false), 0, 0, 0.011);
+    const PLAN = [
+      { jetty: 0.95, boat: [-1.3, 0.46], tree: -2.55, ducks: [2.1, -0.8] },
+      { jetty: -1.0, boat: [1.95, 0.46], tree: 0.62, ducks: [1.0, -2.0] },
+      { jetty: 2.1, boat: [1.3, 0.46], tree: -0.55, ducks: [-1.0, -1.9] },
+      { jetty: -2.1, boat: [-1.25, 0.47], tree: 2.5, ducks: [0.95, 1.9] },
+    ][version];
+    const taken = [[0.45, 0, 0.12], [-0.459, 0.173, 0.1], [-0.459, -0.173, 0.1]];
+    const stand = (name, x, z, size, room) => { taken.push([x, z, room]); return set(name, x, z, size); };
+    const jr = shore(PLAN.jetty, version) - 0.01;
+    stand('jetty', ...at(PLAN.jetty, jr), 0.95, 0.13).rotation.y = -PLAN.jetty - Math.PI / 2 + 0.55;
+    const boat = single('rowboat');
+    add(boat, ...at(...PLAN.boat), 0.014);
+    boat.rotation.y = -PLAN.boat[0] - Math.PI / 2 + (rnd() - 0.5) * 0.5;
+    taken.push([boat.position.x, boat.position.z, 0.11]);
+    movers.push({ kind: 'rock', o: boat, y: boat.position.y, turn: boat.rotation.y, phase: rnd() * 6 });
+    stand('leafyRound', ...at(PLAN.tree, 0.655), 0.62, 0.05);
+    PLAN.ducks.forEach((a, i) => {
+      const o = single('duck');
+      const m = { kind: 'paddle', o, y: top + 0.01, at: a, r: 0.44 + rnd() * 0.03, swing: 0.24 + rnd() * 0.08, phase: rnd() * 6.28, speed: 0.13 + rnd() * 0.07 };
+      o.scale.setScalar(i ? 1 : 1.1);
+      g.add(o);
+      movers.push(m);
+    });
+    const free = (x, z, room) => inTile(x, z) < 0.71 && taken.every(([tx, tz, q]) => Math.hypot(tx - x, tz - z) > q + room);
+    // bulrushes in clumps along the water's edge
+    for (let c = 0; c < 6; c++) {
+      const mid = (c / 6) * Math.PI * 2 + 0.5 + rnd() * 0.5;
+      for (let i = 0; i < 5; i++) {
+        const a = mid + (rnd() - 0.5) * 0.34, [x, z] = at(a, shore(a, version) + (rnd() - 0.6) * 0.035);
+        if (free(x, z, 0.02)) set('cattails', x, z, 0.6 + rnd() * 0.45);
+      }
+    }
+    for (let i = 0, n = 0; i < 40 && n < 6; i++) {
+      const a = rnd() * 6.28, [x, z] = at(a, shore(a, version) - 0.055 - rnd() * 0.04);
+      if (Math.hypot(x, z) < 0.42 || !free(x, z, 0.05) || PLAN.ducks.some((d) => Math.abs(Math.atan2(Math.sin(a - d), Math.cos(a - d))) < 0.5)) continue;
+      add(sprout('lilies'), x, z, 0.012).rotation.y = rnd() * 6.28;
+      g.children[g.children.length - 1].scale.setScalar(0.7 + rnd() * 0.4);
+      taken.push([x, z, 0.05]); n++;
+    }
+    for (const [name, n, size] of [['boulder', 5, 0.5], ['scree', 4, 0.8], ['fern', 8, 0.75], ['grassTuft', 46, 1], ['daisies', 6, 1]]) {
+      for (let i = 0; i < n; i++) {
+        for (let k = 0; k < 10; k++) {
+          const [x, z] = spot(rnd, 0.42, 0.8);
+          if (offshore(x, z, version) < 0.03 || !free(x, z, 0.02)) continue;
+          set(name, x, z, size * (0.75 + rnd() * 0.45));
+          break;
+        }
+      }
+    }
     for (let i = 0; i < 2; i++) {
-      const a = i * 3 + rnd() * 2;
-      const f = add(littleFish('#f0a04a'), Math.cos(a) * 0.43, Math.sin(a) * 0.43);
+      const a = PLAN.boat[0] + Math.PI * (i ? 0.25 : -0.22) + rnd() * 0.3, f = single('carp');
+      add(f, ...at(a, 0.45));
       movers.push({ kind: 'leap', o: f, base: top, high: 0.16, phase: rnd() * 5, turn: rnd() * 6 });
     }
   }
@@ -718,6 +774,17 @@ export function buildIsland(world, board, fx = null, high = true) {
   // slab), and what grows on it is dealt afresh for every board, the same after a reload.
   const deal = [...board.terrain.join() + board.tokens.join()].reduce((n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619), 2166136261);
   const luck = (n) => { let k = Math.imul(deal ^ Math.imul(n + 1, 0x9e3779b1), 0x85ebca6b); k = Math.imul(k ^ (k >>> 13), 0xc2b2ae35); return rand(((k ^ (k >>> 16)) >>> 0) % 233280); };
+  // Each kind of tile comes in four versions, dealt out so that no version comes up again
+  // before the others have
+  const versions = {}, looks = {};
+  function versionOf(hex, kind) {
+    if (hex in versions) return versions[hex];
+    if (!looks[kind] || !looks[kind].length) {
+      const rnd = luck([...kind].reduce((n, c) => n * 31 + c.charCodeAt(0), 2000));
+      looks[kind] = [0, 1, 2, 3].map((k) => [rnd(), k]).sort((a, b) => a[0] - b[0]).map(([, k]) => k);
+    }
+    return (versions[hex] = high ? looks[kind].shift() : 0);
+  }
   const SIXTH = Math.PI / 3, turns = {}, dealt = {};
   // tile coordinates as they are on land turned by `turn`, and back again
   const turned = (pts, turn) => pts.map((p) => ({ x: p.x * Math.cos(turn) - p.z * Math.sin(turn), z: p.x * Math.sin(turn) + p.z * Math.cos(turn) }));
@@ -737,7 +804,7 @@ export function buildIsland(world, board, fx = null, high = true) {
     deck.push(k); // more tiles of a kind than ways to turn: go round again
     return (turns[hex] = k * SIXTH);
   }
-  board.terrain.forEach((kind, hex) => { if (kind !== 'sea' && kind !== 'fog') turnOf(hex, kind); });
+  board.terrain.forEach((kind, hex) => { if (kind !== 'sea' && kind !== 'fog') { turnOf(hex, kind); versionOf(hex, kind); } });
   function standing(hex, spot, h) {
     const [a] = turned([spot], -(turns[hex] || 0)), p = hexPos(hex, h);
     p.x += a.x; p.z += a.z;
@@ -843,7 +910,8 @@ export function buildIsland(world, board, fx = null, high = true) {
     const groove = mesh(GEO.groove, mat('#a8845a'), false);
     groove.position.y = FRAME_H - 0.05;
     tile.add(groove);
-    const body = mesh(GEO.slab, [mat(TERRAIN[kind].side), ground(kind), mat(TERRAIN[kind].side)]);
+    const version = versionOf(h.id, kind), soil = ground(kind, version);
+    const body = mesh(GEO.slab, [mat(TERRAIN[kind].side), soil, mat(TERRAIN[kind].side)]);
     body.position.y = TILE_H / 2 - 0.05;
     tile.add(body);
     const foot = mesh(footGeo, mat('#d9c48e'), false);
@@ -851,14 +919,14 @@ export function buildIsland(world, board, fx = null, high = true) {
     tile.add(foot);
     const before = smoke.length, moversBefore = movers.length;
     const turn = turnOf(h.id, kind);
-    const land = high ? scenery(kind, luck(h.id), TILE_H - 0.05, movers, smoke) : classicScenery(kind, rand(h.id * 7 + 3), TILE_H - 0.05, movers, smoke);
+    const land = high ? scenery(kind, luck(h.id), TILE_H - 0.05, movers, smoke, version) : classicScenery(kind, rand(h.id * 7 + 3), TILE_H - 0.05, movers, smoke);
     land.rotation.y = body.rotation.y = turn;
     tile.add(land);
     tile.userData = { hex: h.id };
     if (streams.has(h.id)) layStream(tile, land, streams.get(h.id), moversBefore, before);
     const course = streams.has(h.id) && turned(streams.get(h.id).pts, turn);
     const dry = (x, z) => (course ? Math.min(...course.map((p) => Math.hypot(p.x - x, p.z - z))) : 9);
-    for (const m of settle(land, TILE_H - 0.05, ground(kind), { slab: SLAB, token: board.tokens[h.id] ? 0.33 : -1, dry, level })) keep(m.geometry);
+    for (const m of settle(land, TILE_H - 0.05, soil, { slab: SLAB, token: board.tokens[h.id] || kind === 'lake' ? 0.33 : -1, dry, level })) keep(m.geometry);
     for (const m of movers.slice(moversBefore)) m.rise = land.userData.rise;
     plant(land).forEach(keep);
     if (board.camp === h.id) camp(tile, turn);
@@ -1079,7 +1147,8 @@ export function buildIsland(world, board, fx = null, high = true) {
 
   const off = world.onFrame((t, dt) => {
     breeze.value = t;
-    if (streams.size) riverTex.offset.y = (-t * 0.22) % 1;
+    riverTex.offset.y = (-t * 0.22) % 1;
+    glintTex.offset.set((t * 0.012 + Math.sin(t * 0.21) * 0.02) % 1, (t * 0.007) % 1);
     for (const m of movers) {
       if (m.kind === 'bob') { m.o.position.y = m.y + Math.sin(t * 1.5 + m.phase) * 0.015; continue; }
       if (m.kind === 'leap') {
@@ -1108,7 +1177,16 @@ export function buildIsland(world, board, fx = null, high = true) {
         m.o.visible = on;
         if (on) { const a = c / 0.45; m.o.position.x = -0.62 + a * 1.24; m.o.position.z = 0.34 + Math.sin(a * 9) * 0.03; m.o.position.y = m.top + 0.045 + (m.rise ? m.rise(m.o.position.x, m.o.position.z) : 0) + Math.abs(Math.sin(a * 22)) * 0.015; m.o.rotation.z = -a * 27; }
       } else if (m.kind === 'twinkle') {
-        m.o.scale.setScalar(1 + Math.max(0, Math.sin(t * 2.3 + m.phase * 3)) * 0.35);
+        m.o.scale.setScalar((m.size || 1) * (1 + Math.max(0, Math.sin(t * 2.3 + m.phase * 3)) * 0.35));
+      } else if (m.kind === 'rock') {
+        // a boat at rest on the water
+        m.o.position.y = m.y + Math.sin(t * 1.1 + m.phase) * 0.0025;
+        m.o.rotation.set(Math.sin(t * 0.9 + m.phase) * 0.05, m.turn + Math.sin(t * 0.23 + m.phase) * 0.12, Math.sin(t * 0.7 + m.phase * 2) * 0.025);
+      } else if (m.kind === 'paddle') {
+        // a duck swimming to and fro, coming about at each end
+        const q = t * m.speed + m.phase, c = Math.cos(q), a = m.at + Math.sin(q) * m.swing, k = Math.min(1, Math.max(0, 0.5 + c * 2.2)), way = k * k * (3 - 2 * k);
+        m.o.position.set(Math.cos(a) * m.r, m.y + Math.sin(t * 2.2 + m.phase) * 0.0015, Math.sin(a) * m.r);
+        m.o.rotation.y = -a + Math.PI * (0.5 - way);
       } else if (m.kind === 'drift') {
         const h = m.o.userData.home;
         m.o.position.x = h.x + Math.sin(t * 0.35 + m.phase) * 0.06;
