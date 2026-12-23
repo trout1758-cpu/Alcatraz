@@ -23,7 +23,7 @@
   const TILE_W = Math.sqrt(3);     // a tile, flat side to flat side
 
   const EAGLE_FAR = 15.5;          // the whole island (the bigger ones: times the scale)
-  const EAGLE_NEAR = 4;            // tile widths across the short side of the screen
+  const EAGLE_NEAR = 2.5;          // tile widths across the short side of the screen
   const TILT_FAR = 9.5, TILT_NEAR = 3.6;
   const TILT = 40, TILT_MIN = 20, TILT_MAX = 75;
   const PAN = 4;                   // how far the middle of the screen may leave the island's
