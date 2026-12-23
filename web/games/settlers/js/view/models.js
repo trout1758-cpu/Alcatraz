@@ -6,8 +6,9 @@ import * as THREE from '../vendor/three.module.min.js';
 import forest from './models/forest.js';
 import mountains from './models/mountains.js';
 import hills from './models/hills.js';
+import fields from './models/fields.js';
 
-const MODELS = { ...forest, ...mountains, ...hills };
+const MODELS = { ...forest, ...mountains, ...hills, ...fields };
 
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
 
@@ -24,16 +25,22 @@ function unpack(m) {
 const geos = {};
 const geo = (name) => geos[name] || (geos[name] = unpack(MODELS[name]));
 
-// the breeze: each tree leans from its foot, in its own time (from where it stands)
+// the breeze: each tree leans from its foot, in its own time (from where it stands). A wheat
+// field bows further, in waves that roll across the whole island.
 export const breeze = { value: 0 };
-function bend(material) {
+const TREE = 'sin(uBreeze * 1.3 + root.x * 9.0 + root.z * 7.0 + modelMatrix[3].x * 3.0) * 0.05';
+const WAVE = '(sin(uBreeze * 1.7 - (root.x + modelMatrix[3].x) * 5.0 - (root.z + modelMatrix[3].z) * 3.0) * 0.13 + sin(uBreeze * 3.1 + root.x * 31.0 + root.z * 23.0) * 0.05)';
+function bend(material, lean = TREE) {
   material.onBeforeCompile = (sh) => {
     sh.uniforms.uBreeze = breeze;
     sh.vertexShader = 'uniform float uBreeze;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
-        float lean = sin(uBreeze * 1.3 + instanceMatrix[3].x * 9.0 + instanceMatrix[3].z * 7.0 + modelMatrix[3].x * 3.0);
-        transformed.x += transformed.y * lean * 0.05;
-        transformed.z += transformed.y * lean * 0.02;
+        vec3 root = instanceMatrix[3].xyz;
+        float lean = ${lean};
+        // the lean is the same way for every copy, whichever way each is turned
+        vec2 to = vec2(1.0, 0.4) * lean * transformed.y;
+        transformed.x += dot(to, normalize(instanceMatrix[0].xz));
+        transformed.z += dot(to, normalize(instanceMatrix[2].xz));
       #endif`);
   };
   return material;
@@ -41,18 +48,34 @@ function bend(material) {
 const PAINTED = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
 const LEAFY = bend(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
 const FROND = bend(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }));
+// wheat: both sides of a stalk catch the light alike
+const WHEAT = bend(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), WAVE);
+const bow = WHEAT.onBeforeCompile;
+WHEAT.onBeforeCompile = (sh) => {
+  bow(sh);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
+};
+WHEAT.customProgramCacheKey = () => 'wheat';
 const LEAFY_SHADOW = bend(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
 const LOOK = {
   fern: { m: FROND, flat: true }, dryBush: { m: FROND, flat: true },
+  wheat: { m: WHEAT, flat: true }, stubble: { m: WHEAT, flat: true }, fieldFlowers: { m: WHEAT, flat: true },
 };
 // everything that doesn't bend in the wind
-for (const n of ['log', 'mushrooms', ...Object.keys(mountains), ...Object.keys(hills)]) LOOK[n] = LOOK[n] || { m: PAINTED };
+for (const n of ['log', 'mushrooms', ...Object.keys(mountains), ...Object.keys(hills), ...Object.keys(fields)]) LOOK[n] = LOOK[n] || { m: PAINTED };
 
 // a stand-in for one copy: scenery() places it and rivers may move it, then plant() draws it
 export function sprout(name, tint) {
   const o = new THREE.Object3D();
   o.userData.model = name;
   o.userData.tint = tint;
+  return o;
+}
+
+// one copy of a model on its own, for something that moves (a windmill's sails)
+export function single(name) {
+  const o = new THREE.Mesh(geo(name), PAINTED);
+  o.castShadow = o.receiveShadow = true;
   return o;
 }
 

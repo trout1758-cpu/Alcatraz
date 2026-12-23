@@ -100,7 +100,7 @@ web/games/settlers/
   js/buildart.js               the pictures on the phone's action tiles and Build screen
   js/view/                     three.js island, pieces, camera, dice, overlay, sounds
   js/view/models.js            plants scenery made in Blender: one draw per model per tile, swaying on the graphics chip; settle() makes the ground swell up to meet the hills
-  js/view/models/*.js          the forest's, mountains' and brick hills' models, made by tools/settlers/scenery/<tile>.py
+  js/view/models/*.js          the forest's, mountains', brick hills' and wheat fields' models, made by tools/settlers/scenery/<tile>.py
   js/view/grain.js             the painted-wood texture on every playing piece
   js/view/realm.js             Cities & Knights' pieces: knights, walls, metropolises, merchant, longship
   js/view/cutscene.js          the cutscenes (incl. Seafarers' discovery and pirate): borrows the camera, holds the CPUs, tap to skip
@@ -113,6 +113,6 @@ web/games/settlers/
 
 After changing a piece's model, its texture or the player colors, run `node tools/settlers/piece-pictures.js` (needs Playwright) to take the pictures again.
 
-The forest's, mountains' and brick hills' scenery is modelled by script in Blender. After changing `forest.py`, `mountains.py` or `hills.py` in `tools/settlers/scenery/`, run `pip install bpy` once and then that script with Python to rebuild its models. `kit.py` beside it holds the shared parts (shapes, painting with baked soft shadow, export) for the next tiles.
+The forest's, mountains', brick hills' and wheat fields' scenery is modelled by script in Blender. After changing `forest.py`, `mountains.py`, `hills.py` or `fields.py` in `tools/settlers/scenery/`, run `pip install bpy` once and then that script with Python to rebuild its models. `kit.py` beside it holds the shared parts (shapes, painting with baked soft shadow, export) for the next tiles.
 
 Run the tests with `node --test test/*/*.test.js`.

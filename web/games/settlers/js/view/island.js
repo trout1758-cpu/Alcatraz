@@ -4,7 +4,7 @@
 // Traders & Barbarians boxes: rivers, the lake, fishing grounds and the caravans' camp.
 import * as THREE from '../vendor/three.module.min.js';
 import { toWorld, SEA_Y } from './world.js';
-import { sprout, plant, settle, breeze } from './models.js';
+import { sprout, plant, settle, single, breeze } from './models.js';
 
 export const TILE_H = 0.22;   // how tall a tile stands
 const R = 0.985;              // the cream frame's radius (frames meet their neighbours)
@@ -27,7 +27,7 @@ const TERRAIN = {
 const PAINT = {
   forest: { base: '#5f8a34', spots: ['#6f9a3c', '#4c7a2c', '#87983f', '#557f30'], n: 90, size: 512, leaves: true },
   pasture: { base: '#8cc65a', spots: ['#9ad466', '#7cb94f', '#a6d873'], n: 70 },
-  fields: { base: '#d9b54a', spots: ['#e6c45a', '#c9a23c', '#a8913f'], n: 50 },
+  fields: { base: '#a5793a', spots: ['#b28745', '#946a30', '#8f7a3a'], n: 70, size: 512, straw: true },
   hills: { base: '#b4613a', spots: ['#c47347', '#a35433', '#94492d', '#a8753f'], n: 80, size: 512, clay: true },
   mountains: { base: '#7c7f80', spots: ['#8e9293', '#6c7072', '#84827c'], n: 70, size: 512, stones: true },
   desert: { base: '#e6a75a', spots: ['#f0bd72', '#d8924a'], n: 20, swirl: true },
@@ -92,6 +92,16 @@ function groundTexture(kind) {
       const px = rnd() * 256, py = rnd() * 256;
       x.globalAlpha = 0.6; x.strokeStyle = i % 2 ? '#a89a48' : '#8a8a3c'; x.lineWidth = 0.7;
       for (let k = 0; k < 6; k++) { const a = rnd() * 6.28; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * 3.4, py + Math.sin(a) * 3.4); x.stroke(); }
+    }
+  }
+  if (P.straw) {
+    // tilled soil strewn with straw
+    for (let i = 0; i < 1500; i++) {
+      const px = rnd() * 256, py = rnd() * 256, a = rnd() * 6.28, l = 1.5 + rnd() * 3.5;
+      x.globalAlpha = 0.35 + rnd() * 0.45;
+      x.strokeStyle = ['#8a6428', '#e8cd78', '#f2dc94', '#7d8a38', '#d8b554'][(rnd() * 5) | 0];
+      x.lineWidth = 0.5 + rnd() * 0.5;
+      x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); x.stroke();
     }
   }
   if (P.stones) {
@@ -189,14 +199,12 @@ const GEO = {
   block: new THREE.CylinderGeometry(0.075, 0.09, 0.09, 6),
   tuft: new THREE.ConeGeometry(0.018, 0.05, 4),
   head: new THREE.BoxGeometry(0.05, 0.05, 0.06),
-  wheat: new THREE.BoxGeometry(0.035, 0.12, 0.5),
   mound: new THREE.SphereGeometry(0.16, 7, 5),
   token: new THREE.CylinderGeometry(0.33, 0.33, 0.04, 24),
   post: new THREE.CylinderGeometry(0.02, 0.02, 0.18, 5),
   leg: new THREE.BoxGeometry(0.022, 0.05, 0.022),
   flower: new THREE.SphereGeometry(0.018, 5, 4),
   rail: new THREE.BoxGeometry(0.32, 0.018, 0.018),
-  bale: (() => { const b = new THREE.CylinderGeometry(0.055, 0.055, 0.11, 10); b.rotateZ(Math.PI / 2); return b; })(),
   pit: (() => { const c = new THREE.CircleGeometry(0.15, 10); c.rotateX(-Math.PI / 2); return c; })(),
   weed: new THREE.IcosahedronGeometry(0.045, 0),
   nugget: new THREE.IcosahedronGeometry(0.03, 0),
@@ -314,6 +322,13 @@ function spot(rnd, minR = 0.4, maxR = 0.68) {
   return [Math.cos(a) * r, Math.sin(a) * r];
 }
 
+// a windmill's sails sit on its axle, HUB in fields.py
+function hang(sails) {
+  const { position: p, rotation: r } = sails.userData.mill;
+  sails.position.set(p.x + Math.sin(r.y) * 0.062, p.y + 0.262, p.z + Math.cos(r.y) * 0.062);
+  sails.rotation.y = r.y;
+}
+
 function scenery(kind, rnd, top, movers, smoke) {
   const g = new THREE.Group();
   const add = (o, x, z, y = 0) => { o.position.set(x, top + y, z); g.add(o); return o; };
@@ -382,14 +397,48 @@ function scenery(kind, rnd, top, movers, smoke) {
     fence.rotation.y = Math.atan2(fx, fz) + Math.PI / 2;
     add(fence, fx, fz);
   } else if (kind === 'fields') {
-    // rows either side of the token, shorter toward the hex's edge, and a couple of hay bales
-    for (const x of [-0.6, -0.48, -0.36, 0.36, 0.48, 0.6]) {
-      const row = add(mesh(GEO.wheat, mat('#d8a92a')), x, 0, 0.05);
-      row.scale.z = 2.2 - Math.abs(x) * 2;
-      movers.push({ kind: 'ripple', o: row, phase: x * 8 });
+    // a windmill on a rise, standing wheat in long rows, and one side already cut: stubble
+    // with sheaves, bales and a hay cart. A scarecrow keeps watch.
+    const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
+    const way = rnd() < 0.5 ? 1 : -1, wa = -Math.PI / 2 + (rnd() - 0.5) * 0.5, ca = Math.PI / 2 + way * 0.55;
+    const [wx, wz] = at(wa, 0.54);
+    const mill = set('windmill', wx, wz, 1);
+    mill.rotation.y = Math.atan2(-wx, -wz) + (rnd() - 0.5) * 0.5;
+    const turning = single('sails');
+    turning.rotation.order = 'YXZ'; // spins about its own axle, whichever way the mill faces
+    turning.userData.mill = mill;
+    hang(turning);
+    g.add(turning);
+    movers.push({ kind: 'mill', o: turning, phase: rnd() * 6, speed: 0.45 + rnd() * 0.25 });
+    // what stands among the crop, each in a clearing of its own: [x, z, clear radius]
+    const clear = [[wx, wz, 0.125]];
+    const stand = (name, a, r, size, gap) => { const [x, z] = at(a, r); clear.push([x, z, gap]); return set(name, x, z, size); };
+    // (all of it clear of where the robber, raiders and merchant stand)
+    stand('hayCart', ca, 0.55, 1, 0.1).rotation.y = -ca + (rnd() - 0.5) * 0.8;
+    stand('bale', ca - way * 0.36, 0.62, 1, 0.07);
+    stand('bale', ca + way * 0.33, 0.62, 0.95, 0.07);
+    stand('stook', ca + way * 0.62, 0.62, 1, 0.06);
+    stand('stook', ca + way * 0.42, 0.45, 0.95, 0.06);
+    const [sx, sz] = at(wa - way * 0.78, 0.57);
+    clear.push([sx, sz, 0.05]);
+    set('scarecrow', sx, sz, 1.1).rotation.y = Math.atan2(sx, sz) + (rnd() - 0.5) * 0.6;
+    const along = rnd() * Math.PI, ux = Math.cos(along), uz = Math.sin(along);
+    for (let row = -14; row <= 14; row++) {
+      if ((row + 15) % 6 === 0) continue; // a way through for the farmer
+      for (let k = -8; k <= 8; k++) {
+        const u = k * 0.1 + (row % 2) * 0.05 + (rnd() - 0.5) * 0.015, v = row * 0.052 + Math.sin(u * 4) * 0.02;
+        const x = ux * u - uz * v, z = uz * u + ux * v;
+        if (inTile(x, z) > 0.695 || Math.hypot(x, z) < 0.375 || clear.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r)) continue;
+        const off = Math.atan2(z, x) - ca - way * 0.12, cut = Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.82;
+        const o = set(cut ? 'stubble' : 'wheat', x, z, 1);
+        o.rotation.y = -along + (rnd() < 0.5 ? Math.PI : 0) + (rnd() - 0.5) * 0.12;
+        o.scale.y = 0.88 + rnd() * 0.24;
+      }
     }
-    add(mesh(GEO.bale, mat('#e9cf72')), 0, 0.5, 0.055).rotation.y = rnd() * 3;
-    add(mesh(GEO.bale, mat('#e2c35f')), 0.12, 0.56, 0.055).rotation.y = rnd() * 3;
+    for (let i = 0; i < 9; i++) {
+      const [x, z] = spot(rnd, 0.4, 0.7);
+      if (!clear.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r)) set('fieldFlowers', x, z, 0.9 + rnd() * 0.4).scale.y *= 1.25;
+    }
   } else if (kind === 'hills') {
     // clay hills along one side, and a brickworks across the token from them: a kiln that
     // smokes, the pit the clay comes from, and bricks drying under a roof
@@ -714,20 +763,22 @@ export function buildIsland(world, board, fx = null) {
     };
     const grazing = new Set(movers.slice(wasMovers).filter((m) => m.kind === 'graze').map((m) => m.o));
     const gap = ['mountains', 'hills'].includes(board.terrain[tile.userData.hex]) ? 0.2 : 0.15;
-    const WORKS = ['kiln', 'clayPit', 'dryingShed'], stood = [];
+    const CROP = ['wheat', 'stubble', 'fieldFlowers'];
+    // the room each building and farm piece needs round it
+    const ROOM = { windmill: 0.12, hayCart: 0.1, bale: 0.07, stook: 0.06, scarecrow: 0.05, kiln: 0.12, clayPit: 0.12, dryingShed: 0.12 }, stood = [];
     for (const o of group.children.slice()) {
       if (grazing.has(o)) continue;
-      if (o.geometry === GEO.wheat) {
-        // a row of wheat is long: it goes if the river runs anywhere through it
-        const half = 0.25 * o.scale.z;
-        if ([-1, -0.5, 0, 0.5, 1].some((k) => near(o.position.x, k * half) < 0.13)) group.remove(o);
+      if (o.userData.mill) { if (o.userData.mill.parent) hang(o); else group.remove(o); continue; }
+      if (CROP.includes(o.userData.model)) {
+        // the crop isn't moved: it just isn't sown in the river, or where something now stands
+        if (near(o.position.x, o.position.z) < 0.115 || stood.some((q) => Math.hypot(q.x - o.position.x, q.z - o.position.z) < q.room)) group.remove(o);
         continue;
       }
       const p = clear(o.position.x, o.position.z, o.userData.model === 'log' ? 0.21 : gap);
-      // a building moved onto another one is left out
-      const works = WORKS.includes(o.userData.model);
-      if (!p || (works && p.d && stood.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 0.24))) { group.remove(o); continue; }
-      if (works) stood.push(p);
+      // one moved onto another is left out
+      const room = ROOM[o.userData.model];
+      if (!p || (room && stood.some((q) => (p.d || q.d) && Math.hypot(q.x - p.x, q.z - p.z) < q.room + room))) { group.remove(o); continue; }
+      if (room) stood.push({ ...p, room });
       o.position.x = p.x; o.position.z = p.z; o.rotation.y -= p.d;
     }
     for (const v of smoke.slice(wasSmoke)) { const p = clear(v.x, v.z, gap); if (p) { v.x = p.x; v.z = p.z; } }
@@ -1041,7 +1092,7 @@ export function buildIsland(world, board, fx = null) {
         continue;
       }
       if (m.kind === 'sway') m.o.rotation.z = Math.sin(t * 1.3 + m.phase) * 0.05;
-      else if (m.kind === 'ripple') m.o.rotation.x = Math.sin(t * 1.6 + m.phase * 0.5) * 0.06;
+      else if (m.kind === 'mill') m.o.rotation.z = -m.phase - t * m.speed;
       else if (m.kind === 'graze') {
         const a = m.phase + t * m.speed;
         m.o.position.x = Math.cos(a) * m.r;

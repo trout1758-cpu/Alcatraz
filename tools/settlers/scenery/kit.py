@@ -192,11 +192,12 @@ class Model:
     def __init__(self, name):
         self.name, self.parts = name, []
 
-    def add(self, o, paint, smooth=True):
+    def add(self, o, paint, smooth=True, up=0.0):
         """paint(point, normal, shade, number) gives a vertex its colour; shade is 0 (deep in a
         crease) to 1 (open to the sky). smooth: True, False (every face flat), or an angle
-        in degrees: faces that meet more sharply than that keep a crisp edge, like cut stone."""
-        self.parts.append((o, paint, smooth))
+        in degrees: faces that meet more sharply than that keep a crisp edge, like cut stone.
+        up: turns every normal this far toward the sky, so thin leaves catch an even light."""
+        self.parts.append((o, paint, smooth, up))
         return o
 
     def data(self, rays=48, reach=0.12, ground=True):
@@ -229,9 +230,9 @@ class Model:
                 lit += w * (1 if gone is None else (gone / reach) ** 1.5 * 0.7)
             return max(0.0, lit / total)
 
-        for o, paint, smooth in self.parts:
+        for o, paint, smooth, up in self.parts:
             me = o.data
-            base = len(P)
+            base = first = len(P)
             if smooth is not True and smooth is not False:
                 near = [[] for _ in me.vertices]
                 for t in me.loop_triangles:
@@ -259,6 +260,9 @@ class Model:
                         I.append(len(P))
                         co = me.vertices[i].co
                         P.append(co[:]); N.append(t.normal[:]); C.append(paint(co, t.normal, shade(co, t.normal), i))
+            if up:
+                for k in range(first, len(N)):
+                    N[k] = (Vector(N[k]) * (1 - up) + Vector((0, 0, up)))[:]
         return np.array(P), np.array(N), np.clip(np.array(C), 0, 1), np.array(I)
 
 
