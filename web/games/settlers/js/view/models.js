@@ -7,8 +7,9 @@ import forest from './models/forest.js';
 import mountains from './models/mountains.js';
 import hills from './models/hills.js';
 import fields from './models/fields.js';
+import pasture from './models/pasture.js';
 
-const MODELS = { ...forest, ...mountains, ...hills, ...fields };
+const MODELS = { ...forest, ...mountains, ...hills, ...fields, ...pasture };
 
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
 
@@ -48,21 +49,26 @@ function bend(material, lean = TREE) {
 const PAINTED = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
 const LEAFY = bend(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
 const FROND = bend(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }));
-// wheat: both sides of a stalk catch the light alike
-const WHEAT = bend(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), WAVE);
-const bow = WHEAT.onBeforeCompile;
-WHEAT.onBeforeCompile = (sh) => {
-  bow(sh);
-  sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
-};
-WHEAT.customProgramCacheKey = () => 'wheat';
+// wheat and grass: both sides of a blade catch the light alike
+function blades(lean, key) {
+  const m = bend(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), lean);
+  const bow = m.onBeforeCompile;
+  m.onBeforeCompile = (sh) => {
+    bow(sh);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
+  };
+  m.customProgramCacheKey = () => key;
+  return m;
+}
+const WHEAT = blades(WAVE, 'wheat'), GRASS = blades(TREE, 'grass');
 const LEAFY_SHADOW = bend(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
 const LOOK = {
   fern: { m: FROND, flat: true }, dryBush: { m: FROND, flat: true },
+  grassTuft: { m: GRASS, flat: true }, daisies: { m: GRASS, flat: true },
   wheat: { m: WHEAT, flat: true }, stubble: { m: WHEAT, flat: true },
 };
 // everything that doesn't bend in the wind
-for (const n of ['log', 'mushrooms', ...Object.keys(mountains), ...Object.keys(hills), ...Object.keys(fields)]) LOOK[n] = LOOK[n] || { m: PAINTED };
+for (const n of ['log', 'mushrooms', ...Object.keys(mountains), ...Object.keys(hills), ...Object.keys(fields), ...Object.keys(pasture)]) LOOK[n] = LOOK[n] || { m: PAINTED };
 
 // a stand-in for one copy: scenery() places it and rivers may move it, then plant() draws it
 export function sprout(name, tint) {
@@ -119,6 +125,8 @@ const LAND = {
   mine: { rise: 0.012, round: [[0, -0.06, 0.09]] },
   hillBig: { rise: 0.05, round: [[0, 0, 0.18], [0.14, -0.03, 0.13], [-0.13, 0.02, 0.12]] },
   hillTwin: { rise: 0.045, round: [[-0.07, 0, 0.155], [0.1, -0.02, 0.13]] },
+  // nothing but the swell itself: a grassy knoll
+  knoll: { rise: 0.085, round: [[0, 0, 0.03]] },
   hillLow: { rise: 0.026, round: [[0, 0, 0.12], [0.09, -0.02, 0.08]] },
 };
 const soft = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -126,6 +134,7 @@ const soft = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))
 // Settles a tile's hills and crags into its ground, before plant(). The ground swells up to
 // meet them, they become one mesh draped over it and cut off cleanly at the token and the
 // slab's sides, and whatever stands on the swell is lifted with it.
+// group.userData.rise(x, z) then tells how far the ground is lifted there.
 // slab: the slab's corner radius. token: the token's radius. dry(x, z): distance to the
 // nearest river. Returns the meshes made (added to the group), or none on a flat tile.
 export function settle(group, top, material, { slab, token, dry }) {
@@ -150,12 +159,14 @@ export function settle(group, top, material, { slab, token, dry }) {
   };
 
   // the hills, in one piece
-  const geosIn = land.map((o) => geo(o.userData.model));
+  const solid = land.filter((o) => MODELS[o.userData.model]);
+  const geosIn = solid.map((o) => geo(o.userData.model));
   const total = geosIn.reduce((n, g) => n + g.attributes.position.count, 0);
   const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), col = new Float32Array(total * 3), idx = [];
   const p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   let at = 0;
-  land.forEach((o, i) => {
+  land.forEach((o) => group.remove(o));
+  solid.forEach((o, i) => {
     const g = geosIn[i], { position, normal, color } = g.attributes;
     const sink = o.userData.model === 'mine' ? 0.003 : -0.005; // a hill's thin edge goes just under the ground, the mine's rails don't
     o.updateMatrix();
@@ -170,7 +181,6 @@ export function settle(group, top, material, { slab, token, dry }) {
       p.fromBufferAttribute(normal, k).applyAxisAngle(up, o.rotation.y).toArray(nor, at * 3);
       col.set([color.getX(k), color.getY(k), color.getZ(k)], at * 3);
     }
-    group.remove(o);
   });
   const hills = new THREE.BufferGeometry();
   hills.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -202,8 +212,9 @@ export function settle(group, top, material, { slab, token, dry }) {
   ground.computeVertexNormals();
 
   for (const o of group.children) o.position.y += height(o.position.x, o.position.z);
-  const made = [new THREE.Mesh(hills, PAINTED), new THREE.Mesh(ground, material)];
-  made[0].castShadow = true;
+  group.userData.rise = height;
+  const made = [new THREE.Mesh(ground, material)];
+  if (solid.length) { made.unshift(new THREE.Mesh(hills, PAINTED)); made[0].castShadow = true; }
   for (const m of made) { m.receiveShadow = true; group.add(m); }
   return made;
 }

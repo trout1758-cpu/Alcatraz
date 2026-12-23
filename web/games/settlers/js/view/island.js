@@ -26,7 +26,7 @@ const TERRAIN = {
 // dune streaks. Drawn once per terrain and shared.
 const PAINT = {
   forest: { base: '#5f8a34', spots: ['#6f9a3c', '#4c7a2c', '#87983f', '#557f30'], n: 90, size: 512, leaves: true },
-  pasture: { base: '#8cc65a', spots: ['#9ad466', '#7cb94f', '#a6d873'], n: 70 },
+  pasture: { base: '#7eae48', spots: ['#8cbb52', '#6f9f3e', '#9cc25e', '#86a848'], n: 90, size: 512, grass: true },
   fields: { base: '#a5793a', spots: ['#b28745', '#946a30', '#8f7a3a'], n: 70, size: 512, straw: true },
   hills: { base: '#b4613a', spots: ['#c47347', '#a35433', '#94492d', '#a8753f'], n: 80, size: 512, clay: true },
   mountains: { base: '#7c7f80', spots: ['#8e9293', '#6c7072', '#84827c'], n: 70, size: 512, stones: true },
@@ -92,6 +92,16 @@ function groundTexture(kind) {
       const px = rnd() * 256, py = rnd() * 256;
       x.globalAlpha = 0.6; x.strokeStyle = i % 2 ? '#a89a48' : '#8a8a3c'; x.lineWidth = 0.7;
       for (let k = 0; k < 6; k++) { const a = rnd() * 6.28; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * 3.4, py + Math.sin(a) * 3.4); x.stroke(); }
+    }
+  }
+  if (P.grass) {
+    // short brushed blades, light over dark
+    for (let i = 0; i < 5200; i++) {
+      const px = rnd() * 256, py = rnd() * 256, a = -1.57 + (rnd() - 0.5) * 1.6, l = 1.5 + rnd() * 3;
+      x.globalAlpha = 0.25 + rnd() * 0.4;
+      x.strokeStyle = ['#55812f', '#648f38', '#a3c964', '#b9d87a', '#8fb450'][(rnd() * 5) | 0];
+      x.lineWidth = 0.4 + rnd() * 0.6;
+      x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); x.stroke();
     }
   }
   if (P.straw) {
@@ -194,17 +204,11 @@ const GEO = {
   frame: new THREE.CylinderGeometry(R, R, FRAME_H, 6),
   groove: (() => { const t = new THREE.TorusGeometry(R - 0.06, 0.008, 3, 6); t.rotateX(Math.PI / 2); t.rotateY(Math.PI / 2); return t; })(),
   slab: new THREE.CylinderGeometry(SLAB, SLAB, TILE_H, 6),
-  blob: new THREE.IcosahedronGeometry(0.075, 1),
   stone: new THREE.DodecahedronGeometry(0.06, 0),
   block: new THREE.CylinderGeometry(0.075, 0.09, 0.09, 6),
   tuft: new THREE.ConeGeometry(0.018, 0.05, 4),
-  head: new THREE.BoxGeometry(0.05, 0.05, 0.06),
-  mound: new THREE.SphereGeometry(0.16, 7, 5),
   token: new THREE.CylinderGeometry(0.33, 0.33, 0.04, 24),
   post: new THREE.CylinderGeometry(0.02, 0.02, 0.18, 5),
-  leg: new THREE.BoxGeometry(0.022, 0.05, 0.022),
-  flower: new THREE.SphereGeometry(0.018, 5, 4),
-  rail: new THREE.BoxGeometry(0.32, 0.018, 0.018),
   pit: (() => { const c = new THREE.CircleGeometry(0.15, 10); c.rotateX(-Math.PI / 2); return c; })(),
   weed: new THREE.IcosahedronGeometry(0.045, 0),
   nugget: new THREE.IcosahedronGeometry(0.03, 0),
@@ -370,32 +374,43 @@ function scenery(kind, rnd, top, movers, smoke) {
       for (let i = 0; i < n; i++) { const p = room(r, 0.37, edge); if (p) set(name, p.x, p.z, 0.75 + rnd() * 0.45); }
     }
   } else if (kind === 'pasture') {
-    for (let i = 0; i < 3; i++) {
-      const sheep = new THREE.Group();
-      // a fluffy body of wool puffs
-      for (const [bx, by, bz, bs] of [[0, 0.06, -0.035, 0.75], [0, 0.065, 0.025, 0.8], [0.025, 0.08, 0, 0.55], [-0.025, 0.08, 0, 0.55]]) {
-        const puff = mesh(GEO.blob, mat('#f4f1e8')); puff.position.set(bx, by, bz); puff.scale.setScalar(bs); sheep.add(puff);
+    // rolling grass, a dry stone wall with a gate along two sides, a shelter and a trough,
+    // and a small flock grazing its way about
+    const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
+    const way = rnd() < 0.5 ? 1 : -1;
+    // the wall follows the slab's two far sides, meeting at the far corner
+    for (const side of [-1, 1]) {
+      const n = -Math.PI / 2 + side * Math.PI / 6, nx = Math.cos(n), nz = Math.sin(n), tx = -nz * side, tz = nx * side;
+      for (let k = 0; k < 6; k++) {
+        const u = 0.33 - k * 0.119; // along the side, from the open end to the corner
+        const o = set(side === way && k === 2 ? 'fieldGate' : 'stoneWall', nx * 0.69 + tx * u, nz * 0.69 + tz * u, 1);
+        o.rotation.y = -Math.atan2(tz, tx) + (o.userData.model === 'stoneWall' && rnd() < 0.5 ? Math.PI : 0);
+        o.userData.wall = true;
       }
-      const head = mesh(GEO.head, mat('#2e2a26'));
-      head.position.set(0, 0.075, 0.085);
-      sheep.add(head);
-      for (const [lx, lz] of [[-0.035, -0.05], [0.035, -0.05], [-0.035, 0.05], [0.035, 0.05]]) {
-        const leg = mesh(GEO.leg, mat('#2e2a26'), false); leg.position.set(lx, 0.012, lz); sheep.add(leg);
-      }
-      sheep.position.y = top;
-      g.add(sheep);
-      movers.push({ kind: 'graze', o: sheep, top, phase: rnd() * 6, r: 0.42 + rnd() * 0.22, speed: 0.08 + rnd() * 0.06 });
     }
-    for (let i = 0; i < 4; i++) { const [x, z] = spot(rnd, 0.3, 0.7); add(mesh(GEO.mound, mat('#79b84f')), x, z, -0.12).scale.set(0.6, 0.35, 0.6); }
-    const petals = ['#ffffff', '#ffd94a', '#f28cb1', '#b79cff'];
-    for (let i = 0; i < 14; i++) { const [x, z] = spot(rnd, 0.32, 0.78); add(mesh(GEO.flower, mat(petals[i % 4]), false), x, z, 0.012); }
-    // a bit of fence near the edge
-    const [fx, fz] = spot(rnd, 0.62, 0.66);
-    const fence = new THREE.Group();
-    for (const px of [-0.15, 0, 0.15]) { const p = mesh(GEO.post, mat('#8a6239')); p.scale.set(0.8, 0.45, 0.8); p.position.set(px, 0.04, 0); fence.add(p); }
-    for (const ry of [0.03, 0.065]) { const r = mesh(GEO.rail, mat('#a07445')); r.position.y = ry; fence.add(r); }
-    fence.rotation.y = Math.atan2(fx, fz) + Math.PI / 2;
-    add(fence, fx, fz);
+    const taken = [];
+    const stand = (name, a, r, size, gap) => { const [x, z] = at(a, r); taken.push([x, z, gap]); return set(name, x, z, size); };
+    const hut = stand('shelter', -Math.PI / 2 - way * 0.12, 0.54, 1, 0.14);
+    hut.rotation.y = Math.atan2(-hut.position.x, -hut.position.z) + way * 0.5;
+    const ta = Math.PI / 2 + way * 0.95;
+    stand('trough', ta, 0.58, 1, 0.08).rotation.y = -ta + Math.PI / 2 + (rnd() - 0.5) * 0.5;
+    stand('leafyRound', Math.PI / 2 - way * 0.72, 0.62, 0.62, 0.06);
+    for (const [a, r] of [[-way * 0.2, 0.55], [Math.PI / 2 + way * 0.25, 0.57], [Math.PI + way * 0.25, 0.54]]) set('knoll', ...at(a + (rnd() - 0.5) * 0.2, r), 0.8 + rnd() * 0.4);
+    // each sheep keeps to a stretch of its own; the lamb stays by its mother
+    const flock = [[Math.PI / 2 - way * 2.02, 0.53, 1], [Math.PI / 2 - way * 0.05, 0.47, 1], [Math.PI / 2 + way * 1.69, 0.58, 0.94]];
+    flock.push([flock[1][0] + way * 0.05, 0.63, 0.6]);
+    flock.forEach(([a, r, size], i) => {
+      const o = new THREE.Group(), body = single('sheep'), head = single('sheepHead');
+      head.position.set(0, 0.088, 0.062); // NECK in pasture.py
+      o.add(body, head);
+      o.scale.setScalar(size);
+      add(o, ...at(a, r));
+      movers.push({ kind: 'graze', o, head, top, at: a, r, swing: 0.2, phase: i === 3 ? movers[movers.length - 2].phase - 0.35 : rnd() * 6.28, speed: 0.13 + (i % 3) * 0.02 });
+    });
+    movers[movers.length - 1].speed = movers[movers.length - 3].speed;
+    const free = (x, z) => inTile(x, z) < 0.71 && taken.every(([tx, tz, r]) => Math.hypot(tx - x, tz - z) > r);
+    for (let i = 0; i < 70; i++) { const [x, z] = spot(rnd, 0.35, 0.78); if (free(x, z)) set('grassTuft', x, z, 0.7 + rnd() * 0.6); }
+    for (let i = 0; i < 9; i++) { const [x, z] = spot(rnd, 0.37, 0.7); if (free(x, z)) set('daisies', x, z, 0.9 + rnd() * 0.4); }
   } else if (kind === 'fields') {
     // a windmill on a rise, standing wheat in long rows, and one side already cut: stubble
     // with sheaves, bales and a hay cart. A scarecrow keeps watch.
@@ -748,26 +763,26 @@ export function buildIsland(world, board, fx = null) {
   function layStream(tile, group, s, wasMovers, wasSmoke) {
     const near = (x, z) => Math.min(...s.pts.map((p) => Math.hypot(p.x - x, p.z - z)));
     // turn a spot round the token until it is clear of the water
-    const clear = (x, z, gap) => {
+    const clear = (x, z, gap, free = () => true) => {
       const r = Math.hypot(x, z), a = Math.atan2(z, x);
       for (let k = 0; k < 36; k++) {
         const d = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.175;
         const p = [Math.cos(a + d) * r, Math.sin(a + d) * r];
-        if (near(...p) > gap) return { x: p[0], z: p[1], d };
+        if (near(...p) > gap && free(...p)) return { x: p[0], z: p[1], d };
       }
       return null;
     };
     const grazing = new Set(movers.slice(wasMovers).filter((m) => m.kind === 'graze').map((m) => m.o));
     const gap = ['mountains', 'hills'].includes(board.terrain[tile.userData.hex]) ? 0.2 : 0.15;
-    const CROP = ['wheat', 'stubble'];
+    const CROP = ['wheat', 'stubble', 'grassTuft', 'stoneWall', 'fieldGate'];
     // the room each building and farm piece needs round it
-    const ROOM = { windmill: 0.12, hayCart: 0.1, bale: 0.07, stook: 0.06, scarecrow: 0.05, kiln: 0.12, clayPit: 0.12, dryingShed: 0.12 }, stood = [];
+    const ROOM = { windmill: 0.12, hayCart: 0.1, bale: 0.07, stook: 0.06, scarecrow: 0.05, kiln: 0.12, clayPit: 0.12, dryingShed: 0.12, shelter: 0.12, trough: 0.07 }, stood = [];
     for (const o of group.children.slice()) {
       if (grazing.has(o)) continue;
       if (o.userData.mill) { if (o.userData.mill.parent) hang(o); else group.remove(o); continue; }
       if (CROP.includes(o.userData.model)) {
-        // the crop isn't moved: it just isn't sown in the river, or where something now stands
-        if (near(o.position.x, o.position.z) < 0.115 || stood.some((q) => Math.hypot(q.x - o.position.x, q.z - o.position.z) < q.room)) group.remove(o);
+        // crops, grass and walls aren't moved: there are just none in the river, or where something now stands
+        if (near(o.position.x, o.position.z) < 0.115 || (!o.userData.wall && stood.some((q) => Math.hypot(q.x - o.position.x, q.z - o.position.z) < q.room))) group.remove(o);
         continue;
       }
       const p = clear(o.position.x, o.position.z, o.userData.model === 'log' ? 0.21 : gap);
@@ -775,15 +790,19 @@ export function buildIsland(world, board, fx = null) {
       const room = ROOM[o.userData.model];
       if (!p || (room && stood.some((q) => (p.d || q.d) && Math.hypot(q.x - p.x, q.z - p.z) < q.room + room))) { group.remove(o); continue; }
       if (room) stood.push({ ...p, room });
+      else if (o.userData.model === 'leafyRound') stood.push({ ...p, room: 0.05 }); // sheep go round a tree
       o.position.x = p.x; o.position.z = p.z; o.rotation.y -= p.d;
     }
     for (const v of smoke.slice(wasSmoke)) { const p = clear(v.x, v.z, gap); if (p) { v.x = p.x; v.z = p.z; } }
     // sheep keep to one bank
     for (const m of movers.slice(wasMovers)) {
       if (m.kind !== 'graze') continue;
-      const p = clear(Math.cos(m.phase) * m.r, Math.sin(m.phase) * m.r, 0.26);
+      const lamb = m.o.scale.x < 0.7;
+      const p = clear(Math.cos(m.at) * m.r, Math.sin(m.at) * m.r, 0.2, (x, z) => lamb || stood.every((q) => Math.hypot(q.x - x, q.z - z) > q.room + 0.1));
       if (!p) { group.remove(m.o); continue; }
-      m.kind = 'linger'; m.at = Math.atan2(p.z, p.x);
+      m.swing = 0.12; m.at = Math.atan2(p.z, p.x);
+      m.o.position.x = p.x; m.o.position.z = p.z;
+      stood.push({ ...p, room: lamb ? 0 : 0.1 });
     }
     const last = s.pts[s.pts.length - 1];
     const pts = s.pts.slice();
@@ -842,6 +861,7 @@ export function buildIsland(world, board, fx = null) {
     const s = streams.get(h.id);
     const dry = (x, z) => (s ? Math.min(...s.pts.map((p) => Math.hypot(p.x - x, p.z - z))) : 9);
     for (const m of settle(land, TILE_H - 0.05, groundMat(kind), { slab: SLAB, token: 0.33, dry })) keep(m.geometry);
+    for (const m of movers.slice(moversBefore)) m.rise = land.userData.rise;
     plant(land).forEach(keep);
     if (board.camp === h.id) camp(tile);
     if (kind === 'lake') {
@@ -1081,20 +1101,17 @@ export function buildIsland(world, board, fx = null) {
         if (a < 1) { m.o.position.y = m.base - 0.03 + Math.sin(a * Math.PI) * m.high; m.o.rotation.set(0, m.turn, (0.5 - a) * 2); }
         continue;
       }
-      if (m.kind === 'linger') {
-        const a = m.at + Math.sin(t * 0.25 + m.phase) * 0.16;
-        m.o.position.set(Math.cos(a) * m.r, m.top, Math.sin(a) * m.r);
-        m.o.rotation.y = -a + (Math.cos(t * 0.25 + m.phase) > 0 ? 0 : Math.PI);
-        continue;
-      }
       if (m.kind === 'sway') m.o.rotation.z = Math.sin(t * 1.3 + m.phase) * 0.05;
       else if (m.kind === 'mill') m.o.rotation.z = -m.phase - t * m.speed;
       else if (m.kind === 'graze') {
-        const a = m.phase + t * m.speed;
-        m.o.position.x = Math.cos(a) * m.r;
-        m.o.position.z = Math.sin(a) * m.r;
-        m.o.rotation.y = -a;
-        m.o.position.y = m.top + Math.abs(Math.sin(t * 7 + m.phase)) * 0.012; // a little trot
+        // amble to one end of its stretch, stop there with its head down, turn and amble back
+        const q = t * m.speed + m.phase, c = Math.cos(q), far = Math.sin(q) > 0;
+        const a = m.at + Math.max(-1, Math.min(1, Math.sin(q) * 1.5)) * m.swing;
+        const walking = Math.min(1, Math.max(0, (Math.abs(c) - 0.72) * 12)), turned = Math.min(1, Math.max(0, 0.5 - c * (far ? 2.5 : -2.5)));
+        const x = Math.cos(a) * m.r, z = Math.sin(a) * m.r;
+        m.o.position.set(x, m.top + (m.rise ? m.rise(x, z) : 0) + walking * Math.abs(Math.sin(t * 5 + m.phase)) * 0.005, z);
+        m.o.rotation.y = -a + Math.PI * (turned * turned * (3 - 2 * turned) + (far ? 0 : 1));
+        m.head.rotation.x = (1 - walking) * Math.min(1, Math.abs(Math.abs(c) - 0.36) * 8) * (0.95 + Math.sin(t * 3 + m.phase) * 0.08);
       } else if (m.kind === 'roll') {
         // across the tile now and then, tumbling
         const c = (t * 0.09 + m.phase) % 1;
