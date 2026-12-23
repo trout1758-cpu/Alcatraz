@@ -5,7 +5,7 @@ changed and shared freely. None requires credit except FluidR3, whose license is
 
 **Recordings from Freesound, CC0 1.0 (public domain)**
 
-- Boots on floorboards (the body of every wooden knock): conleec, freesound.org/people/conleec/sounds/148466
+- Boots on floorboards (under the bigger wooden knocks): conleec, freesound.org/people/conleec/sounds/148466
 - Forest birds: Nox_Sound, freesound.org/people/Nox_Sound/sounds/570492
 - Stream (ships): Nox_Sound, freesound.org/people/Nox_Sound/sounds/548373
 - Heavy thud on dirt: leonelmail, freesound.org/people/leonelmail/sounds/504626
@@ -15,10 +15,19 @@ changed and shared freely. None requires credit except FluidR3, whose license is
 - Fire crackles: ahriik, freesound.org/people/ahriik/sounds/508110
 - Drums (toms): menegass, freesound.org/people/menegass/sounds/100062 to 100067
 
-**SFX Kit by Wyzowl, CC0 1.0** (github.com/wyzowl/sfx-kit): cards, coins, splash, air and some of the taps.
+- Waves on Alki beach: jasinski, freesound.org/people/jasinski/sounds/18363 (cut by qubodup on OpenGameArt)
+
+**Recordings from OpenGameArt, CC0 1.0**
+
+- A wooden die on a wooden table (the dice, and every wooden knock): Wuzzy, opengameart.org/content/wooden-dice-on-wodden-table-roll
+- Board game pieces wobbling on a wooden table: Aidan_Walker, opengameart.org/content/boardgame-piece-wobbles
+- Cards, and dice shaken in the hand: Kenney, opengameart.org/content/54-casino-sound-effects-cards-dice-chips
+- Coins, a page flip and an axe chop: Kenney, opengameart.org/content/50-rpg-sound-effects
+
+**SFX Kit by Wyzowl, CC0 1.0** (github.com/wyzowl/sfx-kit): splash, air and a firework.
 
 **FluidR3 GM, sampled instruments, MIT license**: harp, guitar, horns, tuba, strings, basses, bassoon, celesta,
-timpani, taiko, wood blocks and the sea.
+timpani, taiko, wood blocks and the distant sea.
 
 > Copyright (c) 2000-2002, 2008 Frank Wen
 >

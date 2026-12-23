@@ -9,6 +9,10 @@ repo. To run this again (Ubuntu, Python with numpy + scipy, ffmpeg):
   mkdir src && cd src
   npm pack com.mavrodiev.asset-library@1.4.0   # Freesound recordings -> unpack into mav/
   npm pack @fastmotion/sfx@0.7.0               # SFX Kit by Wyzowl    -> unpack into fm/
+  # from opengameart.org (all CC0), unpack into oga/:
+  #   54-casino-sound-effects-cards-dice-chips -> casino/   50-rpg-sound-effects -> rpg/
+  #   boardgame-piece-wobbles -> wob/   wooden-dice-on-wodden-table-roll -> wuzzy/1..4.flac
+  #   beach-ocean-waves -> waves/1..4.flac
   python3 build.py <src folder> [only these sounds]
 """
 import os, struct, subprocess, sys, tempfile
@@ -21,6 +25,7 @@ ONLY = set(sys.argv[2:])
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../web/games/settlers/sounds')
 MAV = os.path.join(SRC, 'mav/package/Sounds/')
 FM = os.path.join(SRC, 'fm/package/sounds/')
+OGA = os.path.join(SRC, 'oga/')
 SP = '/usr/share/sonic-pi/samples/'
 SF2 = '/usr/share/sounds/sf2/FluidR3_GM.sf2'
 rnd = np.random.default_rng(7)
@@ -35,6 +40,9 @@ def load(f):
 mav = lambda f: load(MAV + f + '.ogg')
 fm = lambda f: load(FM + f + '.flac')
 sp = lambda f: load(SP + f + '.flac')
+oga = lambda f: load(OGA + f)
+casino = lambda f: oga(CASINO + f + '.ogg')
+CASINO = os.path.relpath(next(d for d, _, fs in os.walk(OGA + 'casino') if 'card-slide-1.ogg' in fs), OGA) + '/'
 
 def cut(x, a, b, fin=0.002, fout=0.03):
     y = x[int(a * SR):int(b * SR)].copy()
@@ -51,6 +59,10 @@ def filt(x, kind, f, order=2):
     return signal.sosfilt(signal.butter(order, f, kind, fs=SR, output='sos'), x, axis=0)
 lo = lambda x, f: filt(x, 'low', f)
 hi = lambda x, f: filt(x, 'high', f)
+def snap(x, a, b, fout=0.03):  # a..b seconds, moved to start just as the knock does
+    y = x[int(max(0, a - 0.02) * SR):int((b + 0.03) * SR)]
+    e = np.abs(y).max(1); at = max(0, int(np.argmax(e > e[:int(0.05 * SR)].max() * 0.25)) - 44)
+    return cut(y, at / SR, at / SR + b - a, 0.0008, fout)
 def unit(x, db=0): return x / (np.abs(x).max() + 1e-9) * 10 ** (db / 20)
 def fade(x, tail): return x * np.exp(-np.arange(len(x)) / SR / tail)[:, None]
 def pan(x, p): return x * np.array([np.cos((p + 1) * np.pi / 4), np.sin((p + 1) * np.pi / 4)]) * 1.414
@@ -98,28 +110,23 @@ def notes(length, *ns, hall=0.35):  # ns: (at, length, instrument or 'drums', mi
     m = int(min(0.35, length * 0.3) * SR); y[-m:] *= (np.linspace(1, 0, m) ** 2)[:, None]
     return room(y, hall, 1.1, 6500, 0.9) if hall else y
 
-# ---- wood: a real knock on floorboards for the body, a struck block for the "tock" --------
-BLOCKS = {k: notes(0.4, (0, 0.3, 'drums', n, 110), hall=0) for k, n in dict(stick=37, clave=75, high=76, low=77).items()}
+# ---- wood: a real wooden cube on a real wooden table, and floorboards under the bigger pieces ----
+BLOCKS = {k: notes(0.4, (0, 0.3, 'drums', n, 110), hall=0) for k, n in dict(high=76).items()}
 BOARDS = [cut(mav('Effects/Footsteps/Footsteps-Floorboards'), t - 0.02, t + 0.2, fout=0.1) for t in (0.71, 1.84, 2.48, 3.02, 3.66)]
+CUBE = [unit(snap(oga(f'wuzzy/{f}.flac'), t, t + 0.085)) for f, t in ((1, 0.06), (1, 0.15), (1, 0.24), (2, 0.08), (3, 0.16), (3, 0.26), (3, 0.41), (3, 0.53), (4, 0.1), (4, 0.2))]
 def knock(size=0.0, k=0):
     """a wooden game piece set down on a wooden board. size: 0 a small one, 1 a big one"""
-    body = unit(hi(BOARDS[k % len(BOARDS)], 100 + 60 * (1 - size)), -4 + 4 * size)
-    tock = unit(fade(pitch(BLOCKS['low'], -5 - 7 * size + rnd.uniform(-0.7, 0.7)), 0.045), -5)
-    skin = unit(fade(pitch(fm('impacts/impact-light-firm' if size < 0.5 else 'impacts/impact-medium-firm'), -2 * size + rnd.uniform(-1, 1)), 0.08), -5)
-    tick = unit(fade(lo(pitch(BLOCKS['stick'], -3 + rnd.uniform(-1, 1)), 5000), 0.012), -13)
-    return mix(0.35, (0, body, 0), (0.0, tock, 0), (0, skin, 0), (0, tick, 0))
-def die(v=0.0):
-    """one die (small, hard) touching the table"""
-    a = unit(fade(pitch(BLOCKS['clave'], -9 + rnd.uniform(-2.5, 2.5)), 0.012), -8)
-    b = unit(fade(pitch(BLOCKS['low'], 2 + rnd.uniform(-2, 2)), 0.02), -7)
-    c = unit(pitch(fm('foley/foley-plastic-touch'), rnd.uniform(-3, 1)), -5)
-    d = unit(fade(pitch(fm('impacts/impact-light-firm'), rnd.uniform(-2, 2)), 0.05), -3)
-    return mix(0.2, (0, a, 0), (0, b, 0), (0.001, c, 0), (0, d, 0)) * 10 ** (v / 20)
-def card(s=0, quick=0.05):  # one card sliding off another: a quick start that dies away, so each is heard on its own
-    x = pitch(fm('foley/foley-card-slide'), s)[int(0.03 * SR):]
-    return unit(cut(x, 0, 0.26, 0.006, 0.08) * np.minimum(1, np.exp(-(np.arange(int(0.26 * SR)) / SR - 0.05) / quick))[:, None], -4)
-flick = lambda s=0: unit(pitch(fm('foley/foley-card-touch'), s), -8)
-paper = lambda s=0: unit(pitch(fm('foley/foley-paper-slide'), s), -6)
+    a, b = (fade(CUBE[n % len(CUBE)], 0.022) for n in (k * 3, k * 3 + 4))  # just the first touch, not its bounce
+    return mix(0.35, (0, unit(pitch(a, -2 - 6 * size + rnd.uniform(-0.5, 0.5))), 0), (0.004, unit(pitch(b, -5 - 7 * size)), -7),
+               (0, unit(hi(BOARDS[k % len(BOARDS)], 100 + 60 * (1 - size))), -12 + 8 * size))
+def die(k=None):
+    """one die touching the table"""
+    return pitch(CUBE[rnd.integers(len(CUBE)) if k is None else k], rnd.uniform(-1.5, 2))
+def card(n, a=0.0, length=0.32, s=0):  # one card slid off another
+    return unit(hi(cut(pitch(casino(f'card-slide-{n}'), s), a, a + length, 0.008, 0.12), 160))
+def place(n):
+    t = (0.13, 0.12, 0.27, 0.23)[n - 1]
+    return unit(hi(snap(casino(f'card-place-{n}'), t, t + 0.2, 0.08), 120))
 
 # ---- the sounds ---------------------------------------------------------------------------
 SOUNDS = {}
@@ -133,43 +140,43 @@ def _(i): return room(unit(fade(knock(0.0, i), 0.05)), 0.06, 0.12)
 @sound('road', -21, 4)       # a stick laid along the edge: one end, then the other
 def _(i): return room(mix(0.4, (0, knock(0.1, i), -3), (0.055 + 0.012 * i, pitch(knock(0.0, i + 2), 2), -8)), 0.1, 0.16)
 
-@sound('build', -19, 4)      # a house set down firmly, and settling
-def _(i): return room(mix(0.5, (0, knock(0.8, i), 0), (0.075 + 0.01 * i, knock(0.3, i + 1), -13)), 0.12, 0.2)
+@sound('build', -19, 4)      # a house set down firmly, rocking to a stop
+def _(i):
+    wob = oga(f'wob/boardgame piece wobbles/wobble0{i + 1}.ogg')
+    e = np.abs(wob).max(1); t = np.argmax(e > e.max() * 0.3) / SR
+    return room(mix(0.75, (0, knock(0.8, i), 0), (0.06, unit(fade(cut(wob, t, t + 0.55, fout=0.3), 0.18)), -11)), 0.1, 0.2)
 
 @sound('ship', -21, 3)       # a wooden hull and a little water
 def _(i): return room(mix(1.1, (0, knock(0.6, i), -2), (0.03, unit(lo(pitch(fm('everyday-props/props-splash'), -2 - i), 5200)), -9),
                            (0.12, unit(cut(mav('Soundscape/Bed/Bed-Stream'), 3 + 4 * i, 3.9 + 4 * i, 0.12, 0.6)), -15)), 0.1, 0.25)
 
 @sound('hammer', -20, 4)     # a mallet on a wooden peg
-def _(i):
-    peg = unit(fade(pitch(BLOCKS['high'], -9 + i * 0.5), 0.05), -4)
-    return room(mix(0.4, (0, knock(0.9, i), 0), (0, peg, 0), (0, unit(fade(pitch(BLOCKS['stick'], -2), 0.02), -9), 0)), 0.13, 0.22)
+def _(i): return room(mix(0.4, (0, unit(pitch(cut(oga('rpg/OGG/chop.ogg'), 0.02, 0.24, fout=0.1), -2 + i)), 0), (0.002, knock(0.9, i), -4), (0, unit(fade(pitch(BLOCKS['high'], -9 + i * 0.5), 0.05)), -10)), 0.13, 0.22)
 
 # the tumble is always the same length (js/dicepath.js): the dice touch down at these moments
 TOUCH = [(0.578, 0), (1.02, -5), (1.326, -9), (1.53, -13)]
 @sound('dice', -19, 4)
 def _(i):
-    ls = [(t, die(), -13 - rnd.uniform(0, 4)) for t in (0.02, 0.085, 0.13, 0.205, 0.26, 0.33)]  # shaken out of the hand
+    ls = [(0, unit(cut(casino(f'dice-shake-{i % 3 + 1}'), 0.3 + 0.12 * (i // 3), 0.72 + 0.12 * (i // 3), 0.02, 0.12)), -6)]  # rattled in the hand
     for t, db in TOUCH:
-        ls += [(t, die(), db), (t + rnd.uniform(0.018, 0.045), die(), db - 1.5), (t, unit(BOARDS[i], -8), db)]
-        if db > -12: ls.append((t + rnd.uniform(0.09, 0.17), die(), db - 8))       # a corner catching
-    ls.append((0.6, unit(lo(fm('foley/foley-wood-slide'), 3500)), -21))
-    return room(mix(1.75, *ls), 0.12, 0.2)
+        ls += [(t, die(), db), (t + rnd.uniform(0.018, 0.045), die(), db - 1.5), (t, unit(BOARDS[i]), db - 10)]
+        if db > -12: ls.append((t + rnd.uniform(0.09, 0.17), die(), db - 7))       # a corner catching
+    return room(mix(1.75, *ls), 0.1, 0.2)
 @sound('land', -26, 3)       # they rock once more and lie still
-def _(i): return room(mix(0.3, (0, die(), 0), (0.06 + 0.012 * i, die(), -7)), 0.1, 0.16)
+def _(i): return room(mix(0.3, (0, die(i), 0), (0.06 + 0.012 * i, die(i + 4), -7)), 0.1, 0.16)
 
 @sound('card', -23, 3)       # drawn off the pile and laid down
-def _(i): return room(mix(0.6, (0, card(-i, 0.07), 0), (0.27, unit(pitch(fm('appear-and-vanish/appear-flip-quick'), -2 - i)), -9), (0.33, flick(-3), 2)), 0.07, 0.14)
+def _(i): return room(mix(0.75, (0, unit(hi(cut(casino(f'card-shove-{i + 1}'), 0.08, 0.5, 0.01, 0.15), 150)), 0), (0.36, place(i + 1), -1)), 0.06, 0.14)
 @sound('gain', -24, 3)       # cards dealt round the table
-def _(i): return room(mix(0.75, *[x for k in range(3) for x in ((k * 0.15, card(1.5 - k + i * 0.4, 0.03), -k), (k * 0.15 + 0.075, flick(-2 - k), 1 - k))]), 0.07, 0.14)
+def _(i): return room(mix(0.85, *[(k * 0.16, card((i * 3 + k) % 8 + 1, 0.05), -1.5 * k) for k in range(3)]), 0.06, 0.14)
 @sound('steal', -22, 2)      # snatched, on tiptoe
 def _(i):
     tip = notes(0.7, (0, 0.2, 'pizz', 55, 80), (0.13, 0.2, 'pizz', 51 - i, 74), hall=0.2)
-    return mix(1.0, (0, card(3 + i), 0), (0.03, unit(pitch(fm('foley/foley-fabric-slide'), 3)), -6), (0.16, unit(tip), -7))
+    return mix(1.0, (0, unit(hi(oga(f'rpg/OGG/bookFlip{3 - i}.ogg'), 300)), 0), (0.03, card(4 + 2 * i, 0.06, 0.25, 3), -3), (0.2, unit(tip), -7))
 @sound('trade', -22, 3)      # cards both ways, and a knock to seal it
-def _(i): return room(mix(0.85, (0, card(i * 0.5), 0), (0.21, card(-2.5), 0), (0.43, knock(0.35, i), -4)), 0.08, 0.16)
+def _(i): return room(mix(0.95, (0, card(i + 1, 0.05), 0), (0.24, card(i + 5, 0.08), -1), (0.52, knock(0.35, i), -4)), 0.07, 0.16)
 @sound('coin', -23, 2)
-def _(i): return room(mix(1.0, (0, unit(pitch(fm('money/money-coin-drop'), -2 - i)), 0), (0.14, unit(pitch(fm('money/money-coin-drop'), -4)), -5), (0.24, card(-1), -4)), 0.08, 0.16)
+def _(i): return room(mix(1.1, (0, unit(oga('rpg/OGG/handleCoins' + ('2' if i else '') + '.ogg')), 0), (0.42 - 0.12 * i, card(3 + i, 0.05), -4)), 0.07, 0.16)
 @sound('offer', -23, 2)      # a polite knock-knock
 def _(i): return room(mix(0.55, (0, knock(0.45, i), -1), (0.17, knock(0.45, i + 2), 0)), 0.14, 0.24)
 
@@ -231,10 +238,14 @@ def loop(x, length, lap):  # the end laps over the start, then a bit of both sid
     return np.concatenate([y[-e:], y, y[:e]])
 @sound('sea', -40, 1, 80)
 def _(i):
-    x = notes(40, (0, 40, 'sea', 60, 100), (0, 40, 'sea', 53, 80), hall=0)[int(2 * SR):]
-    t = np.arange(len(x)) / SR
-    swell = 0.78 + 0.15 * np.sin(2 * np.pi * t / 8.67) + 0.07 * np.sin(2 * np.pi * t / 5.2 + 1)  # both fit 26 s
-    return loop(lo(hi(x, 90), 3200) * swell[:, None], 26, 3)
+    # waves breaking on a beach, one every few seconds, over the hush of the sea further out
+    x = notes(32, (0, 32, 'sea', 60, 100), (0, 32, 'sea', 53, 80), hall=0)
+    far = lo(hi(x, 90), 1800) / np.sqrt((x ** 2).mean()) * 0.6
+    waves = []
+    for k in range(-1, 6):  # 26 s holds five of them, so the loop meets itself
+        w = oga(f'waves/{(k % 5) % 4 + 1}.flac'); n = len(w) / SR
+        waves.append((k * 5.2 + 5.2, cut(w, 0, n, n * 0.4, n * 0.5) / np.sqrt((w ** 2).mean()), -2 * (k % 2)))
+    return loop(lo(mix(37, (5.2, far, 0), *waves), 4500)[int(5.2 * SR):], 26, 3)
 @sound('birds', -43, 1, 80)
 def _(i): return loop(filt(mav('Soundscape/Bed/Bed-Forest-Birds-Wind'), 'high', 1900, 6), 27, 2)
 
