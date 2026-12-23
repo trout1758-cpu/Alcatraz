@@ -28,19 +28,22 @@ const geos = {};
 const geo = (name) => geos[name] || (geos[name] = unpack(MODELS[name]));
 
 // the breeze: each tree leans from its foot, in its own time (from where it stands). A wheat
-// field bows further, in waves that roll across the whole island.
+// field bows further, in waves that roll across it.
 export const breeze = { value: 0 };
-const TREE = 'sin(uBreeze * 1.3 + root.x * 9.0 + root.z * 7.0 + modelMatrix[3].x * 3.0) * 0.05';
-const WAVE = '(sin(uBreeze * 1.7 - (root.x + modelMatrix[3].x) * 5.0 - (root.z + modelMatrix[3].z) * 3.0) * 0.13 + sin(uBreeze * 3.1 + root.x * 31.0 + root.z * 23.0) * 0.05)';
+// Every tile keeps its own time: `own` is a number from 0 to 1 drawn from where it lies.
+const TREE = 'sin(uBreeze * (1.15 + own * 0.35) + root.x * 9.0 + root.z * 7.0 + own * 40.0) * 0.05 * (0.65 + 0.35 * sin(uBreeze * 0.27 + own * 17.0))';
+const WAVE = '(sin(uBreeze * (1.45 + own * 0.5) - root.x * 5.0 - root.z * 3.0 + own * 40.0) * 0.13 + sin(uBreeze * 3.1 + root.x * 31.0 + root.z * 23.0) * 0.05) * (0.6 + 0.4 * sin(uBreeze * 0.31 + own * 17.0))';
 function bend(material, lean = TREE) {
   material.onBeforeCompile = (sh) => {
     sh.uniforms.uBreeze = breeze;
     sh.vertexShader = 'uniform float uBreeze;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
         vec3 root = instanceMatrix[3].xyz;
+        float own = fract(sin(dot(modelMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
         float lean = ${lean};
-        // the lean is the same way for every copy, whichever way each is turned
-        vec2 to = vec2(1.0, 0.4) * lean * transformed.y;
+        // the lean is the same way for every copy, whichever way it or its tile is turned
+        vec2 wind = vec2(1.0, 0.4) * lean * transformed.y;
+        vec2 to = vec2(dot(wind, normalize(modelMatrix[0].xz)), dot(wind, normalize(modelMatrix[2].xz)));
         transformed.x += dot(to, normalize(instanceMatrix[0].xz));
         transformed.z += dot(to, normalize(instanceMatrix[2].xz));
       #endif`);

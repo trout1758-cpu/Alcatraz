@@ -386,15 +386,18 @@ function scenery(kind, rnd, top, movers, smoke) {
     // each sheep keeps to a stretch of its own; the lamb stays by its mother
     const flock = [[Math.PI / 2 - way * 2.02, 0.53, 1], [Math.PI / 2 - way * 0.05, 0.47, 1], [Math.PI / 2 + way * 1.69, 0.58, 0.94]];
     flock.push([flock[1][0] + way * 0.05, 0.63, 0.6]);
+    let lead = null;
     flock.forEach(([a, r, size], i) => {
       const o = new THREE.Group(), body = single('sheep'), head = single('sheepHead');
       head.position.set(0, 0.088, 0.062); // NECK in pasture.py
       o.add(body, head);
       o.scale.setScalar(size);
       add(o, ...at(a, r));
-      movers.push({ kind: 'graze', o, head, top, at: a, r, swing: 0.2, phase: i === 3 ? movers[movers.length - 2].phase - 0.35 : rnd() * 6.28, speed: 0.13 + (i % 3) * 0.02 });
+      const m = { kind: 'graze', o, head, top, at: a, r, swing: 0.14 + rnd() * 0.09, phase: rnd() * 6.28, speed: 0.1 + rnd() * 0.08 };
+      if (i === 1) lead = m;
+      if (i === 3) Object.assign(m, { swing: lead.swing, phase: lead.phase - 0.35, speed: lead.speed });
+      movers.push(m);
     });
-    movers[movers.length - 1].speed = movers[movers.length - 3].speed;
     const free = (x, z) => inTile(x, z) < 0.71 && taken.every(([tx, tz, r]) => Math.hypot(tx - x, tz - z) > r);
     for (let i = 0; i < 70; i++) { const [x, z] = spot(rnd, 0.35, 0.78); if (free(x, z)) set('grassTuft', x, z, 0.7 + rnd() * 0.6); }
     for (let i = 0; i < 9; i++) { const [x, z] = spot(rnd, 0.37, 0.7); if (free(x, z)) set('daisies', x, z, 0.9 + rnd() * 0.4); }
@@ -411,7 +414,7 @@ function scenery(kind, rnd, top, movers, smoke) {
     turning.userData.mill = mill;
     hang(turning);
     g.add(turning);
-    movers.push({ kind: 'mill', o: turning, phase: rnd() * 6, speed: 0.45 + rnd() * 0.25 });
+    movers.push({ kind: 'mill', o: turning, phase: rnd() * 6, speed: 0.35 + rnd() * 0.45 });
     // what stands among the crop, each in a clearing of its own: [x, z, clear radius]
     const clear = [[wx, wz, 0.125]];
     const stand = (name, a, r, size, gap) => { const [x, z] = at(a, r); clear.push([x, z, gap]); return set(name, x, z, size); };
@@ -736,9 +739,42 @@ export function buildIsland(world, board, fx = null) {
       streams.set(id, { pts: riverLine(i ? at(r.edges[i - 1]) : null, at(r.edges[i])), spring: i === 0, mouth: i === r.hexes.length - 1 });
     });
   }
+  // No two tiles of a kind alike: each is turned its own way (by sixths, so it still fits its
+  // slab), and what grows on it is dealt afresh for every board, the same after a reload.
+  const deal = [...board.terrain.join() + board.tokens.join()].reduce((n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619), 2166136261);
+  const luck = (n) => { let k = Math.imul(deal ^ Math.imul(n + 1, 0x9e3779b1), 0x85ebca6b); k = Math.imul(k ^ (k >>> 13), 0xc2b2ae35); return rand(((k ^ (k >>> 16)) >>> 0) % 233280); };
+  const SIXTH = Math.PI / 3, turns = {}, dealt = {};
+  // tile coordinates as they are on land turned by `turn`, and back again
+  const turned = (pts, turn) => pts.map((p) => ({ x: p.x * Math.cos(turn) - p.z * Math.sin(turn), z: p.x * Math.sin(turn) + p.z * Math.cos(turn) }));
+  const ROBBER = { x: 0.45, z: 0 }, MERCHANT = { x: 0.06, z: 0.52 }; // where they stand before the turn
+  function turnOf(hex, kind = board.terrain[hex]) {
+    if (hex in turns) return turns[hex];
+    if (!dealt[kind]) {
+      const rnd = luck([...kind].reduce((n, c) => n * 31 + c.charCodeAt(0), 1000));
+      dealt[kind] = [0, 1, 2, 3, 4, 5].map((k) => [rnd(), k]).sort((a, b) => a[0] - b[0]).map(([, k]) => k);
+    }
+    const deck = dealt[kind], s = streams.get(hex);
+    // with a river, a turn that keeps the robber's and the merchant's feet dry if there is one
+    const wet = (k) => (s ? [ROBBER, MERCHANT].filter((q) => { const [a] = turned([q], -k * SIXTH); return Math.min(...s.pts.map((p) => Math.hypot(p.x - a.x, p.z - a.z))) < 0.16; }).length : 0);
+    const k = deck.reduce((best, c) => (wet(c) < wet(best) ? c : best));
+    deck.splice(deck.indexOf(k), 1);
+    deck.push(k); // more tiles of a kind than ways to turn: go round again
+    return (turns[hex] = k * SIXTH);
+  }
+  board.terrain.forEach((kind, hex) => { if (kind !== 'sea' && kind !== 'fog') turnOf(hex, kind); });
+  function standing(hex, spot, h) {
+    const [a] = turned([spot], -(turns[hex] || 0)), p = hexPos(hex, h);
+    p.x += a.x; p.z += a.z;
+    return p;
+  }
+  // beside the token, so the number still shows
+  const robberPos = (hex, h) => standing(hex, ROBBER, h);
+  const merchantPos = (hex, h) => standing(hex, MERCHANT, h);
+
   // the water itself, with sandy banks, and everything standing in its way moved aside
   function layStream(tile, group, s, wasMovers, wasSmoke) {
-    const near = (x, z) => Math.min(...s.pts.map((p) => Math.hypot(p.x - x, p.z - z)));
+    const course = turned(s.pts, group.rotation.y);
+    const near = (x, z) => Math.min(...course.map((p) => Math.hypot(p.x - x, p.z - z)));
     // turn a spot round the token until it is clear of the water
     const clear = (x, z, gap, free = () => true) => {
       const r = Math.hypot(x, z), a = Math.atan2(z, x);
@@ -803,10 +839,10 @@ export function buildIsland(world, board, fx = null) {
   }
 
   // Caravans: tents where the camels set out
-  function camp(tile) {
+  function camp(tile, turn) {
     const cloth = ['#c8452f', '#e9d9b0', '#2f7f8f'];
     for (let i = 0; i < 3; i++) {
-      const a = Math.PI / 6 + (i * Math.PI * 2) / 3 + 0.5;
+      const a = Math.PI / 6 + (i * Math.PI * 2) / 3 + 0.5 - turn;
       const tent = mesh(GEO.tent, mat(cloth[i]));
       tent.position.set(Math.cos(a) * 0.62, TILE_H - 0.05 + 0.085, Math.sin(a) * 0.62);
       tent.rotation.y = a;
@@ -831,16 +867,18 @@ export function buildIsland(world, board, fx = null) {
     foot.position.y = -0.2;
     tile.add(foot);
     const before = smoke.length, moversBefore = movers.length;
-    const land = scenery(kind, rand(h.id * 7 + 3), TILE_H - 0.05, movers, smoke);
+    const turn = turnOf(h.id, kind);
+    const land = scenery(kind, luck(h.id), TILE_H - 0.05, movers, smoke);
+    land.rotation.y = body.rotation.y = turn;
     tile.add(land);
     tile.userData = { hex: h.id };
     if (streams.has(h.id)) layStream(tile, land, streams.get(h.id), moversBefore, before);
-    const s = streams.get(h.id);
-    const dry = (x, z) => (s ? Math.min(...s.pts.map((p) => Math.hypot(p.x - x, p.z - z))) : 9);
+    const course = streams.has(h.id) && turned(streams.get(h.id).pts, turn);
+    const dry = (x, z) => (course ? Math.min(...course.map((p) => Math.hypot(p.x - x, p.z - z))) : 9);
     for (const m of settle(land, TILE_H - 0.05, groundMat(kind), { slab: SLAB, token: board.tokens[h.id] ? 0.33 : -1, dry, level })) keep(m.geometry);
     for (const m of movers.slice(moversBefore)) m.rise = land.userData.rise;
     plant(land).forEach(keep);
-    if (board.camp === h.id) camp(tile);
+    if (board.camp === h.id) camp(tile, turn);
     if (kind === 'lake') {
       const tok = mesh(GEO.token, [mat('#d8c9a3'), keep(new THREE.MeshStandardMaterial({ map: keep(fishTexture(window.BOARD.FISH.lake)), roughness: 0.7 })), mat('#d8c9a3')]);
       tok.position.y = TILE_H - 0.03;
@@ -848,7 +886,7 @@ export function buildIsland(world, board, fx = null) {
       tokens.push(tok);
       tok.rotation.y = faceAngle + Math.PI / 2;
     }
-    for (let k = before; k < smoke.length; k++) smoke[k].add(tile.position);
+    for (let k = before; k < smoke.length; k++) { smoke[k].applyAxisAngle(new THREE.Vector3(0, 1, 0), turn).add(tile.position); smoke[k].next = luck(h.id + 500)() * 4; }
     tiles[h.id] = tile;
     const n = board.tokens[h.id];
     if (n) {
@@ -1032,7 +1070,6 @@ export function buildIsland(world, board, fx = null) {
 
   // a roll: the tiles showing that number pulse
   const pulses = new Map();
-  let nextKiln = 0;
   function pulse(hexes) {
     for (const h of hexes) pulses.set(h, world.time);
     if (hexes.length) world.wake(1.8);
@@ -1095,10 +1132,11 @@ export function buildIsland(world, board, fx = null) {
         m.o.position.y = h.y + Math.sin(t * 0.6 + m.phase) * 0.02;
       }
     }
-    // kilns smoke now and then
-    if (fx && t >= nextKiln) {
-      nextKiln = t + 0.8 + Math.random();
-      for (const p of smoke) fx.puff(p, { vx: 0.03, vy: 0.14, life: 2.2, from: 0.03, to: 0.16, alpha: 0.4, color: '#d9d4cc' });
+    // each kiln smokes now and then, in its own time
+    for (const p of fx ? smoke : []) {
+      if (t < p.next) continue;
+      p.next = t + 0.8 + Math.random();
+      fx.puff(p, { vx: 0.03, vy: 0.14, life: 2.2, from: 0.03, to: 0.16, alpha: 0.4, color: '#d9d4cc' });
     }
     // tiles whose number came up rise and glow
     for (const [hex, start] of pulses) {
@@ -1134,9 +1172,10 @@ export function buildIsland(world, board, fx = null) {
   function raiderPos(hex, i) {
     const s = streams.get(hex), R1 = 0.49, apart = 0.36;
     const dry = (a) => !s || Math.min(...s.pts.map((p) => Math.hypot(p.x - Math.cos(a) * R1, p.z - Math.sin(a) * R1))) > 0.15;
-    let at = Math.PI;
+    const from = Math.PI - (turns[hex] || 0);
+    let at = from;
     for (let k = 0; k < 24; k++) {
-      const a = Math.PI + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.175;
+      const a = from + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.175;
       if (dry(a - apart) && dry(a + apart)) { at = a; break; }
     }
     const p = hexPos(hex, TILE_H - 0.05), a = at + (i ? apart : -apart);
@@ -1165,5 +1204,5 @@ export function buildIsland(world, board, fx = null) {
     return toWorld(e.x + dx * k, e.y + dy * k, h);
   }
 
-  return { root, board, dispose, pulse, swap, tiles, vertexPos, edgePos, hexPos, edgeAngle, shipPos, landSide, raiderPos, setGlow, pick, face, reveal, dropFog, get glowing() { return glowing; } };
+  return { root, board, dispose, pulse, swap, tiles, vertexPos, edgePos, hexPos, edgeAngle, shipPos, landSide, raiderPos, robberPos, merchantPos, setGlow, pick, face, reveal, dropFog, get glowing() { return glowing; } };
 }
