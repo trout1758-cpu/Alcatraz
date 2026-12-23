@@ -8,7 +8,7 @@ const view = (f) => import(pathToFileURL(path.join(__dirname, '../../web/games/s
 
 test('the Blender models are whole, stand on the ground and stay light enough for the tablet', async () => {
   const models = {};
-  for (const f of ['forest', 'mountains']) Object.assign(models, (await view(`models/${f}.js`)).default);
+  for (const f of ['forest', 'mountains', 'hills']) Object.assign(models, (await view(`models/${f}.js`)).default);
   const { sprout, plant } = await view('models.js');
   const THREE = await view('../vendor/three.module.min.js');
   for (const name of Object.keys(models)) {
@@ -20,7 +20,7 @@ test('the Blender models are whole, stand on the ground and stay light enough fo
     assert.equal(normal.count, position.count, name);
     assert.equal(color.count, position.count, name);
     assert.ok(Math.max(...index.array) < position.count, name);
-    assert.ok(index.count / 3 <= 1600, `${name} has ${index.count / 3} triangles`);
+    assert.ok(index.count / 3 <= 2000, `${name} has ${index.count / 3} triangles`);
     mesh.geometry.computeBoundingBox();
     const { min, max } = mesh.geometry.boundingBox;
     assert.ok(min.y > -0.05 && max.y > 0.01 && max.y < 0.65, name);

@@ -28,7 +28,7 @@ const PAINT = {
   forest: { base: '#5f8a34', spots: ['#6f9a3c', '#4c7a2c', '#87983f', '#557f30'], n: 90, size: 512, leaves: true },
   pasture: { base: '#8cc65a', spots: ['#9ad466', '#7cb94f', '#a6d873'], n: 70 },
   fields: { base: '#d9b54a', spots: ['#e6c45a', '#c9a23c', '#a8913f'], n: 50 },
-  hills: { base: '#b9653c', spots: ['#c97447', '#a65532', '#8f4a2c'], n: 60 },
+  hills: { base: '#b4613a', spots: ['#c47347', '#a35433', '#94492d', '#a8753f'], n: 80, size: 512, clay: true },
   mountains: { base: '#7c7f80', spots: ['#8e9293', '#6c7072', '#84827c'], n: 70, size: 512, stones: true },
   desert: { base: '#e6a75a', spots: ['#f0bd72', '#d8924a'], n: 20, swirl: true },
   lake: { base: '#86b85c', spots: ['#94c667', '#76a850', '#c9b878'], n: 60 },
@@ -70,6 +70,28 @@ function groundTexture(kind) {
         const a = turn + (k / n) * Math.PI * 2;
         x.beginPath(); x.ellipse(px + Math.cos(a) * len * 0.6, py + Math.sin(a) * len * 0.6, len * 0.55, len * 0.17, a, 0, Math.PI * 2); x.fill();
       }
+    }
+  }
+  if (P.clay) {
+    // sun-baked clay: a net of fine cracks, pebbles, and thin dry grass
+    for (let i = 0; i < 150; i++) {
+      let px = rnd() * 256, py = rnd() * 256, a = rnd() * 6;
+      x.globalAlpha = 0.25 + rnd() * 0.25; x.strokeStyle = '#6f3320'; x.lineWidth = 0.5 + rnd() * 0.6;
+      x.beginPath(); x.moveTo(px, py);
+      for (let k = 0; k < 5; k++) { a += (rnd() - 0.5) * 1.6; px += Math.cos(a) * 5; py += Math.sin(a) * 5; x.lineTo(px, py); }
+      x.stroke();
+    }
+    for (let i = 0; i < 260; i++) {
+      const px = rnd() * 256, py = rnd() * 256, r = 0.6 + rnd() * 1.6;
+      x.globalAlpha = 0.5; x.fillStyle = '#7a3a24';
+      x.beginPath(); x.ellipse(px + 0.3, py + 0.5, r * 1.1, r * 0.8, 0, 0, Math.PI * 2); x.fill();
+      x.globalAlpha = 0.8; x.fillStyle = i % 3 ? '#d08a5c' : '#bf6f48';
+      x.beginPath(); x.ellipse(px, py, r, r * 0.7, 0, 0, Math.PI * 2); x.fill();
+    }
+    for (let i = 0; i < 130; i++) {
+      const px = rnd() * 256, py = rnd() * 256;
+      x.globalAlpha = 0.6; x.strokeStyle = i % 2 ? '#a89a48' : '#8a8a3c'; x.lineWidth = 0.7;
+      for (let k = 0; k < 6; k++) { const a = rnd() * 6.28; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * 3.4, py + Math.sin(a) * 3.4); x.stroke(); }
     }
   }
   if (P.stones) {
@@ -162,40 +184,21 @@ const GEO = {
   frame: new THREE.CylinderGeometry(R, R, FRAME_H, 6),
   groove: (() => { const t = new THREE.TorusGeometry(R - 0.06, 0.008, 3, 6); t.rotateX(Math.PI / 2); t.rotateY(Math.PI / 2); return t; })(),
   slab: new THREE.CylinderGeometry(SLAB, SLAB, TILE_H, 6),
-  tier: new THREE.ConeGeometry(0.1, 0.17, 7),
   blob: new THREE.IcosahedronGeometry(0.075, 1),
-  log: (() => { const l = new THREE.CylinderGeometry(0.025, 0.028, 0.3, 7); l.rotateZ(Math.PI / 2); return l; })(),
-  fern: new THREE.ConeGeometry(0.05, 0.03, 5),
   stone: new THREE.DodecahedronGeometry(0.06, 0),
   block: new THREE.CylinderGeometry(0.075, 0.09, 0.09, 6),
   tuft: new THREE.ConeGeometry(0.018, 0.05, 4),
-  trunk: new THREE.CylinderGeometry(0.025, 0.035, 0.12, 5),
-  cone: new THREE.ConeGeometry(0.11, 0.3, 6),
-  sheep: new THREE.BoxGeometry(0.11, 0.08, 0.16),
   head: new THREE.BoxGeometry(0.05, 0.05, 0.06),
   wheat: new THREE.BoxGeometry(0.035, 0.12, 0.5),
   mound: new THREE.SphereGeometry(0.16, 7, 5),
-  rock: new THREE.ConeGeometry(0.22, 0.45, 5),
-  snow: new THREE.ConeGeometry(0.085, 0.13, 5),
-  brick: new THREE.BoxGeometry(0.08, 0.04, 0.05),
-  dune: new THREE.SphereGeometry(0.2, 8, 5),
-  cactus: new THREE.CylinderGeometry(0.025, 0.03, 0.16, 6),
   token: new THREE.CylinderGeometry(0.33, 0.33, 0.04, 24),
-  plank: new THREE.BoxGeometry(0.5, 0.04, 0.22),
   post: new THREE.CylinderGeometry(0.02, 0.02, 0.18, 5),
-  cone2: new THREE.ConeGeometry(0.085, 0.2, 6),
-  round: new THREE.IcosahedronGeometry(0.11, 0),
   leg: new THREE.BoxGeometry(0.022, 0.05, 0.022),
   flower: new THREE.SphereGeometry(0.018, 5, 4),
   rail: new THREE.BoxGeometry(0.32, 0.018, 0.018),
   bale: (() => { const b = new THREE.CylinderGeometry(0.055, 0.055, 0.11, 10); b.rotateZ(Math.PI / 2); return b; })(),
   pit: (() => { const c = new THREE.CircleGeometry(0.15, 10); c.rotateX(-Math.PI / 2); return c; })(),
-  kiln: new THREE.CylinderGeometry(0.05, 0.07, 0.12, 8),
-  kilnTop: new THREE.ConeGeometry(0.05, 0.06, 8),
-  mine: new THREE.BoxGeometry(0.12, 0.1, 0.04),
-  arm: new THREE.CylinderGeometry(0.016, 0.016, 0.07, 5),
   weed: new THREE.IcosahedronGeometry(0.045, 0),
-  bush: new THREE.IcosahedronGeometry(0.06, 0),
   nugget: new THREE.IcosahedronGeometry(0.03, 0),
   boulder: new THREE.DodecahedronGeometry(0.1, 0),
   sluice: new THREE.BoxGeometry(0.34, 0.03, 0.08),
@@ -388,16 +391,32 @@ function scenery(kind, rnd, top, movers, smoke) {
     add(mesh(GEO.bale, mat('#e9cf72')), 0, 0.5, 0.055).rotation.y = rnd() * 3;
     add(mesh(GEO.bale, mat('#e2c35f')), 0.12, 0.56, 0.055).rotation.y = rnd() * 3;
   } else if (kind === 'hills') {
-    for (let i = 0; i < 3; i++) { const [x, z] = spot(rnd); add(mesh(GEO.mound, mat('#a9502f')), x, z, -0.04).scale.set(1, 0.55, 1); }
-    const [x, z] = spot(rnd, 0.45, 0.55);
-    for (let i = 0; i < 3; i++) add(mesh(GEO.brick, mat('#b8432a')), x + (i % 2) * 0.04, z, 0.02 + i * 0.04);
-    // a clay pit and a little brick kiln that smokes
-    const [px, pz] = spot(rnd, 0.5, 0.6);
-    add(mesh(GEO.pit, mat('#6e3520'), false), px, pz, 0.004);
-    const [kx, kz] = [-x * 0.9, -z * 0.9];
-    add(mesh(GEO.kiln, mat('#8a3b25')), kx, kz, 0.06);
-    add(mesh(GEO.kilnTop, mat('#5a2a1a')), kx, kz, 0.15);
+    // clay hills along one side, and a brickworks across the token from them: a kiln that
+    // smokes, the pit the clay comes from, and bricks drying under a roof
+    const mid = -Math.PI / 2 + (rnd() - 0.5) * 0.36, way = rnd() < 0.5 ? 1 : -1;
+    const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
+    const range = (name, a, r, size) => { set(name, ...at(a, r), size).rotation.y = -a - Math.PI / 2 + (rnd() - 0.5) * 0.4; };
+    range('hillBig', mid - way * 0.2, 0.54, 0.95 + rnd() * 0.12);
+    range('hillTwin', mid + way * 0.68, 0.55, 0.92 + rnd() * 0.14);
+    range('hillLow', mid - way * 0.95, 0.56, 0.95 + rnd() * 0.2);
+    const ka = Math.PI / 2 - way * 0.72, pa = Math.PI / 2 + way * 0.42, sa = Math.PI / 2 + way * 1.12;
+    const [kx, kz] = at(ka, 0.55);
+    set('kiln', kx, kz, 1).rotation.y = -ka + Math.PI / 2 + way * 0.5;
     smoke.push(new THREE.Vector3(kx, top + 0.2, kz));
+    set('clayPit', ...at(pa, 0.545), 1);
+    set('dryingShed', ...at(sa, 0.56), 1).rotation.y = -sa + Math.PI / 2;
+    const big = g.children.map((o) => [o.position.x, o.position.z]).concat([[0.45, 0]]);
+    for (const [name, n, size, gap] of [['hillLow', 3, 0.55, 0.19], ['brickPile', 3, 1, 0.16], ['clod', 14, 1, 0.13], ['dryBush', 16, 1.1, 0.11]]) {
+      for (let i = 0; i < n; i++) {
+        for (let k = 0; k < 8; k++) {
+          const [x, z] = spot(rnd, 0.4, 0.68);
+          if (inTile(x, z) > 0.67 || big.some(([bx, bz]) => Math.hypot(bx - x, bz - z) < gap)) continue;
+          set(name, x, z, size * (0.8 + rnd() * 0.4));
+          if (name === 'brickPile' || name === 'hillLow') big.push([x, z]);
+          break;
+        }
+      }
+    }
   } else if (kind === 'mountains') {
     // a range along one side (clear of where the robber, raiders and merchant stand), foothills
     // running off it, a mine at its foot, and boulders, scree and a few hardy pines
@@ -428,12 +447,12 @@ function scenery(kind, rnd, top, movers, smoke) {
       }
     };
     // bare rock nearly everywhere: big things first, each keeping the next off itself
-    const heap = (name, n, size, gap) => {
+    const heap = (name, n, size, gap, edge = 0.62) => {
       for (let i = 0; i < n; i++) {
         let best = null, most = gap;
         for (let k = 0; k < 16; k++) {
           const [x, z] = spot(rnd, 0.44, 0.66);
-          if (inTile(x, z) > 0.62) continue;
+          if (inTile(x, z) > edge) continue;
           const free = Math.min(...big.map(([bx, bz]) => Math.hypot(bx - x, bz - z)));
           if (free > most) { most = free; best = [x, z]; }
         }
@@ -442,7 +461,7 @@ function scenery(kind, rnd, top, movers, smoke) {
         set(name, ...best, size * (0.85 + rnd() * 0.35));
       }
     };
-    heap('crag', 2, 1.05, 0.2);
+    heap('crag', 2, 1.05, 0.2, 0.59);
     heap('ledge', 3, 1, 0.17);
     heap('cragLow', 4, 1, 0.13);
     strew('boulder', 6, 0.8, 0.1);
@@ -694,7 +713,7 @@ export function buildIsland(world, board, fx = null) {
       return null;
     };
     const grazing = new Set(movers.slice(wasMovers).filter((m) => m.kind === 'graze').map((m) => m.o));
-    const gap = board.terrain[tile.userData.hex] === 'mountains' ? 0.2 : 0.15;
+    const gap = ['mountains', 'hills'].includes(board.terrain[tile.userData.hex]) ? 0.2 : 0.15;
     for (const o of group.children.slice()) {
       if (grazing.has(o)) continue;
       if (o.geometry === GEO.wheat) {

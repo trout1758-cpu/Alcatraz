@@ -12,7 +12,7 @@ import random
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kit import Model, Vector, apply, mix, noise, obj, pack, reset, rgb, rings, tube  # noqa: E402
+from kit import Model, Vector, apply, blanket, mix, noise, obj, pack, reset, rgb, rings, terrain, tube, weather  # noqa: E402
 
 TAU = math.pi * 2
 DEEP, ROCK, LIGHT = rgb('#353c4b'), rgb('#737c8a'), rgb('#d3d2cc')
@@ -25,14 +25,15 @@ def fbm(p, k=4):
     return sum(noise.noise(p * 2 ** i) / 2 ** i for i in range(k))
 
 
-def stone(seed, moss=0.0, light=1.0):
-    """Painted rock: dark in the cracks, pale on the edges the sun catches, in soft bands."""
+def stone(seed, moss=0.0, light=1.0, fine=1.0):
+    """Painted rock: dark in the cracks, pale on the edges the sun catches, in soft bands.
+    fine: more than 1 packs the same markings onto a smaller rock."""
     off = Vector((seed * 3.1, seed * 1.7, 0))
 
     def paint(p, n, s, i):
-        band = noise.noise(Vector((p.x * 3, p.y * 3, p.z * 22)) + off)
+        band = noise.noise(Vector((p.x * 3, p.y * 3, p.z * 22)) * fine + off)
         c = mix(DEEP, ROCK, s * 1.25 - 0.15 + band * 0.25)
-        c = mix(c, WARM, 0.35 + noise.noise(p * 9 + off) * 0.7)
+        c = mix(c, WARM, 0.35 + noise.noise(p * 9 * fine + off) * 0.7)
         c = mix(c, LIGHT, (n.z - 0.4) * 0.9 + (s - 0.8) * 1.4 + band * 0.25)
         c = c * light
         if moss:  # grass creeping up from the foot
@@ -41,10 +42,8 @@ def stone(seed, moss=0.0, light=1.0):
     return paint
 
 
-def mountain(name, seed, summits, snow, tris):
-    """summits: (x, y, height, radius) of each top; the skin is the highest of them all.
-    snow: how far up the tallest one the snow begins (0 to 1)."""
-    m = Model(name)
+def sculpt(seed, summits):
+    """The peaks' rock, in full detail. summits: (x, y, height, radius) of each top; the skin is the highest of them all."""
     rnd = random.Random(seed)
     off = Vector((seed * 2.3, seed * 5.1, seed * 0.7))
     shape = [(x, y, h, r, rnd.random() * TAU, rnd.choice((4, 5))) for x, y, h, r in summits]
@@ -68,59 +67,19 @@ def mountain(name, seed, summits, snow, tris):
         ledge = math.floor(q) + min(1.0, (q % 1) * 1.9) ** 1.5
         return z * 0.6 + ledge * step * 0.4
 
-    # the high-detail sculpt, thinned below
-    n, size = 150, max(math.hypot(x, y) + r * 1.1 for x, y, _, r in summits)
-    grid, verts, faces = {}, [], []
-    hs = [[height(-size + 2 * size * i / n, -size + 2 * size * j / n) for j in range(n + 1)] for i in range(n + 1)]
+    return terrain('rock', height, max(math.hypot(x, y) + r * 1.1 for x, y, _, r in summits))
 
-    def at(i, j):
-        if (i, j) not in grid:
-            grid[i, j] = len(verts)
-            verts.append((-size + 2 * size * i / n, -size + 2 * size * j / n, max(-0.012, hs[i][j])))
-        return grid[i, j]
-    for i in range(n):
-        for j in range(n):
-            if max(hs[i][j], hs[i + 1][j], hs[i][j + 1], hs[i + 1][j + 1]) > -0.004:
-                faces.append((at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)))
-    rock = obj('rock', verts, faces)
-    apply(rock, 'SMOOTH', factor=0.5, iterations=1)
 
-    # the snow: the same skin above a ragged line, lifted off the rock, its hem tucked in
-    line = high * snow
-    normal = [v.normal.copy() for v in rock.data.vertices]
-    where = [v.co.copy() for v in rock.data.vertices]
-    holds = [w.z + noise.noise(w * 20 + off) * 0.075 + (q.z - 0.6) * 0.1 > line for w, q in zip(where, normal)]
-    keep = [f for f in faces if all(holds[i] for i in f)]
-    # crumbs of snow too small to see just look like dirt
-    lead = {}
-
-    def root(i):
-        while lead.setdefault(i, i) != i:
-            i = lead[i]
-        return i
-    for f in keep:
-        for i in f[1:]:
-            lead[root(i)] = root(f[0])
-    count = {}
-    for f in keep:
-        count[root(f[0])] = count.get(root(f[0]), 0) + 1
-    keep = [f for f in keep if count[root(f[0])] > 60]
-    if keep:
-        uses = {}
-        for f in keep:
-            for a, b in zip(f, f[1:] + f[:1]):
-                uses[frozenset((a, b))] = uses.get(frozenset((a, b)), 0) + 1
-        hem = {i for e, k in uses.items() if k == 1 for i in e}
-        new, sv = {}, []
-        for f in keep:
-            for i in f:
-                if i not in new:
-                    new[i] = len(sv)
-                    sv.append(where[i] + (normal[i] * -0.006 if i in hem else normal[i] * 0.004 + Vector((0, 0, 0.007))))
-        cap = obj('snow', sv, [tuple(new[i] for i in f) for f in keep])
-        apply(cap, 'DECIMATE', ratio=min(1, tris * 0.38 / (len(keep) * 2)))
+def mountain(name, seed, summits, snow, tris):
+    """snow: how far up the tallest summit the snow begins (0 to 1)."""
+    m = Model(name)
+    off = Vector((seed * 2.3, seed * 5.1, seed * 0.7))
+    rock, faces = sculpt(seed, summits)
+    line = max(h for _, _, h, _ in summits) * snow  # a ragged one
+    cap = blanket('snow', rock, faces, lambda w, q: w.z + noise.noise(w * 20 + off) * 0.075 + (q.z - 0.6) * 0.1 > line, tris * 0.38)
+    if cap:
         m.add(cap, lambda p, q, s, i: mix(SNOW_SHADE, SNOW, s * 1.5 - 0.35 + q.z * 0.35))
-    apply(rock, 'DECIMATE', ratio=tris * (0.62 if keep else 1) / (len(faces) * 2))
+    apply(rock, 'DECIMATE', ratio=tris * (0.62 if cap else 1) / (len(faces) * 2))
     m.add(rock, stone(seed, 0.06), smooth=28)
     return m
 
@@ -142,8 +101,11 @@ def boulder(name, seed, tris=170, lumps=((0, 0, 0.05, 1),)):
                     p -= d * over * 0.93
             p *= 1 + 0.05 * noise.noise(p * 2.5 + Vector((seed, 0, 0)))
             v.co = (x + p.x * r, y + p.y * r * 0.85, p.z * r * 0.8 * tall + r * 0.42 * tall)
-        apply(o, 'DECIMATE', ratio=tris / len(lumps) / len(o.data.polygons))
-        m.add(o, stone(seed, 0.012), smooth=30)
+        if r > 0.025:
+            weather(o, seed + x * 50, r * 1.7, tris / len(lumps))
+        else:
+            apply(o, 'DECIMATE', ratio=tris / len(lumps) / len(o.data.polygons))
+        m.add(o, stone(seed, 0.012, 1.0, 2.6), smooth=28)
     return m
 
 
@@ -161,16 +123,17 @@ def slab(rnd, x, y, z, wide, deep, tall, turn, lean=0.0, sides=6):
             px += lean * top
             loop.append((x + px * math.cos(turn) - py * math.sin(turn), y + px * math.sin(turn) + py * math.cos(turn), z + top))
         loops.append(loop)
-    return rings('slab', loops, cap_end=True)
+    return rings('slab', loops, True, True)
 
 
-def outcrop(name, seed, blocks):
-    """Jagged blocks thrust up out of the ground, all leaning the same way.
-    blocks: (x, y, width, height)"""
-    rnd = random.Random(seed)
-    m = Model(name)
-    for x, y, w, h in blocks:
-        m.add(slab(rnd, x, y, -0.012, w, w * rnd.uniform(0.6, 0.8), h + 0.012, 0.5 + rnd.uniform(-0.3, 0.3), 0.28), stone(seed, 0.012), smooth=20)
+def crags(m, seed, summits, tris, k, at=(0, 0, 0)):
+    """Outcrops with all the detail of the peaks: carved at the size of one, then shrunk to k."""
+    rock, faces = sculpt(seed, summits)
+    apply(rock, 'DECIMATE', ratio=tris / (len(faces) * 2))
+    for v in rock.data.vertices:
+        v.co = v.co * k + Vector(at)
+    paint = stone(seed, 0.03)
+    m.add(rock, lambda p, n, s, i: paint((p - Vector(at)) / k, n, s, i), smooth=28)
     return m
 
 
@@ -179,7 +142,8 @@ def ledges(name, seed, plates):
     rnd = random.Random(seed)
     m = Model(name)
     for x, y, z, w, d, t in plates:
-        m.add(slab(rnd, x, y, z - 0.008, w, d, t + 0.008, rnd.uniform(-0.4, 0.4), sides=7), stone(seed, 0.006, 0.72), smooth=20)
+        o = slab(rnd, x, y, z - 0.008, w, d, t + 0.008, rnd.uniform(-0.4, 0.4), sides=7)
+        m.add(weather(o, seed + x * 50, w * 0.9, 40 + w * d * 9000, 0.2), stone(seed, 0.006, 0.8, 2.4), smooth=28)
     return m
 
 
@@ -217,14 +181,11 @@ def mine():
         for i in range(n):
             a = TAU * i / n
             r = 0.135 * math.cos(t * math.pi / 2 * 0.97) ** 0.75 * (1 + 0.3 * noise.noise(Vector((math.cos(a) * 1.6, math.sin(a) * 1.6, t * 3)) + off))
-            loop.append((math.cos(a) * r, max(-0.045, math.sin(a) * r * 0.95), 0.145 * t ** 0.8 * (1 + 0.1 * (1 - t) * math.sin(a * 3)) - 0.004))
+            loop.append((math.cos(a) * r, max(-0.042, math.sin(a) * r * 0.95), 0.125 * t ** 0.8 * (1 + 0.1 * (1 - t) * math.sin(a * 3)) - 0.004))
         loops.append(loop)
-    m.add(rings('mound', loops, cap_end=True), stone(5, 0.03), smooth=24)
-    # crags breaking through it
-    rnd = random.Random(15)
-    for x, y, z, w, h, turn in [(-0.075, 0.03, 0, 0.055, 0.15, 0.4), (0.07, 0.045, 0, 0.055, 0.125, -0.5), (0.0, 0.07, 0.02, 0.065, 0.16, 1.2),
-                                (-0.092, -0.022, 0, 0.034, 0.08, 0.1), (0.1, -0.012, 0, 0.034, 0.065, 0.2), (0.012, 0.0, 0.08, 0.05, 0.075, 0.3)]:
-        m.add(slab(rnd, x, y, z - 0.01, w, w * 0.75, h, turn, 0.12), stone(5, 0.02), smooth=20)
+    m.add(weather(rings('mound', loops, True, True), 5, 0.13, 420), stone(5, 0.03, 1.0, 2.2), smooth=28)
+    # crags piled over and behind it
+    crags(m, 17, [(0, 0, 0.42, 0.27), (0.2, -0.06, 0.28, 0.18), (-0.2, -0.04, 0.32, 0.2), (0.08, 0.14, 0.26, 0.18), (-0.12, 0.13, 0.25, 0.16)], 900, 0.38, (0, 0.052, 0))
     dark = rgb('#0d0b0c')
     m.add(obj('hole', [(-0.034, -0.049, 0), (0.034, -0.049, 0), (0.03, -0.049, 0.074), (-0.03, -0.049, 0.074)], [(0, 1, 2, 3)]), lambda p, q, s, i: mix(rgb('#33261f'), dark, p.z / 0.03), smooth=False)
     for sx in (-1, 1):
@@ -263,10 +224,10 @@ if __name__ == '__main__':
         mountain('peakTall', 3, [(0, 0, 0.56, 0.235), (0.12, 0.03, 0.33, 0.15), (-0.12, -0.02, 0.27, 0.14)], 0.42, 1500),
         mountain('peakTwin', 11, [(-0.06, 0, 0.43, 0.2), (0.09, 0.02, 0.34, 0.17)], 0.47, 1200),
         mountain('foothill', 6, [(0, 0, 0.17, 0.15), (0.08, 0.03, 0.11, 0.1)], 9, 420),
-        boulder('boulder', 2, 200, ((0, 0, 0.05, 1.1), (0.055, 0.02, 0.028, 1))),
+        boulder('boulder', 2, 320, ((0, 0, 0.05, 1.1), (0.055, 0.02, 0.028, 1))),
         boulder('scree', 5, 240, ((0, 0, 0.018, 1), (0.035, 0.012, 0.012, 1), (-0.02, 0.03, 0.014, 0.9), (0.01, -0.035, 0.01, 1), (-0.04, -0.012, 0.009, 1))),
-        outcrop('crag', 4, [(0, 0, 0.05, 0.15), (0.055, 0.015, 0.04, 0.1), (-0.05, 0.02, 0.038, 0.085), (0.01, -0.045, 0.034, 0.06), (0.085, -0.02, 0.026, 0.045), (-0.07, -0.025, 0.024, 0.036)]),
-        outcrop('cragLow', 9, [(0, 0, 0.046, 0.075), (0.05, -0.01, 0.036, 0.055), (-0.045, 0.012, 0.032, 0.045), (0.02, 0.042, 0.028, 0.034)]),
+        crags(Model('crag'), 21, [(0, 0, 0.35, 0.21), (0.17, 0.05, 0.27, 0.17), (-0.15, 0.06, 0.22, 0.16), (0.03, -0.14, 0.16, 0.14)], 720, 0.36),
+        crags(Model('cragLow'), 13, [(0, 0, 0.27, 0.17), (0.15, -0.03, 0.2, 0.14), (-0.14, 0.05, 0.17, 0.13), (0.05, 0.14, 0.13, 0.11)], 420, 0.36),
         ledges('ledge', 7, [(0, 0, 0, 0.12, 0.075, 0.02), (-0.05, 0.022, 0.018, 0.062, 0.05, 0.026), (0.075, -0.035, 0, 0.055, 0.045, 0.034), (-0.075, 0.03, 0.04, 0.032, 0.03, 0.02), (0.03, 0.055, 0, 0.05, 0.04, 0.03)]),
         mine(),
     ], out, '// Settlers — the mountains\' models. Made by tools/settlers/scenery/mountains.py (Blender):\n// change that and run it again rather than editing this.\n')

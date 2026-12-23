@@ -101,6 +101,85 @@ def blobs(name, balls, voxel, tris, smooth=2):
     return o
 
 
+def terrain(name, height, size, n=150):
+    """A finely sculpted heap of land: height(x, y) over a square reaching `size` each way,
+    left out where it dips below the ground. Returns it and its faces."""
+    grid, verts, faces = {}, [], []
+    hs = [[height(-size + 2 * size * i / n, -size + 2 * size * j / n) for j in range(n + 1)] for i in range(n + 1)]
+
+    def at(i, j):
+        if (i, j) not in grid:
+            grid[i, j] = len(verts)
+            verts.append((-size + 2 * size * i / n, -size + 2 * size * j / n, max(-0.012, hs[i][j])))
+        return grid[i, j]
+    for i in range(n):
+        for j in range(n):
+            if max(hs[i][j], hs[i + 1][j], hs[i][j + 1], hs[i + 1][j + 1]) > -0.004:
+                faces.append((at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)))
+    o = obj(name, verts, faces)
+    apply(o, 'SMOOTH', factor=0.5, iterations=1)
+    return o, faces
+
+
+def blanket(name, land, faces, holds, tris, lift=0.007):
+    """Snow or turf lying on a terrain: its skin wherever holds(point, normal), lifted off it
+    with the hem tucked in. None if there is nowhere for it to lie."""
+    normal = [v.normal.copy() for v in land.data.vertices]
+    where = [v.co.copy() for v in land.data.vertices]
+    on = [holds(w, q) for w, q in zip(where, normal)]
+    keep = [f for f in faces if all(on[i] for i in f)]
+    # crumbs too small to see just look like dirt
+    lead = {}
+
+    def root(i):
+        while lead.setdefault(i, i) != i:
+            i = lead[i]
+        return i
+    for f in keep:
+        for i in f[1:]:
+            lead[root(i)] = root(f[0])
+    count = {}
+    for f in keep:
+        count[root(f[0])] = count.get(root(f[0]), 0) + 1
+    keep = [f for f in keep if count[root(f[0])] > 60]
+    if not keep:
+        return None
+    uses = {}
+    for f in keep:
+        for a, b in zip(f, f[1:] + f[:1]):
+            uses[frozenset((a, b))] = uses.get(frozenset((a, b)), 0) + 1
+    hem = {i for e, k in uses.items() if k == 1 for i in e}
+    new, verts = {}, []
+    for f in keep:
+        for i in f:
+            if i not in new:
+                new[i] = len(verts)
+                verts.append(where[i] + (normal[i] * -0.006 if i in hem else normal[i] * 0.004 + Vector((0, 0, lift))))
+    o = obj(name, verts, [tuple(new[i] for i in f) for f in keep])
+    apply(o, 'DECIMATE', ratio=min(1, tris / (len(keep) * 2)))
+    return o
+
+
+def weather(o, seed, size, tris, ledge=0.3):
+    """Carves a plain block the way the peaks are carved: split into ledges, with cracks and
+    chips, then thinned to about `tris` triangles. size: roughly how big the block is."""
+    apply(o, 'REMESH', mode='VOXEL', voxel_size=size / 15)
+    off = Vector((seed * 1.9, seed * 0.7, seed * 2.7))
+    step = size * ledge
+    moves = []
+    for v in o.data.vertices:
+        p, n = v.co / size, v.normal
+        q = (v.co.z + v.co.x * 0.25 + noise.noise(p * 1.2 + off) * step * 0.6) / step
+        out = (q % 1) ** 2 * 0.07 - 0.035                                   # each layer juts at its top
+        crack = max(0.0, 0.08 - abs(noise.noise(p * 1.1 + off))) * -0.7     # thin dark splits
+        chip = noise.noise(p * 1.9 + off) * 0.09 + noise.noise(p * 4.5 + off) * 0.025
+        moves.append(n * (out * (1 - abs(n.z)) + crack + chip) * size)
+    for v, d in zip(o.data.vertices, moves):
+        v.co += d
+    apply(o, 'DECIMATE', ratio=min(1, tris / (len(o.data.polygons) * 2)))
+    return o
+
+
 class Model:
     """Painted parts gathered into one mesh."""
 

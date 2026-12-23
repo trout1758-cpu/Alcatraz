@@ -5,8 +5,9 @@
 import * as THREE from '../vendor/three.module.min.js';
 import forest from './models/forest.js';
 import mountains from './models/mountains.js';
+import hills from './models/hills.js';
 
-const MODELS = { ...forest, ...mountains };
+const MODELS = { ...forest, ...mountains, ...hills };
 
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
 
@@ -42,10 +43,10 @@ const LEAFY = bend(new THREE.MeshStandardMaterial({ vertexColors: true, roughnes
 const FROND = bend(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }));
 const LEAFY_SHADOW = bend(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
 const LOOK = {
-  fern: { m: FROND, flat: true },
+  fern: { m: FROND, flat: true }, dryBush: { m: FROND, flat: true },
 };
 // everything that doesn't bend in the wind
-for (const n of ['log', 'mushrooms', ...Object.keys(mountains)]) LOOK[n] = { m: PAINTED };
+for (const n of ['log', 'mushrooms', ...Object.keys(mountains), ...Object.keys(hills)]) LOOK[n] = LOOK[n] || { m: PAINTED };
 
 // a stand-in for one copy: scenery() places it and rivers may move it, then plant() draws it
 export function sprout(name, tint) {
