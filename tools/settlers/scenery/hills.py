@@ -250,6 +250,7 @@ if __name__ == '__main__':
     pack([
         hill('hillBig', 4, [(0, 0, 0.26, 0.215), (0.14, 0.03, 0.17, 0.16), (-0.13, -0.02, 0.14, 0.15)], 0.62, 2000),
         hill('hillTwin', 8, [(-0.07, 0, 0.2, 0.185), (0.1, 0.02, 0.15, 0.16)], 0.62, 1600),
+        hill('hillMesa', 15, [(-0.05, 0, 0.21, 0.19), (0.05, 0.01, 0.215, 0.19), (0.17, -0.03, 0.11, 0.13), (-0.17, 0.0, 0.12, 0.12)], 0.7, 2000),
         hill('hillLow', 3, [(0, 0, 0.1, 0.145), (0.09, 0.02, 0.065, 0.1)], 0.75, 850),
         kiln(), clay_pit(), drying_shed(), brick_pile(), clods(), dry_bush(),
     ], out, '// Settlers — the brick hills\' models. Made by tools/settlers/scenery/hills.py (Blender):\n// change that and run it again rather than editing this.\n')

@@ -187,8 +187,45 @@ def tumbleweed():
     return m
 
 
+
+def palm():
+    """A date palm leaning over the water: ringed trunk, arching fronds, a bunch of dates."""
+    rnd = random.Random(17)
+    m = Model('palm')
+    n, path, radii = 15, [], []
+    for k in range(n):
+        t = k / (n - 1)
+        path.append((0.05 * t * t, 0.006 * math.sin(t * 3), -0.01 + 0.215 * t))
+        radii.append((0.0125 - 0.0055 * t) * (1.12 if k % 2 else 0.92) * (1.35 if k == 0 else 1))
+    trunk, pale = rgb('#7a5a3a'), rgb('#c09a68')
+    m.add(tube('trunk', path, radii, 8), lambda p, q, s, i: mix(trunk * 0.6, pale if (i // 8) % 2 else trunk, s * 1.1), smooth=50)
+    top = Vector(path[-1])
+    deep, green, tip = rgb('#2f6a34'), rgb('#6da347'), rgb('#c2cf6a')
+    for k in range(13):
+        a, rise = k * 2.4, (0.75 if k > 8 else 0.42 if k > 4 else 0.08) + rnd.uniform(-0.08, 0.08)
+        out, side, L = Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0)), rnd.uniform(0.1, 0.125)
+        rib = [top + out * L * (t * 0.95) + Vector((0, 0, L * (rise * t * 1.6 - 1.05 * t * t))) for t in (i / 7 for i in range(8))]
+        verts, faces, tall = [], [], []
+        for j, c in enumerate(rib):
+            t = j / 7
+            w = 0.0215 * math.sin(math.pi * (0.1 + 0.86 * t)) ** 0.8
+            saw = 1.0 if j % 2 else 0.62
+            verts += [c + Vector((0, 0, 0.002)), c + side * w * saw - Vector((0, 0, w * 0.55)) + out * 0.006, c - side * w * saw - Vector((0, 0, w * 0.55)) + out * 0.006]
+            tall += [t, t + 0.25, t + 0.25]
+        for j in range(7):
+            i = j * 3
+            faces += [(i, i + 1, i + 4, i + 3), (i + 3, i + 5, i + 2, i)]
+        N = len(verts)
+        m.add(obj('frond', verts + [v - Vector((0, 0, 0.0008)) for v in verts], faces + [tuple(i + N for i in f[::-1]) for f in faces]), lambda p, q, s, i, tall=tall, N=N: mix(mix(deep, green, s * 0.9 + 0.15), tip, (tall[i % N] - 0.55) * 1.1), up=0.35)
+    for k in range(12):
+        a = k * 2.4
+        c = top + Vector((math.cos(a) * 0.0085 + 0.005, math.sin(a) * 0.0085, -0.012 - 0.0014 * k))
+        m.add(tube('date', [c + Vector((0, 0, 0.004)), c, c - Vector((0, 0, 0.004))], [0.0014, 0.0036, 0.001], 5), flat(rgb('#a4501e')))
+    return m
+
+
 if __name__ == '__main__':
     reset()
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../web/games/settlers/js/view/models/desert.js')
-    pack([arch(), butte(), spire(), rubble(), cactus(), grass(), skull(), tumbleweed()], out,
+    pack([arch(), butte(), spire(), rubble(), cactus(), grass(), skull(), tumbleweed(), palm()], out,
          '// Settlers — the desert\'s models. Made by tools/settlers/scenery/desert.py (Blender):\n// change that and run it again rather than editing this.\n')

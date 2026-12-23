@@ -8,7 +8,7 @@ const view = (f) => import(pathToFileURL(path.join(__dirname, '../../web/games/s
 
 test('the Blender models are whole, stand on the ground and stay light enough for the tablet', async () => {
   const models = {};
-  for (const f of ['forest', 'mountains', 'hills', 'fields', 'pasture', 'desert']) Object.assign(models, (await view(`models/${f}.js`)).default);
+  for (const f of ['forest', 'mountains', 'hills', 'fields', 'pasture', 'desert', 'gold', 'lake']) Object.assign(models, (await view(`models/${f}.js`)).default);
   const { sprout, plant } = await view('models.js');
   const THREE = await view('../vendor/three.module.min.js');
   for (const name of Object.keys(models)) {
@@ -23,7 +23,7 @@ test('the Blender models are whole, stand on the ground and stay light enough fo
     assert.ok(index.count / 3 <= 2100, `${name} has ${index.count / 3} triangles`);
     mesh.geometry.computeBoundingBox();
     const { min, max } = mesh.geometry.boundingBox;
-    if (name === 'sails' || name === 'sheepHead' || name === 'tumbleweed') { assert.ok(Math.abs(min.y + max.y) < 0.02 && max.y < 0.25, name); continue; } // turn about a hub, a neck or their middle
+    if (name === 'carp' || name === 'sails' || name === 'sheepHead' || name === 'tumbleweed') { assert.ok(Math.abs(min.y + max.y) < 0.02 && max.y < 0.25, name); continue; } // turn about a hub, a neck or their middle
     assert.ok(min.y > -0.05 && max.y > 0.01 && max.y < 0.65, name);
   }
 });
@@ -69,11 +69,33 @@ test('hills settle into the ground: a gentle swell, level at the edges, the toke
   assert.deepEqual(settle(new THREE.Group(), 0, null, {}), []);
 });
 
+const raider = (a) => [Math.cos(Math.PI + a) * 0.49, Math.sin(Math.PI + a) * 0.49];
+const SPOTS = [[0.45, 0], raider(0.36), raider(-0.36), [0.06, 0.52]];
+
 test('the desert has dunes, but lies level where the robber, raiders and merchant stand', async () => {
   const { dune } = await view('dunes.js');
-  let top = 0;
-  for (let x = -0.7; x < 0.7; x += 0.02) for (let z = -0.7; z < 0.7; z += 0.02) top = Math.max(top, dune(x, z));
-  assert.ok(top > 0.06 && top < 0.13, `dunes ${top}`);
-  const raider = (a) => [Math.cos(Math.PI + a) * 0.49, Math.sin(Math.PI + a) * 0.49];
-  for (const [x, z] of [[0.45, 0], raider(0.36), raider(-0.36), [0.06, 0.52]]) assert.ok(dune(x, z) < 0.002, `${x},${z}`);
+  for (const v of [0, 1, 2, 3]) {
+    const lie = dune(v);
+    let top = 0;
+    for (let x = -0.7; x < 0.7; x += 0.02) for (let z = -0.7; z < 0.7; z += 0.02) top = Math.max(top, lie(x, z));
+    assert.ok(top > 0.06 && top < 0.13, `dunes ${top}`);
+    for (const [x, z] of SPOTS) assert.ok(lie(x, z) < 0.002, `${v}: ${x},${z}`);
+  }
+});
+
+test('the lake and the gold creek keep clear of where the robber and raiders stand', async () => {
+  const { banks, diggings, offcreek, offshore } = await view('water.js');
+  for (const v of [0, 1, 2, 3]) {
+    for (const [x, z] of SPOTS) assert.ok(offcreek(x, z, v) > 0.04, `creek ${v}: ${x},${z}`);
+    for (const [x, z] of SPOTS.slice(0, 3)) assert.ok(offshore(x, z, v) > 0.04, `lake ${v}: ${x},${z}`);
+    let bank = 0, floor = 0;
+    for (let x = -0.7; x < 0.7; x += 0.02) {
+      for (let z = -0.7; z < 0.7; z += 0.02) {
+        if (offshore(x, z, v) <= 0) assert.equal(banks(v)(x, z), 0);
+        if (offcreek(x, z, v) <= 0) assert.equal(diggings(v)(x, z), 0);
+        bank = Math.max(bank, banks(v)(x, z)); floor = Math.max(floor, diggings(v)(x, z));
+      }
+    }
+    assert.ok(bank > 0.015 && bank < 0.06 && floor > 0.015 && floor < 0.06, `${bank} ${floor}`);
+  }
 });

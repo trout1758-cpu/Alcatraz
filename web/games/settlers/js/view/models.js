@@ -9,8 +9,10 @@ import hills from './models/hills.js';
 import fields from './models/fields.js';
 import pasture from './models/pasture.js';
 import desert from './models/desert.js';
+import gold from './models/gold.js';
+import lake from './models/lake.js';
 
-const MODELS = { ...forest, ...mountains, ...hills, ...fields, ...pasture, ...desert };
+const MODELS = { ...forest, ...mountains, ...hills, ...fields, ...pasture, ...desert, ...gold, ...lake };
 
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
 
@@ -68,11 +70,12 @@ const WHEAT = blades(WAVE, 'wheat'), GRASS = blades(TREE, 'grass');
 const LEAFY_SHADOW = bend(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
 const LOOK = {
   fern: { m: FROND, flat: true }, dryBush: { m: FROND, flat: true },
-  grassTuft: { m: GRASS, flat: true }, daisies: { m: GRASS, flat: true }, desertGrass: { m: GRASS, flat: true },
+  grassTuft: { m: GRASS, flat: true }, daisies: { m: GRASS, flat: true }, desertGrass: { m: GRASS, flat: true }, cattails: { m: GRASS },
+  lilies: { m: PAINTED, flat: true }, goldGravel: { m: PAINTED, flat: true },
   wheat: { m: WHEAT, flat: true }, stubble: { m: WHEAT, flat: true },
 };
 // everything that doesn't bend in the wind
-for (const n of ['log', 'mushrooms', ...Object.keys(mountains), ...Object.keys(hills), ...Object.keys(fields), ...Object.keys(pasture), ...Object.keys(desert)]) LOOK[n] = LOOK[n] || { m: PAINTED };
+for (const n of ['log', 'mushrooms', ...Object.keys(mountains), ...Object.keys(hills), ...Object.keys(fields), ...Object.keys(pasture), ...Object.keys(desert), ...Object.keys(gold), ...Object.keys(lake)]) LOOK[n] = LOOK[n] || { m: PAINTED };
 
 // a stand-in for one copy: scenery() places it and rivers may move it, then plant() draws it
 export function sprout(name, tint) {
@@ -123,11 +126,14 @@ export function plant(group) {
 const LAND = {
   peakTall: { rise: 0.055, round: [[0, 0, 0.19], [0.12, -0.03, 0.12], [-0.12, 0.02, 0.11]] },
   peakTwin: { rise: 0.05, round: [[-0.06, 0, 0.16], [0.09, -0.02, 0.14]] },
+  peakHorn: { rise: 0.055, round: [[0.02, 0, 0.17], [-0.13, -0.02, 0.11], [0.13, 0.04, 0.1]] },
+  peakRidge: { rise: 0.05, round: [[-0.16, 0, 0.12], [-0.02, -0.02, 0.14], [0.11, 0, 0.13], [0.2, 0.03, 0.1]] },
   foothill: { rise: 0.036, round: [[0, 0, 0.12], [0.08, -0.03, 0.08]] },
   crag: { rise: 0.026, round: [[0, 0, 0.07], [0.06, -0.02, 0.055], [-0.055, -0.02, 0.05]] },
   cragLow: { rise: 0.018, round: [[0, 0, 0.055], [0.05, 0, 0.045], [-0.045, -0.015, 0.04]] },
   mine: { rise: 0.012, round: [[0, -0.06, 0.09]] },
   hillBig: { rise: 0.05, round: [[0, 0, 0.18], [0.14, -0.03, 0.13], [-0.13, 0.02, 0.12]] },
+  hillMesa: { rise: 0.05, round: [[-0.05, 0, 0.16], [0.06, 0, 0.16], [0.17, 0.03, 0.1], [-0.17, 0, 0.1]] },
   hillTwin: { rise: 0.045, round: [[-0.07, 0, 0.155], [0.1, -0.02, 0.13]] },
   // nothing but the swell itself: a grassy knoll
   knoll: { rise: 0.085, round: [[0, 0, 0.03]] },
@@ -135,6 +141,7 @@ const LAND = {
   arch: { rise: 0.03, round: [[0.12, 0, 0.06], [-0.12, 0, 0.06]] },
   butte: { rise: 0.045, round: [[0, 0, 0.12]] },
   spire: { rise: 0.03, round: [[0, 0, 0.06]] },
+  goldBluff: { rise: 0.05, round: [[0, 0, 0.13], [0.1, 0, 0.1], [-0.1, 0, 0.1]] },
   hillLow: { rise: 0.026, round: [[0, 0, 0.12], [0.09, -0.02, 0.08]] },
 };
 const soft = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -150,7 +157,7 @@ const soft = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))
 export function settle(group, top, material, { slab, token, dry, level = () => 1 }) {
   const { field } = group.userData;
   const land = group.children.filter((o) => LAND[o.userData.model]);
-  if (!land.length) return [];
+  if (!land.length && !field) return [];
   const side = slab * Math.cos(Math.PI / 6);
   const normals = [0, 1, 2, 3, 4, 5].map((k) => [Math.cos(k * Math.PI / 3), Math.sin(k * Math.PI / 3)]);
   const swells = [];

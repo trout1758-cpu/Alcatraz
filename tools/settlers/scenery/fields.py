@@ -332,8 +332,102 @@ def sails():
     return m
 
 
+
+def barn():
+    """A red boarded barn with a shingled gable roof, its doors open toward -y."""
+    rnd = random.Random(12)
+    m = Model('barn')
+    w, d, wall, peak = 0.066, 0.088, 0.07, 0.122
+    reds = [rgb(c) for c in ('#b5432f', '#a53b2a', '#c04c36', '#9b3626')]
+    white, dark = rgb('#f7eedb'), rgb('#26160e')
+    red = lambda c: lambda p, n, s, i: c * (0.5 + 0.6 * s) * (1 + 0.18 * noise.noise(Vector((p.x * 200, p.y * 200, p.z * 20))))
+    # (a dark body inside, boards standing all round it)
+    m.add(obj('body', [(x, y, z) for y in (-d + 0.003, d - 0.003) for x, z in ((-w + 0.003, -0.01), (w - 0.003, -0.01), (w - 0.003, wall), (0, peak - 0.003), (-w + 0.003, wall))],
+              [(0, 1, 2, 3, 4), (9, 8, 7, 6, 5), (0, 5, 6, 1), (1, 6, 7, 2), (0, 4, 9, 5)]), flat(dark), smooth=False)
+    n = 13
+    for sy in (-1, 1):
+        for k in range(n):
+            x0, x1 = -w + 2 * w * k / n, -w + 2 * w * (k + 1) / n
+            top = lambda x: wall + (peak - wall) * (1 - abs(x) / w)
+            low = 0.052 if sy < 0 and abs(x0 + x1) / 2 < 0.026 else -0.008     # the doorway
+            g = 0.0006
+            pts = [(x0 + g, sy * d, low), (x1 - g, sy * d, low), (x1 - g, sy * d, top(x1)), (x0 + g, sy * d, top(x0))]
+            m.add(obj('board', pts, [(0, 1, 2, 3)[::-sy]]), red(reds[rnd.randrange(4)]), smooth=False)
+    for sx in (-1, 1):
+        for k in range(16):
+            y0, y1 = -d + 2 * d * k / 16, -d + 2 * d * (k + 1) / 16
+            m.add(obj('board', [(sx * w, y0 + 0.0005, -0.008), (sx * w, y1 - 0.0005, -0.008), (sx * w, y1 - 0.0005, wall), (sx * w, y0 + 0.0005, wall)], [(0, 1, 2, 3)[::sx]]), red(reds[rnd.randrange(4)]), smooth=False)
+        for sy in (-1, 1):
+            block(m, (sx * w, sy * d, 0.03), (0.007, 0.007, 0.082), flat(white))
+    y = -d - 0.0015
+    for x in (-0.0275, 0.0275):
+        block(m, (x, y, 0.025), (0.0045, 0.004, 0.058), flat(white))
+    block(m, (0, y, 0.0545), (0.06, 0.004, 0.0045), flat(white))
+    for sx in (-1, 1):  # doors folded back against the wall, each with its cross
+        c = Vector((sx * 0.0425, -d - 0.005, 0.023))
+        block(m, c, (0.0265, 0.003, 0.052), red(reds[0]))
+        for a, b in (((-1, -1), (1, 1)), ((-1, 1), (1, -1))):
+            m.add(tube('cross', [(c.x + a[0] * 0.012, c.y - 0.002, c.z + a[1] * 0.024), (c.x + b[0] * 0.012, c.y - 0.002, c.z + b[1] * 0.024)], [0.0017, 0.0017], 4), flat(white), smooth=False)
+    block(m, (0, y, 0.0875), (0.027, 0.004, 0.026), flat(white))      # the hayloft, hay showing
+    block(m, (0, y - 0.001, 0.0875), (0.02, 0.0044, 0.019), flat(dark))
+    m.add(blobs('hay', [(rnd.uniform(-0.007, 0.007), y - 0.001, 0.082 + rnd.uniform(-0.002, 0.004), 0.0055) for _ in range(8)], 0.002, 120, smooth=1), straw, smooth=40)
+    m.add(blobs('floor', [(rnd.uniform(-0.022, 0.022), -d + rnd.uniform(-0.012, 0.012), 0, rnd.uniform(0.004, 0.008)) for _ in range(16)], 0.003, 160, smooth=1), straw, smooth=40)
+    tones = [rgb(c) for c in ('#6d5646', '#7d6452', '#5e4a3d', '#8a705b')]
+    slope = math.atan2(peak - wall, w)
+    for sx in (-1, 1):  # shingles, course over course
+        rows = 7
+        for k in range(rows):
+            t0, t1 = -0.14 + 1.14 * k / rows, -0.14 + 1.14 * (k + 1.25) / rows
+            at = lambda t, up: (sx * w * (1 - t), wall + (peak - wall) * t + up)
+            q = -d - 0.012 - (0.006 if k % 2 else 0)
+            while q < d + 0.01:
+                L = min(rnd.uniform(0.013, 0.021), d + 0.013 - q)
+                (xa, za), (xb, zb) = at(t0, 0.006), at(min(1.0, t1), 0.003)
+                c = tones[rnd.randrange(4)] * rnd.uniform(0.9, 1.1)
+                if L > 0.003:
+                    v = [(xa, q, za), (xa, q + L * 0.95, za), (xb, q + L * 0.95, zb), (xb, q, zb), (xa, q, za - 0.0035), (xa, q + L * 0.95, za - 0.0035)]
+                    m.add(obj('shingle', v, [(0, 1, 2, 3)[::sx], (4, 5, 1, 0)[::sx]]), lambda p, n_, s, i, c=c: c * (0.55 + 0.6 * s), smooth=False)
+                q += L
+        for sy in (-1, 1):
+            m.add(tube('barge', [(sx * w * 1.13, sy * (d + 0.012), wall - (peak - wall) * 0.13), (0, sy * (d + 0.012), peak + 0.003)], [0.0033, 0.0033], 4), flat(white), smooth=False)
+    m.add(tube('ridge', [(0, -d - 0.014, peak + 0.005), (0, d + 0.014, peak + 0.005)], [0.0042, 0.0042], 6), flat(tones[2]), smooth=False)
+    # a cupola with a weathervane
+    block(m, (0, 0.01, peak + 0.012), (0.022, 0.022, 0.024), flat(white))
+    for sy in (-1, 1):
+        block(m, (0, 0.01 + sy * 0.0108, peak + 0.014), (0.013, 0.0012, 0.012), flat(dark))
+    m.add(rings('cap', [[(sx_ * r, 0.01 + sy_ * r, z) for sx_, sy_ in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for r, z in ((0.0165, peak + 0.023), (0.0005, peak + 0.038))], True, True), flat(tones[1]), smooth=False)
+    m.add(tube('vane', [(0, 0.01, peak + 0.036), (0, 0.01, peak + 0.053)], [0.0012, 0.001], 4), flat(rgb('#3a3f48')))
+    m.add(tube('arrow', [(0, -0.003, peak + 0.049), (0, 0.021, peak + 0.049), (0, 0.023, peak + 0.049), (0, 0.03, peak + 0.049)], [0.0012, 0.0012, 0.0036, 0.0003], 4), flat(rgb('#3a3f48')))
+    return m
+
+
+def haystack():
+    """A tall old-fashioned stack built round a pole, a ladder leaning on it."""
+    rnd = random.Random(15)
+    m = Model('haystack')
+    n, loops = 20, []
+    for z, r in ((-0.006, 0.054), (0.012, 0.062), (0.035, 0.064), (0.058, 0.056), (0.08, 0.041), (0.098, 0.023), (0.11, 0.009)):
+        loops.append([(math.cos(TAU * i / n) * r * (1 + 0.05 * noise.noise(Vector((i * 1.7, z * 60, 3)))), math.sin(TAU * i / n) * r * (1 + 0.05 * noise.noise(Vector((i * 1.7, z * 60, 8)))), z) for i in range(n)])
+    m.add(rings('stack', loops, False, True), straw, smooth=60)
+    m.add(tube('pole', [(0, 0, 0.1), (0.002, 0, 0.136)], [0.0036, 0.003], 6), timber, smooth=False)
+    for k in range(70):  # straws combed down its sides
+        a, t = rnd.random() * TAU, rnd.uniform(0.05, 0.95)
+        z = 0.1 * (1 - t) + 0.006
+        r = 0.064 * math.cos(max(0, (z - 0.035) / 0.078) * math.pi / 2) ** 0.75 + 0.0012 if z > 0.035 else 0.064
+        b = Vector((math.cos(a) * r, math.sin(a) * r, z))
+        e = Vector((math.cos(a + 0.06) * (r + 0.009), math.sin(a + 0.06) * (r + 0.009), max(0.0, z - rnd.uniform(0.012, 0.022))))
+        m.add(tube('wisp', [b, e], [0.0016, 0.0005], 3, caps=False), flat(STRAW_LIGHT if k % 3 else STRAW_DARK))
+    a, b = Vector((0.0, -0.092, 0)), Vector((0.0, -0.036, 0.092))
+    for sx in (-1, 1):
+        m.add(tube('rail', [a + Vector((sx * 0.011, 0, 0)), b + Vector((sx * 0.009, 0, 0))], [0.0024, 0.0022], 5), timber, smooth=False)
+    for k in range(6):
+        c = a + (b - a) * (0.1 + k * 0.16)
+        m.add(tube('rung', [c + Vector((-0.011, 0, 0)), c + Vector((0.011, 0, 0))], [0.0017, 0.0017], 4), timber, smooth=False)
+    return m
+
+
 if __name__ == '__main__':
     reset()
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../web/games/settlers/js/view/models/fields.js')
-    pack([wheat(), stubble(), stook(), bale(), cart(), scarecrow(), windmill(), sails()], out,
+    pack([wheat(), stubble(), stook(), bale(), cart(), scarecrow(), windmill(), sails(), barn(), haystack()], out,
          '// Settlers — the wheat field\'s models. Made by tools/settlers/scenery/fields.py (Blender):\n// change that and run it again rather than editing this.\n')
