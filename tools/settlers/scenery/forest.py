@@ -219,6 +219,74 @@ def mushrooms():
     return m
 
 
+
+def cut_face(at, axis, r):
+    """Paint for sawn timber: rings on the sawn end, bark round the outside."""
+    at, axis = Vector(at), Vector(axis).normalized()
+    pale, ring, bark_ = rgb('#e8c68c'), rgb('#b98a4e'), rgb('#7d5a38')
+
+    def paint(p, n, s, i):
+        d = p - at
+        out = (d - axis * d.dot(axis)).length / r
+        if abs(n.dot(axis)) > 0.6:
+            return mix(bark_, mix(ring, pale, 0.5 + 0.5 * math.sin(out * 24)), (0.93 - out) * 9) * (0.6 + 0.5 * s)
+        streak = noise.noise(Vector((p.x * 60, p.y * 60, p.z * 60)))
+        return mix(BARK_DARK, bark_, s + streak * 0.7)
+    return paint
+
+
+def sawn(m, a, b, r, sides=11):
+    """A length of trunk from a to b, sawn off square at both ends."""
+    a, b = Vector(a), Vector(b)
+    d = (b - a).normalized()
+    u = d.cross(Vector((0.3, 0.2, 0.93))).normalized()
+    w = d.cross(u)
+    ring = lambda c, k: [c + (u * math.cos(TAU * i / sides) + w * math.sin(TAU * i / sides)) * r * k * (1 + (0.05 * math.sin(i * 2.7) if k > 0.9 else 0)) for i in range(sides)]
+    m.add(rings('sawn', [ring(a, k) for k in (0.02, 0.35, 0.7, 1)] + [ring(b, k) for k in (1, 0.7, 0.35, 0.02)]), cut_face(a, d, r), smooth=40)
+
+
+def stump():
+    """What a felled tree leaves: roots, a sawn top and a few chips."""
+    rnd = random.Random(8)
+    m = Model('stump')
+    n, r = 20, 0.03
+    loops = []
+    for z, k, flare in ((-0.006, 1.35, 0.55), (0.006, 1.12, 0.3), (0.018, 1.0, 0.1), (0.034, 0.95, 0.04), (0.0355, 0.78, 0), (0.0355, 0.52, 0), (0.0355, 0.27, 0), (0.0355, 0.02, 0)):
+        loops.append([(math.cos(a) * r * k * (1 + flare * max(0, math.cos(a * 5 + 0.6)) ** 2), math.sin(a) * r * k * (1 + flare * max(0, math.cos(a * 5 + 0.6)) ** 2), z) for a in (TAU * i / n for i in range(n))])
+    m.add(rings('stump', loops), cut_face((0, 0, 0), (0, 0, 1), r * 0.95), smooth=40)
+    for k in range(7):
+        a, d = k * 2.4, rnd.uniform(0.045, 0.062)
+        c = Vector((math.cos(a) * d, math.sin(a) * d, 0.0025))
+        t = rnd.random() * TAU
+        u, w = Vector((math.cos(t), math.sin(t), 0.15)) * 0.0065, Vector((-math.sin(t), math.cos(t), 0)) * 0.003
+        m.add(obj('chip', [c - u - w, c + u - w, c + u + w, c - u + w, c + Vector((0, 0, 0.003))], [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)]), lambda p, q, s, i: rgb('#edcf98') * (0.7 + 0.4 * s), smooth=False)
+    return m
+
+
+def log_pile():
+    """Sawn logs stacked between stakes along x, and a chopping block with the axe in it."""
+    rnd = random.Random(3)
+    m = Model('logPile')
+    r = 0.0195
+    for row, n in enumerate((4, 3, 2)):
+        for k in range(n):
+            y, z = (k - (n - 1) / 2) * r * 2.02, r * 0.95 + row * r * 1.75
+            half = 0.075 + rnd.uniform(-0.008, 0.008)
+            sawn(m, (-half, y, z), (half, y + rnd.uniform(-0.002, 0.002), z), r * rnd.uniform(0.93, 1.03))
+    for x in (-0.045, 0.045):
+        for sy in (-1, 1):
+            m.add(tube('stake', [(x, sy * 0.083, -0.01), (x, sy * 0.081, 0.062)], [0.0045, 0.0038], 6), bark, smooth=40)
+    sawn(m, (0.13, 0.02, -0.004), (0.131, 0.02, 0.036), 0.0265, 14)
+    a, b = Vector((0.127, 0.018, 0.045)), Vector((0.168, 0.052, 0.082))
+    m.add(tube('haft', [a, a + (b - a) * 0.5 + Vector((0, 0, 0.004)), b], [0.003, 0.0027, 0.0034], 6), lambda p, n_, s, i: rgb('#d3a565') * (0.55 + 0.5 * s))
+    steel = rgb('#b9c2cc')
+    m.add(rings('axe', [[(0.121, 0.013, 0.05), (0.127, 0.0215, 0.053), (0.133, 0.0225, 0.045), (0.126, 0.0125, 0.041)], [(0.1335, 0.0135, 0.0335), (0.1337, 0.0138, 0.0335), (0.1397, 0.0195, 0.035), (0.1395, 0.0192, 0.035)]], True, True), lambda p, n_, s, i: steel * (0.45 + 0.6 * s), smooth=False)
+    for x, y, t in ((0.09, 0.075, 0.5), (0.105, 0.09, 2.0)):  # split wood waiting
+        d = Vector((math.cos(t), math.sin(t), 0)) * 0.024
+        sawn(m, Vector((x, y, 0.008)) - d, Vector((x, y, 0.008)) + d, 0.0088, 7)
+    return m
+
+
 if __name__ == '__main__':
     reset()
     here = os.path.dirname(os.path.abspath(__file__))
@@ -229,5 +297,5 @@ if __name__ == '__main__':
         pine('pineWide', 7, 4, 0.35, 0.112),
         leafy('leafyRound', 2, 0.098, 0.2, 22),
         leafy('leafyTwin', 6, 0.085, 0.19, 18, extra=[(0.055, 0.02, 0.045, 0.058, 13)]),
-        bush(), log(), fern(), mushrooms(),
+        bush(), log(), fern(), mushrooms(), stump(), log_pile(),
     ], out, '// Settlers — the forest\'s models. Made by tools/settlers/scenery/forest.py (Blender):\n// change that and run it again rather than editing this.\n')

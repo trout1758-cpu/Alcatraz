@@ -32,10 +32,15 @@ const islandRef = {
 const camera = createCamera(world, islandRef, { onTap });
 const dice = createDice(world);
 
+// Settings > Graphics quality: the detailed tiles, or the simple old ones (remembered here)
+const LOOKS = 'hpp-settlers-graphics';
+let fine = true;
+try { fine = localStorage.getItem(LOOKS) !== 'low'; } catch (e) { /* private mode */ }
+
 function showIsland(board) {
   if (island) island.dispose();
   if (pieces) pieces.dispose();
-  island = buildIsland(world, board, fx);
+  island = buildIsland(world, board, fx, fine);
   // the 5-6 player island is bigger: the camera stands back, the surf goes round it
   const g = BOARD.graph(board.size), base = BOARD.graph('base');
   const scale = Math.max(g.reach.x / base.reach.x, g.reach.y / base.reach.y);
@@ -45,6 +50,14 @@ function showIsland(board) {
   pieces = createPieces(world, island, fx);
   instantSync = true;
   glowKey = '';
+}
+// the same board again after the looks were changed, once nothing is moving on it
+let relooking = 0;
+function relook() {
+  clearTimeout(relooking);
+  if (cine.playing || (T.state && T.veil)) { relooking = setTimeout(relook, 300); return; }
+  showIsland(island.board);
+  schedule();
 }
 // before a game: a sample island (the beginner layout) sits behind the lobby, the big
 // one while 5-6 players is ticked, the one out at sea with Seafarers
@@ -709,6 +722,15 @@ PACK.bar(document.body, { music: true, rules: $('rules'), settings: { title: 'Se
   set(on) {
     camera.setTurns(on);
     try { localStorage.setItem(TURNS, on ? 'on' : 'off'); } catch (e) { /* private mode */ }
+  },
+}, {
+  label: 'Graphics quality',
+  choices: ['High', 'Low'],
+  value: fine ? 'High' : 'Low',
+  set(v) {
+    fine = v === 'High';
+    try { localStorage.setItem(LOOKS, fine ? 'high' : 'low'); } catch (e) { /* private mode */ }
+    relook();
   },
 }] } });
 MUSIC.play('lobby');

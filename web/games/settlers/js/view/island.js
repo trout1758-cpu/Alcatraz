@@ -5,7 +5,10 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { toWorld, SEA_Y } from './world.js';
 import { sprout, plant, settle, single, breeze } from './models.js';
-import { dune, level, paintSand } from './dunes.js';
+import { dune, level, OASIS, paintSand } from './dunes.js';
+import { banks, CREEK, creekLine, creekPool, diggings, offcreek, offshore, paintCreek, paintLake, shore } from './water.js';
+import { rand, mat, mesh, inTile, spot } from './kit.js';
+import { littleFish, classicGround, classicScenery, classicClear, classicMove } from './classic.js';
 
 export const TILE_H = 0.22;   // how tall a tile stands
 const R = 0.985;              // the cream frame's radius (frames meet their neighbours)
@@ -32,12 +35,10 @@ const PAINT = {
   hills: { base: '#b4613a', spots: ['#c47347', '#a35433', '#94492d', '#a8753f'], n: 80, size: 512, clay: true },
   mountains: { base: '#7c7f80', spots: ['#8e9293', '#6c7072', '#84827c'], n: 70, size: 512, stones: true },
   desert: { base: '#eca452', spots: [], n: 0, size: 512, dunes: true },
-  lake: { base: '#86b85c', spots: ['#94c667', '#76a850', '#c9b878'], n: 60 },
-  gold: { base: '#9c7a45', spots: ['#b08a4e', '#8a6a3a', '#c9a45a'], n: 60, stream: true },
+  lake: { base: '#74a544', spots: ['#82b34e', '#66963a', '#92b95a', '#7ca046'], n: 90, size: 512, grass: true, water: true },
+  gold: { base: '#9c7a45', spots: ['#b08a4e', '#8a6a3a', '#c9a45a'], n: 60, size: 512, stream: true },
 };
-const paintCache = new Map();
-function groundTexture(kind) {
-  if (paintCache.has(kind)) return paintCache.get(kind);
+function groundTexture(kind, version) {
   const P = PAINT[kind];
   const c = document.createElement('canvas');
   c.width = c.height = P.size || 256;
@@ -138,95 +139,81 @@ function groundTexture(kind) {
       slab(0.3, 0.35, 0.86, ['#8f9596', '#9b9d98', '#868c90'][(rnd() * 3) | 0], 0.9);
     }
   }
-  if (P.dunes) paintSand(x, P.size, SLAB);
-  if (P.stream) {
-    // a winding stream across the tile, with gold glinting in its bed
-    x.globalAlpha = 1;
-    x.lineCap = 'round';
-    for (const [w, col] of [[30, '#7a5a32'], [20, '#3f8fb0'], [9, '#78c3dc']]) {
-      x.strokeStyle = col; x.lineWidth = w;
-      x.beginPath();
-      for (let py = -10; py <= 266; py += 6) { const px = 128 + Math.sin(py * 0.035) * 46 + Math.sin(py * 0.011) * 20; if (py > -10) x.lineTo(px, py); else x.moveTo(px, py); }
-      x.stroke();
-    }
-    for (let i = 0; i < 70; i++) {
-      const py = rnd() * 256, px = 128 + Math.sin(py * 0.035) * 46 + Math.sin(py * 0.011) * 20 + (rnd() - 0.5) * 50;
-      x.globalAlpha = 0.6 + rnd() * 0.4;
-      x.fillStyle = rnd() < 0.5 ? '#ffd84a' : '#fff0a0';
-      x.beginPath(); x.arc(px, py, 1 + rnd() * 2.2, 0, Math.PI * 2); x.fill();
-    }
-  }
+  if (P.dunes) paintSand(x, P.size, SLAB, version);
+  if (P.stream) paintCreek(x, rnd, SLAB, version);
+  if (P.water) paintLake(x, rnd, SLAB, version);
   x.globalAlpha = 1;
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  paintCache.set(kind, t);
   return t;
 }
+// (kinds whose land has a shape of its own are painted once for each version of it)
 const groundMats = new Map();
-function groundMat(kind) {
-  if (!groundMats.has(kind)) groundMats.set(kind, new THREE.MeshStandardMaterial({ map: groundTexture(kind), roughness: 0.95 }));
-  return groundMats.get(kind);
+function groundMat(kind, version = 0) {
+  const key = SHAPED.includes(kind) ? `${kind}${version}` : kind;
+  if (!groundMats.has(key)) groundMats.set(key, new THREE.MeshStandardMaterial({ map: groundTexture(kind, version), roughness: 0.95 }));
+  return groundMats.get(key);
 }
+const SHAPED = ['lake', 'gold', 'desert'];
 
 const RES_COLOR = { wood: '#2f6b2c', brick: '#b5532e', wool: '#e9f3d8', grain: '#e7bf3a', ore: '#7c8592', any: '#ffffff' };
 const PIPS = { 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1 };
-
-// the same scenery every time for the same hex
-function rand(seed) {
-  let s = (seed * 9301 + 49297) % 233280;
-  return () => (s = (s * 9301 + 49297) % 233280) / 233280;
-}
-
-const mats = new Map();
-function mat(color, opts = {}) {
-  const key = color + JSON.stringify(opts);
-  if (!mats.has(key)) mats.set(key, new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.85, flatShading: true }, opts)));
-  return mats.get(key);
-}
-function mesh(geo, m, shadow = true) {
-  const o = new THREE.Mesh(geo, m);
-  o.castShadow = shadow;
-  o.receiveShadow = true;
-  return o;
-}
 
 const GEO = {
   frame: new THREE.CylinderGeometry(R, R, FRAME_H, 6),
   groove: (() => { const t = new THREE.TorusGeometry(R - 0.06, 0.008, 3, 6); t.rotateX(Math.PI / 2); t.rotateY(Math.PI / 2); return t; })(),
   slab: new THREE.CylinderGeometry(SLAB, SLAB, TILE_H, 6),
-  tuft: new THREE.ConeGeometry(0.018, 0.05, 4),
   token: new THREE.CylinderGeometry(0.33, 0.33, 0.04, 24),
   post: new THREE.CylinderGeometry(0.02, 0.02, 0.18, 5),
   pit: (() => { const c = new THREE.CircleGeometry(0.15, 10); c.rotateX(-Math.PI / 2); return c; })(),
   nugget: new THREE.IcosahedronGeometry(0.03, 0),
-  boulder: new THREE.DodecahedronGeometry(0.1, 0),
-  sluice: new THREE.BoxGeometry(0.34, 0.03, 0.08),
-  pan: new THREE.CylinderGeometry(0.06, 0.045, 0.02, 12),
   puff: new THREE.IcosahedronGeometry(0.3, 2),
-  reed: new THREE.CylinderGeometry(0.006, 0.008, 0.16, 4),
-  reedTop: new THREE.CylinderGeometry(0.013, 0.013, 0.05, 6),
-  lily: (() => { const c = new THREE.CircleGeometry(0.04, 9, 0.5, 5.6); c.rotateX(-Math.PI / 2); return c; })(),
   float: new THREE.SphereGeometry(0.035, 8, 6),
-  fish: (() => { const b = new THREE.SphereGeometry(0.05, 8, 6); b.scale(1.5, 0.75, 0.5); return b; })(),
-  fishTail: (() => { const t = new THREE.ConeGeometry(0.035, 0.05, 4); t.rotateZ(-Math.PI / 2); t.scale(1, 1, 0.4); return t; })(),
   tent: new THREE.ConeGeometry(0.13, 0.17, 4),
-  pond: (() => {
-    // a pond with a wavy shore
-    const s = new THREE.Shape();
-    for (let i = 0; i <= 40; i++) {
-      const a = (i / 40) * Math.PI * 2, r = 0.55 + Math.sin(a * 3 + 1) * 0.045 + Math.sin(a * 5) * 0.025;
-      if (i) s.lineTo(Math.cos(a) * r, Math.sin(a) * r); else s.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-    }
-    const g = new THREE.ShapeGeometry(s); g.rotateX(-Math.PI / 2); return g;
-  })(),
   seaLine: (() => { const g = new THREE.RingGeometry(0.93, 0.975, 6, 1); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI / 6); return g; })(),
 };
-const GOLD = new THREE.MeshStandardMaterial({ color: '#ffc935', metalness: 0.85, roughness: 0.28, emissive: '#a86a00', emissiveIntensity: 0.25, flatShading: true });
+const GOLD = new THREE.MeshStandardMaterial({ color: '#ffc935', metalness: 0.3, roughness: 0.3, emissive: '#d08a00', emissiveIntensity: 0.45, flatShading: true });
 const SEA_LINE = new THREE.MeshBasicMaterial({ color: '#d8f1f7', transparent: true, opacity: 0.22, depthWrite: false });
 const FOG = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, emissive: '#c4d3dc', emissiveIntensity: 0.45 });
 
 const WATER = new THREE.MeshStandardMaterial({ color: '#3f9cc0', roughness: 0.25, metalness: 0.1 });
-const SHORE = new THREE.MeshStandardMaterial({ color: '#d9c48e', roughness: 0.95 });
+// still water: a glossy sheet of drifting glints over the painted lake bed
+const glintTex = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const x = c.getContext('2d'), rnd = rand(29);
+  x.fillStyle = 'rgba(120,205,225,0.10)';
+  x.fillRect(0, 0, 256, 256);
+  x.lineCap = 'round';
+  for (let i = 0; i < 70; i++) {
+    const px = rnd() * 256, py = rnd() * 256, l = 10 + rnd() * 26, h = 1.5 + rnd() * 3;
+    x.strokeStyle = `rgba(235,252,255,${0.25 + rnd() * 0.4})`; x.lineWidth = 0.8 + rnd() * 1.4;
+    for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) { x.beginPath(); x.moveTo(px + ox, py + oy); x.quadraticCurveTo(px + ox + l / 2, py + oy - h, px + ox + l, py + oy); x.stroke(); }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+})();
+const STILL = new THREE.MeshStandardMaterial({ map: glintTex, transparent: true, roughness: 0.12, metalness: 0.05, depthWrite: false });
+// a sheet of it with the outline r(angle), its glints all the same size
+function sheet(r, n = 72) {
+  const pos = [0, 0, 0], uv = [0, 0], idx = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, x = Math.cos(a) * r(a), z = Math.sin(a) * r(a);
+    pos.push(x, 0, z); uv.push(x * 1.6, z * 1.6);
+    idx.push(0, ((i + 1) % n) + 1, i + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+// each version's water, shaped when a board first needs it
+const waters = new Map();
+const water = (key, make) => waters.get(key) || waters.set(key, make()).get(key);
 
 // river water: pale streaks that drift downstream (the frame loop slides the texture)
 const riverTex = (() => {
@@ -269,8 +256,6 @@ function riverLine(from, to) {
   pts.push(at(0, 0.74), at(0, 0.866));
   return new THREE.CatmullRomCurve3(pts, false, 'centripetal').getSpacedPoints(40).map((p) => ({ x: p.x, z: p.z }));
 }
-// how far a point is from the tile's middle, measured to its nearest side
-const inTile = (x, z) => Math.max(...[0, 60, 120, 180, 240, 300].map((d) => x * Math.cos((d * Math.PI) / 180) + z * Math.sin((d * Math.PI) / 180)));
 // a flat ribbon along the points, lying on the slab and dropping onto the frame at its edge
 function ribbon(pts, half, lift) {
   const pos = [], uv = [], idx = [];
@@ -297,22 +282,6 @@ function ribbon(pts, half, lift) {
   return g;
 }
 
-function littleFish(color) {
-  const f = new THREE.Group();
-  f.add(mesh(GEO.fish, mat(color), false));
-  const tail = mesh(GEO.fishTail, mat(color), false);
-  tail.position.x = -0.085;
-  f.add(tail);
-  return f;
-}
-
-// a point inside the hex, away from the middle (the token) and the corners
-function spot(rnd, minR = 0.4, maxR = 0.68) {
-  maxR = Math.min(maxR, 0.68); minR = Math.min(minR, maxR);
-  const a = rnd() * Math.PI * 2, r = minR + rnd() * (maxR - minR);
-  return [Math.cos(a) * r, Math.sin(a) * r];
-}
-
 // a windmill's sails sit on its axle, HUB in fields.py
 function hang(sails) {
   const { position: p, rotation: r } = sails.userData.mill;
@@ -320,7 +289,9 @@ function hang(sails) {
   sails.rotation.y = r.y;
 }
 
-function scenery(kind, rnd, top, movers, smoke) {
+// version: which of a kind's four looks this tile has (0 to 3)
+const MOSSY = new THREE.Color('#b9cf8f');
+function scenery(kind, rnd, top, movers, smoke, version) {
   const g = new THREE.Group();
   const add = (o, x, z, y = 0) => { o.position.set(x, top + y, z); g.add(o); return o; };
   // a Blender-made model (models.js), turned any which way
@@ -335,6 +306,14 @@ function scenery(kind, rnd, top, movers, smoke) {
     // logs, ferns, bushes and mushrooms on the forest floor
     const pines = ['#ffffff', '#cfeef2', '#a8d4f0', '#eaf0b8'].map((c) => new THREE.Color(c));
     const leafs = ['#ffffff', '#e4e88a', '#a5e0a8', '#fff0a8'].map((c) => new THREE.Color(c));
+    // the woods as they come; mostly pines among mossy rocks; mostly leafy trees, thick with
+    // ferns; and a wood that is being felled
+    const W = [
+      { logs: 2, trees: 30, pines: 0.6, low: [['bush', 6], ['fern', 16], ['mushrooms', 3]] },
+      { logs: 1, trees: 31, pines: 0.93, rocks: true, low: [['bush', 2], ['fern', 20], ['mushrooms', 4]] },
+      { logs: 2, trees: 27, pines: 0.12, low: [['bush', 10], ['fern', 22], ['mushrooms', 6], ['daisies', 6]] },
+      { logs: 0, trees: 24, pines: 0.6, felled: true, low: [['bush', 5], ['fern', 14], ['mushrooms', 3]] },
+    ][version];
     // logs first, then each tree in the roomiest of a few spots, clear of the token and the edge
     const taken = [];
     const room = (r, minR, edge) => {
@@ -349,15 +328,22 @@ function scenery(kind, rnd, top, movers, smoke) {
       if (best) taken.push(best);
       return best;
     };
-    for (let i = 0; i < 2; i++) { const p = room(0.13, 0.46, 0.56); if (p) set('log', p.x, p.z, 0.85 + rnd() * 0.25).rotation.y = -Math.atan2(p.z, p.x) - Math.PI / 2 + (rnd() - 0.5) * 0.9; } // lying round the token, not into it
-    for (let i = 0; i < 30; i++) {
+    if (W.felled) {
+      const a = rnd() * 6.28, put = (name, b, r, size, wide) => { const x = Math.cos(b) * r, z = Math.sin(b) * r; taken.push({ x, z, r: wide }); return set(name, x, z, size); };
+      put('logPile', a, 0.535, 1, 0.15).rotation.y = -a - Math.PI / 2 + (rnd() - 0.5) * 0.4;
+      for (const [d, r] of [[-0.42, 0.62], [-0.52, 0.45], [0.46, 0.6], [0.62, 0.44], [0.8, 0.6], [2.9, 0.55]]) put('stump', a + d, r, 0.85 + rnd() * 0.4, 0.05);
+    }
+    if (W.rocks) for (const [name, size, r] of [['cragLow', 1, 0.09], ['cragLow', 0.8, 0.08], ['boulder', 0.9, 0.06], ['boulder', 0.7, 0.05], ['boulder', 0.6, 0.05]]) { const p = room(r, 0.44, 0.62); if (p) set(name, p.x, p.z, size * (0.9 + rnd() * 0.3), MOSSY); }
+    for (let i = 0; i < W.logs; i++) { const p = room(0.13, 0.46, 0.56); if (p) set('log', p.x, p.z, 0.85 + rnd() * 0.25).rotation.y = -Math.atan2(p.z, p.x) - Math.PI / 2 + (rnd() - 0.5) * 0.9; } // lying round the token, not into it
+    for (let i = 0; i < W.trees; i++) {
       const p = room(0.07, 0.42, 0.665);
       if (!p) continue;
       const k = rnd(), size = 0.68 + rnd() * 0.37;
-      if (k < 0.6) set(k < 0.36 ? 'pineTall' : 'pineWide', p.x, p.z, size, pines[(rnd() * 4) | 0]);
-      else set(k < 0.86 ? 'leafyRound' : 'leafyTwin', p.x, p.z, size * 0.92, leafs[(rnd() * 4) | 0]);
+      if (k < W.pines) set(k < W.pines * 0.6 ? 'pineTall' : 'pineWide', p.x, p.z, size, pines[(rnd() * 4) | 0]);
+      else set(k < W.pines + (1 - W.pines) * 0.65 ? 'leafyRound' : 'leafyTwin', p.x, p.z, size * 0.92, leafs[(rnd() * 4) | 0]);
     }
-    for (const [name, n, r, edge] of [['bush', 6, 0.03, 0.69], ['fern', 16, 0.04, 0.69], ['mushrooms', 3, 0.02, 0.66]]) {
+    for (const [name, n] of W.low) {
+      const [r, edge] = { bush: [0.03, 0.69], fern: [0.04, 0.69], mushrooms: [0.02, 0.66], daisies: [0.02, 0.69] }[name];
       for (let i = 0; i < n; i++) { const p = room(r, 0.37, edge); if (p) set(name, p.x, p.z, 0.75 + rnd() * 0.45); }
     }
   } else if (kind === 'pasture') {
@@ -365,29 +351,43 @@ function scenery(kind, rnd, top, movers, smoke) {
     // and a small flock grazing its way about
     const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
     const way = rnd() < 0.5 ? 1 : -1;
+    // a walled fold with a shelter; an open meadow behind split rails, with a haystack; a
+    // rocky down with a few trees and one length of wall; and rails on one side, wall on the other
+    const M = [
+      { sides: ['stoneWall', 'stoneWall'], hut: true, trees: [-0.72], sheep: 3 },
+      { sides: ['railFence', 'railFence'], stack: true, trees: [-0.72], sheep: 4 },
+      { sides: ['stoneWall', null], trees: [-0.72, -2.55, -3.3], rocks: true, sheep: 3 },
+      { sides: ['railFence', 'stoneWall'], hut: true, stack: true, trees: [], sheep: 2 },
+    ][version];
     // the wall follows the slab's two far sides, meeting at the far corner
     for (const side of [-1, 1]) {
+      const along = M.sides[side === way ? 0 : 1];
+      if (!along) continue;
       const n = -Math.PI / 2 + side * Math.PI / 6, nx = Math.cos(n), nz = Math.sin(n), tx = -nz * side, tz = nx * side;
       for (let k = 0; k < 6; k++) {
         const u = 0.33 - k * 0.119; // along the side, from the open end to the corner
-        const o = set(side === way && k === 2 ? 'fieldGate' : 'stoneWall', nx * 0.69 + tx * u, nz * 0.69 + tz * u, 1);
+        const o = set(side === way && k === 2 ? 'fieldGate' : along, nx * 0.69 + tx * u, nz * 0.69 + tz * u, 1);
         o.rotation.y = -Math.atan2(tz, tx) + (o.userData.model === 'stoneWall' && rnd() < 0.5 ? Math.PI : 0);
         o.userData.wall = true;
       }
     }
     const taken = [];
     const stand = (name, a, r, size, gap) => { const [x, z] = at(a, r); taken.push([x, z, gap]); return set(name, x, z, size); };
-    const hut = stand('shelter', -Math.PI / 2 - way * 0.12, 0.54, 1, 0.14);
-    hut.rotation.y = Math.atan2(-hut.position.x, -hut.position.z) + way * 0.5;
+    const hut = M.hut && stand('shelter', -Math.PI / 2 - way * 0.12, 0.54, 1, 0.14);
+    if (hut) hut.rotation.y = Math.atan2(-hut.position.x, -hut.position.z) + way * 0.5;
     const ta = Math.PI / 2 + way * 0.95;
     stand('trough', ta, 0.58, 1, 0.08).rotation.y = -ta + Math.PI / 2 + (rnd() - 0.5) * 0.5;
-    stand('leafyRound', Math.PI / 2 - way * 0.72, 0.62, 0.62, 0.06);
+    M.trees.forEach((a, i) => stand(i === 1 ? 'leafyTwin' : 'leafyRound', Math.PI / 2 + way * a, i ? 0.58 : 0.62, 0.62 + i * 0.05, 0.06));
+    if (M.stack) { const a = M.hut ? Math.PI / 2 - way * 0.72 : -Math.PI / 2 - way * 0.1; stand('haystack', a, M.hut ? 0.6 : 0.55, 0.95, 0.09).rotation.y = -a + Math.PI / 2 + way * 0.7; }
+    if (M.rocks) for (const [a, r, size] of [[-Math.PI / 2 + way * 0.5, 0.55, 1.05], [-Math.PI / 2 + way * 0.75, 0.6, 0.7], [Math.PI / 2 - way * 0.35, 0.66, 0.6], [Math.PI / 2 + way * 0.55, 0.64, 0.55]]) stand('boulder', a, r, size, 0.05);
     for (const [a, r] of [[-way * 0.2, 0.55], [Math.PI / 2 + way * 0.25, 0.57], [Math.PI + way * 0.25, 0.54]]) set('knoll', ...at(a + (rnd() - 0.5) * 0.2, r), 0.8 + rnd() * 0.4);
     // each sheep keeps to a stretch of its own; the lamb stays by its mother
     const flock = [[Math.PI / 2 - way * 2.02, 0.53, 1], [Math.PI / 2 - way * 0.05, 0.47, 1], [Math.PI / 2 + way * 1.69, 0.58, 0.94]];
     flock.push([flock[1][0] + way * 0.05, 0.63, 0.6]);
+    if (M.sheep > 3) flock.push([-Math.PI / 2 + way * 0.75, 0.52, 0.97]);
     let lead = null;
     flock.forEach(([a, r, size], i) => {
+      if (i === 2 && M.sheep < 3) return;
       const o = new THREE.Group(), body = single('sheep'), head = single('sheepHead');
       head.position.set(0, 0.088, 0.062); // NECK in pasture.py
       o.add(body, head);
@@ -407,23 +407,37 @@ function scenery(kind, rnd, top, movers, smoke) {
     const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
     const way = rnd() < 0.5 ? 1 : -1, wa = -Math.PI / 2 + (rnd() - 0.5) * 0.5, ca = Math.PI / 2 + way * 0.55;
     const [wx, wz] = at(wa, 0.54);
-    const mill = set('windmill', wx, wz, 1);
+    // a mill and a strip already cut; a barn with a haystack; the whole field still standing;
+    // and the harvest all but home
+    const F = [
+      { mill: true, cut: 0.82, stand: ['hayCart', 'bale', 'bale2', 'stook', 'stook2'] },
+      { barn: true, cut: 0.62, stand: ['haystack', 'bale', 'stook'] },
+      { mill: true, cut: 0.36, stand: ['stook'] },
+      { barn: rnd() < 0.5, cut: 1.75, stand: ['hayCart', 'bale', 'bale2', 'stook', 'stook2', 'haystack2', 'bale3', 'stook3'] },
+    ][version];
+    const mill = set(F.mill ? 'windmill' : F.barn ? 'barn' : 'haystack', wx, wz, F.barn ? 1.3 : 1);
     mill.rotation.y = Math.atan2(-wx, -wz) + (rnd() - 0.5) * 0.5;
-    const turning = single('sails');
-    turning.rotation.order = 'YXZ'; // spins about its own axle, whichever way the mill faces
-    turning.userData.mill = mill;
-    hang(turning);
-    g.add(turning);
-    movers.push({ kind: 'mill', o: turning, phase: rnd() * 6, speed: 0.35 + rnd() * 0.45 });
+    if (F.mill) {
+      const turning = single('sails');
+      turning.rotation.order = 'YXZ'; // spins about its own axle, whichever way the mill faces
+      turning.userData.mill = mill;
+      hang(turning);
+      g.add(turning);
+      movers.push({ kind: 'mill', o: turning, phase: rnd() * 6, speed: 0.35 + rnd() * 0.45 });
+    }
     // what stands among the crop, each in a clearing of its own: [x, z, clear radius]
-    const clear = [[wx, wz, 0.125]];
-    const stand = (name, a, r, size, gap) => { const [x, z] = at(a, r); clear.push([x, z, gap]); return set(name, x, z, size); };
+    const clear = [[wx, wz, F.barn ? 0.175 : 0.125]];
+    const stand = (as, a, r, size, gap) => { if (!F.stand.includes(as)) return {}; const name = as.replace(/\d/, ''), [x, z] = at(a, r); clear.push([x, z, gap]); return set(name, x, z, size); };
     // (all of it clear of where the robber, raiders and merchant stand)
-    stand('hayCart', ca, 0.55, 1, 0.1).rotation.y = -ca + (rnd() - 0.5) * 0.8;
+    if (F.stand.includes('hayCart')) stand('hayCart', ca, 0.55, 1, 0.1).rotation.y = -ca + (rnd() - 0.5) * 0.8;
+    if (F.stand.includes('haystack')) stand('haystack', ca, 0.56, 1, 0.1);
+    stand('haystack2', ca + way * 1.25, 0.6, 0.85, 0.09);
+    stand('bale3', ca - way * 0.9, 0.64, 1, 0.07);
+    stand('stook3', ca - way * 0.72, 0.46, 0.9, 0.06);
     stand('bale', ca - way * 0.36, 0.62, 1, 0.07);
-    stand('bale', ca + way * 0.33, 0.62, 0.95, 0.07);
+    stand('bale2', ca + way * 0.33, 0.62, 0.95, 0.07);
     stand('stook', ca + way * 0.62, 0.62, 1, 0.06);
-    stand('stook', ca + way * 0.42, 0.45, 0.95, 0.06);
+    stand('stook2', ca + way * 0.42, 0.45, 0.95, 0.06);
     const [sx, sz] = at(wa - way * 0.78, 0.57);
     clear.push([sx, sz, 0.05]);
     set('scarecrow', sx, sz, 1.1).rotation.y = Math.atan2(sx, sz) + (rnd() - 0.5) * 0.6;
@@ -434,7 +448,7 @@ function scenery(kind, rnd, top, movers, smoke) {
         const u = k * 0.1 + (row % 2) * 0.05 + (rnd() - 0.5) * 0.015, v = row * 0.052 + Math.sin(u * 4) * 0.02;
         const x = ux * u - uz * v, z = uz * u + ux * v;
         if (inTile(x, z) > 0.695 || Math.hypot(x, z) < 0.375 || clear.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r)) continue;
-        const off = Math.atan2(z, x) - ca - way * 0.12, cut = Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.82;
+        const off = Math.atan2(z, x) - ca - way * 0.12, cut = Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < F.cut;
         const o = set(cut ? 'stubble' : 'wheat', x, z, 1);
         o.rotation.y = -along + (rnd() < 0.5 ? Math.PI : 0) + (rnd() - 0.5) * 0.12;
         o.scale.y = 0.88 + rnd() * 0.24;
@@ -446,17 +460,26 @@ function scenery(kind, rnd, top, movers, smoke) {
     const mid = -Math.PI / 2 + (rnd() - 0.5) * 0.36, way = rnd() < 0.5 ? 1 : -1;
     const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
     const range = (name, a, r, size) => { set(name, ...at(a, r), size).rotation.y = -a - Math.PI / 2 + (rnd() - 0.5) * 0.4; };
-    range('hillBig', mid - way * 0.2, 0.54, 0.95 + rnd() * 0.12);
-    range('hillTwin', mid + way * 0.68, 0.55, 0.92 + rnd() * 0.14);
-    range('hillLow', mid - way * 0.95, 0.56, 0.95 + rnd() * 0.2);
+    // the whole works under two hills; a long flat-topped hill with a yard full of bricks; two
+    // pits and a shed under the big hill, no kiln; and the flat top with kiln and pit
+    const B = [
+      { hills: [['hillBig', -0.2, 0.54, 0.95], ['hillTwin', 0.68, 0.55, 0.92], ['hillLow', -0.95, 0.56, 0.95]], kiln: true, pit: true, shed: true, bricks: 3 },
+      { hills: [['hillMesa', 0, 0.545, 1], ['hillLow', 0.98, 0.57, 0.95], ['hillLow', -0.95, 0.58, 0.75]], kiln: true, shed: true, bricks: 7 },
+      { hills: [['hillTwin', -0.35, 0.55, 1], ['hillBig', 0.6, 0.55, 0.85], ['hillLow', -1.05, 0.57, 0.8]], pit: true, pit2: true, shed: true, bricks: 2 },
+      { hills: [['hillLow', -0.95, 0.56, 1.05], ['hillMesa', 0.25, 0.55, 0.95]], kiln: true, pit: true, bricks: 5 },
+    ][version];
+    for (const [name, a, r, size] of B.hills) range(name, mid + way * a, r, size + rnd() * 0.12);
     const ka = Math.PI / 2 - way * 0.72, pa = Math.PI / 2 + way * 0.42, sa = Math.PI / 2 + way * 1.12;
     const [kx, kz] = at(ka, 0.55);
-    set('kiln', kx, kz, 1).rotation.y = -ka + Math.PI / 2 + way * 0.5;
-    smoke.push(new THREE.Vector3(kx, top + 0.2, kz));
-    set('clayPit', ...at(pa, 0.545), 1);
-    set('dryingShed', ...at(sa, 0.56), 1).rotation.y = -sa + Math.PI / 2;
+    if (B.kiln) {
+      set('kiln', kx, kz, 1).rotation.y = -ka + Math.PI / 2 + way * 0.5;
+      smoke.push(new THREE.Vector3(kx, top + 0.2, kz));
+    }
+    if (B.pit) set('clayPit', ...at(pa, 0.545), 1);
+    if (B.pit2) set('clayPit', kx, kz, 0.85);
+    if (B.shed) set('dryingShed', ...at(sa, 0.56), 1).rotation.y = -sa + Math.PI / 2;
     const big = g.children.map((o) => [o.position.x, o.position.z]).concat([[0.45, 0]]);
-    for (const [name, n, size, gap] of [['hillLow', 3, 0.55, 0.19], ['brickPile', 3, 1, 0.16], ['clod', 14, 1, 0.13], ['dryBush', 16, 1.1, 0.11]]) {
+    for (const [name, n, size, gap] of [['hillLow', 3, 0.55, 0.19], ['brickPile', B.bricks, 1, B.bricks > 3 ? 0.13 : 0.16], ['clod', 14, 1, 0.13], ['dryBush', 16, 1.1, 0.11]]) {
       for (let i = 0; i < n; i++) {
         for (let k = 0; k < 8; k++) {
           const [x, z] = spot(rnd, 0.4, 0.68);
@@ -474,18 +497,23 @@ function scenery(kind, rnd, top, movers, smoke) {
     const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
     // long side round the token
     const range = (name, a, r, size) => { set(name, ...at(a, r), size).rotation.y = -a - Math.PI / 2 + (rnd() - 0.5) * 0.4; };
-    range('peakTall', mid - way * 0.15, 0.55, 0.92 + rnd() * 0.12);
-    range('peakTwin', mid + way * 0.66, 0.55, 0.88 + rnd() * 0.14);
-    range('foothill', mid - way * 0.82, 0.55, 1.05 + rnd() * 0.2);
-    range('foothill', mid + way * 1.12, 0.58, 0.8 + rnd() * 0.2);
+    // two peaks and a mine; a long jagged ridge and a mine; a lone horn with the twin peaks
+    // beside it, wild rock and no mine; and the horn standing alone over its foothills
+    const P = [
+      { peaks: [['peakTall', -0.15, 0.55, 0.92], ['peakTwin', 0.66, 0.55, 0.88], ['foothill', -0.82, 0.55, 1.05], ['foothill', 1.12, 0.58, 0.8]], mine: true, crags: 2, ledges: 3 },
+      { peaks: [['peakRidge', 0, 0.55, 0.98], ['foothill', -0.95, 0.57, 0.9], ['foothill', 0.98, 0.57, 1.05]], mine: true, crags: 3, ledges: 2 },
+      { peaks: [['peakTwin', -0.55, 0.55, 0.92], ['peakHorn', 0.35, 0.55, 0.95], ['foothill', 1.05, 0.57, 0.9]], crags: 4, ledges: 4 },
+      { peaks: [['peakHorn', 0, 0.54, 1.06], ['foothill', -0.7, 0.55, 1.15], ['foothill', 0.75, 0.55, 1.1], ['foothill', 1.2, 0.59, 0.7]], mine: true, crags: 2, ledges: 4 },
+    ][version];
+    for (const [name, a, r, size] of P.peaks) range(name, mid + way * a, r, size + rnd() * 0.12);
     const ma = Math.PI / 2 - way * (0.62 + rnd() * 0.12);
-    const mine = set('mine', ...at(ma, 0.55), 1.2);
-    mine.rotation.y = -ma + Math.PI / 2 + Math.PI / 2 * way; // its rails run round the token
+    const mine = P.mine && set('mine', ...at(ma, 0.55), 1.2);
+    if (mine) mine.rotation.y = -ma + Math.PI / 2 + Math.PI / 2 * way; // its rails run round the token
     // the small things keep off the slopes, the mine and the robber's spot (pieces.js),
     // and the way out for the ore cart stays open
     const big = g.children.map((o) => [o.position.x, o.position.z]).concat([[0.45, 0]]);
-    const out = mine.rotation.y;
-    big.push([mine.position.x + Math.sin(out) * 0.2, mine.position.z + Math.cos(out) * 0.2]);
+    const out = mine && mine.rotation.y;
+    if (mine) big.push([mine.position.x + Math.sin(out) * 0.2, mine.position.z + Math.cos(out) * 0.2]);
     const strew = (name, n, size, gap) => {
       for (let i = 0; i < n; i++) {
         for (let k = 0; k < 8; k++) {
@@ -511,15 +539,15 @@ function scenery(kind, rnd, top, movers, smoke) {
         set(name, ...best, size * (0.85 + rnd() * 0.35));
       }
     };
-    heap('crag', 2, 1.05, 0.2, 0.59);
-    heap('ledge', 3, 1, 0.17);
+    heap('crag', P.crags, 1.05, 0.2, 0.59);
+    heap('ledge', P.ledges, 1, 0.17);
     heap('cragLow', 4, 1, 0.13);
     strew('boulder', 6, 0.8, 0.1);
     strew('scree', 16, 1.1, 0.07);
     strew('pineWide', 2, 0.42, 0.11);
   } else if (kind === 'desert') {
     // swept dunes, with a red sandstone arch and stacked pillars along the far side
-    g.userData.field = dune;
+    g.userData.field = dune(version);
     const back = -2.0, out = [Math.cos(back), Math.sin(back)], way = [-out[1], out[0]];
     // along: how far along that side; r: how far out from the middle
     const rock = (name, along, r, size, turn) => {
@@ -528,63 +556,136 @@ function scenery(kind, rnd, top, movers, smoke) {
       return o;
     };
     const flip = rnd() < 0.5 ? 1 : -1;
-    rock('butte', flip * 0.06, 0.56, 1, 0);
-    rock('arch', flip * -0.2, 0.42, 1, flip * -0.35);
-    rock('spire', flip * 0.25, 0.53, 1, 1);
-    rock('spire', flip * -0.33, 0.57, 0.8, 2.4);
+    // the arch and the tall butte; two arches one behind the other; an oasis under palms; and
+    // a row of buttes
+    const R = [
+      [['butte', 0.06, 0.56, 1, 0], ['arch', -0.2, 0.42, 1, -0.35], ['spire', 0.25, 0.53, 1, 1], ['spire', -0.33, 0.57, 0.8, 2.4]],
+      [['arch', 0.14, 0.45, 1.1, 0.3], ['arch', -0.14, 0.58, 0.85, -0.2], ['spire', 0.32, 0.56, 1.1, 1], ['butte', -0.34, 0.55, 0.7, 2]],
+      [['butte', -0.28, 0.55, 0.9, 1], ['spire', -0.12, 0.6, 0.9, 1]],
+      [['butte', 0.24, 0.53, 0.8, 1], ['butte', -0.02, 0.56, 1.1, 0], ['butte', -0.27, 0.53, 0.65, 3], ['spire', -0.38, 0.6, 0.8, 1]],
+    ][version];
+    const oasis = version === OASIS.version;
+    for (const [name, along, r, size, turn] of R) rock(name, (oasis ? 1 : flip) * along, r, size, (oasis ? 1 : flip) * turn);
+    if (oasis) {
+      add(mesh(water('oasis', () => sheet((a) => OASIS.r * 0.98 * (1 + 0.06 * Math.sin(a * 3 + 1)), 32)), STILL, false), OASIS.x, OASIS.z, 0.011);
+      for (const [a, d, size] of [[0.5, 0.15, 1.15], [1.0, 0.17, 0.9], [2.6, 0.15, 1.05], [-1.5, 0.145, 0.95], [-0.4, 0.16, 0.75]]) set('palm', OASIS.x + Math.cos(a) * d, OASIS.z + Math.sin(a) * d, size).rotation.y = Math.PI - a + (rnd() - 0.5) * 0.9;
+      for (let i = 0; i < 20; i++) { const a = rnd() * 6.28, d = OASIS.r + 0.01 + rnd() * 0.07; set(i % 4 ? 'grassTuft' : 'cattails', OASIS.x + Math.cos(a) * d, OASIS.z + Math.sin(a) * d, i % 4 ? 0.9 + rnd() * 0.4 : 0.45 + rnd() * 0.2); }
+    }
     for (const [a, r, size] of [[2.55, 0.62, 0.9], [1.05, 0.44, 0.75], [0.55, 0.62, 1], [-0.5, 0.6, 0.85], [1.75, 0.66, 0.7]]) {
+      if (oasis && a < 0) continue;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       set('redRocks', x, z, size);
       for (const turn of [0.6, 3.4]) set('desertGrass', x + Math.cos(a + turn) * 0.055, z + Math.sin(a + turn) * 0.055, 0.8 + rnd() * 0.4);
     }
-    set('cactus', 0.5, -0.4, 1.15).rotation.y = -0.4;
+    if (!oasis) set('cactus', 0.5, -0.4, 1.15).rotation.y = -0.4;
     set('cactus', -0.36, 0.53, 0.85).rotation.y = 0.5;
-    set('desertGrass', 0.44, -0.37, 1);
+    if (!oasis) set('desertGrass', 0.44, -0.37, 1);
+    if (version === 3) for (const [x, z, k] of [[-0.42, 0.45, 1.05], [0.4, 0.45, 0.9], [0.5, 0.36, 0.7]]) set('cactus', x, z, k);
     set('skull', 0.3, 0.3, 1.05).rotation.y = 0.6;
     // a tumbleweed rolling across
     const weed = single('tumbleweed');
     add(weed, 0, 0.42, 0.045);
     movers.push({ kind: 'roll', o: weed, top, phase: rnd() * 10 });
   } else if (kind === 'gold') {
-    // a gold-panning creek: boulders flecked with nuggets, a wooden sluice and a pan
-    for (let i = 0; i < 4; i++) {
-      const [x, z] = spot(rnd, 0.42, 0.66);
-      const b = add(mesh(GEO.boulder, mat(['#7d7468', '#8c8273', '#6c645a'][i % 3])), x, z, 0.05);
-      b.scale.set(1 + rnd() * 0.4, 0.7 + rnd() * 0.3, 1 + rnd() * 0.3);
-      b.rotation.y = rnd() * 6;
-      for (let k = 0; k < 3; k++) {
-        const n = add(mesh(GEO.nugget, GOLD, false), x + (rnd() - 0.5) * 0.14, z + (rnd() - 0.5) * 0.14, 0.09 + rnd() * 0.03);
-        movers.push({ kind: 'twinkle', o: n, phase: rnd() * 6 });
+    // gold country: a creek running from a gold-veined bluff, and everything it takes to work it
+    g.userData.field = diggings(version);
+    const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
+    const line = creekLine[version], pool = creekPool[version];
+    if (line) add(mesh(water(`creek${version}`, () => ribbon(line, CREEK, 0)), RIVER, false), 0, 0, 0.008).position.y -= TILE_H - 0.05;
+    if (pool) add(mesh(water(`pool${version}`, () => sheet((a) => pool.r * (1 + 0.05 * Math.sin(a * 3)), 28)), STILL, false), pool.x, pool.z, 0.011);
+    const taken = [[0.45, 0, 0.13], [0.06, 0.52, 0.1], [-0.459, 0.173, 0.1], [-0.459, -0.173, 0.1]];
+    const stand = (name, a, r, size, face, room) => { const [x, z] = at(a, r); taken.push([x, z, room]); const o = set(name, x, z, size); o.rotation.y = face; return o; };
+    const facing = (a) => -a - Math.PI / 2; // its front to the token
+    const PLAN = [
+      { bluff: [-2.12, 0.565], sluice: [-1.2, 0.475, 2.75], tent: [0.72, 0.555], shaft: [2.2, 0.56], pan: [-0.42, 0.62] },
+      { bluff: [-0.98, 0.565], sluice: [-1.95, 0.47, 0.3], tent: [2.2, 0.56], shaft: [0.8, 0.56], pan: [-2.62, 0.62] },
+      { bluff: [-2.2, 0.57], sluice: [-1.42, 0.615, 3.0], tent: [2.25, 0.56], shaft: [-0.6, 0.57], pan: [-1.75, 0.6], rock: [0.8, 0.56] },
+      { bluff: [-1.85, 0.56], shaft: [0.78, 0.56], tent: [2.15, 0.56], pan: [-0.62, 0.62], rock: [-0.55, 0.45] },
+    ][version];
+    const b = stand('goldBluff', ...PLAN.bluff, 0.95 + rnd() * 0.1, 0, 0.2);
+    b.rotation.y = facing(PLAN.bluff[0]) + (rnd() - 0.5) * 0.3;
+    if (PLAN.sluice) stand('sluice', PLAN.sluice[0], PLAN.sluice[1], 1, PLAN.sluice[2], 0.12);
+    stand('goldTent', ...PLAN.tent, 1.2, facing(PLAN.tent[0]) + Math.PI + (rnd() - 0.5) * 0.7, 0.12);
+    stand('windlass', ...PLAN.shaft, 1.2, facing(PLAN.shaft[0]) + (rnd() - 0.5) * 0.8, 0.13);
+    stand('goldPan', ...PLAN.pan, 1.15, rnd() * 6.28, 0.07);
+    if (PLAN.rock) stand('goldRock', ...PLAN.rock, 1, rnd() * 6.28, 0.1);
+    const free = (x, z, room) => inTile(x, z) < 0.7 && offcreek(x, z, version) > room * 0.6 && taken.every(([tx, tz, q]) => Math.hypot(tx - x, tz - z) > q + room);
+    for (const [name, n, size, room, keep] of [['goldRock', 4, 0.75, 0.055, true], ['goldGravel', 9, 1, 0.02, true], ['pineWide', 3, 0.5, 0.05, true], ['desertGrass', 22, 1, 0.012], ['dryBush', 14, 1.15, 0.02]]) {
+      for (let i = 0; i < n; i++) {
+        for (let k = 0; k < 10; k++) {
+          const [x, z] = spot(rnd, 0.4, 0.72);
+          if (!free(x, z, room)) continue;
+          set(name, x, z, size * (0.75 + rnd() * 0.5));
+          if (keep) taken.push([x, z, room]);
+          break;
+        }
       }
     }
-    const [sx, sz] = spot(rnd, 0.5, 0.58);
-    const sl = add(mesh(GEO.sluice, mat('#9a7048')), sx, sz, 0.05);
-    sl.rotation.y = Math.atan2(sx, sz) + Math.PI / 2;
-    sl.rotation.z = 0.12;
-    for (const d of [-0.12, 0.12]) { const pst = mesh(GEO.post, mat('#7a5634')); pst.scale.set(0.7, 0.35, 0.7); pst.position.set(sx + Math.cos(sl.rotation.y) * d, top + 0.02, sz - Math.sin(sl.rotation.y) * d); g.add(pst); }
-    const [px, pz] = spot(rnd, 0.4, 0.5);
-    add(mesh(GEO.pan, mat('#5b5048')), px, pz, 0.012);
-    for (let i = 0; i < 4; i++) add(mesh(GEO.nugget, GOLD, false), px + (rnd() - 0.5) * 0.05, pz + (rnd() - 0.5) * 0.05, 0.03).scale.setScalar(0.5);
-    for (let i = 0; i < 5; i++) { const [x, z] = spot(rnd, 0.3, 0.7); add(mesh(GEO.tuft, mat('#7d9a45'), false), x, z, 0.02); }
-  } else if (kind === 'lake') {
-    // a pond with reeds, lily pads and fish that leap now and then
-    const shore = add(mesh(GEO.pond, SHORE, false), 0, 0, 0.003);
-    shore.scale.set(1.09, 1, 1.09);
-    add(mesh(GEO.pond, WATER, false), 0, 0, 0.007);
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2 + rnd() * 0.3, r = 0.58 + rnd() * 0.07;
-      const reed = new THREE.Group();
-      const stem = mesh(GEO.reed, mat('#5d8f3c')); stem.position.y = 0.08;
-      const tip = mesh(GEO.reedTop, mat('#7a4f2a'), false); tip.position.y = 0.15;
-      reed.add(stem, tip);
-      reed.scale.setScalar(0.7 + rnd() * 0.5);
-      add(reed, Math.cos(a) * r, Math.sin(a) * r);
-      movers.push({ kind: 'sway', o: reed, phase: rnd() * 6 });
+    // nuggets winking in the shallows
+    const bed = (line || []).filter((p, i) => i % 5 === 3 && i < line.length - 6).concat(pool ? [0.4, 2.4, 4.6].map((a) => ({ x: pool.x + Math.cos(a) * pool.r * 0.86, z: pool.z + Math.sin(a) * pool.r * 0.86 })) : []);
+    for (const p of bed) {
+      const n = add(mesh(GEO.nugget, GOLD, false), p.x + (rnd() - 0.5) * 0.05, p.z + (rnd() - 0.5) * 0.05, 0.012);
+      const size = 0.3 + rnd() * 0.25;
+      n.scale.setScalar(size);
+      movers.push({ kind: 'twinkle', o: n, size, phase: rnd() * 6 });
     }
-    for (let i = 0; i < 6; i++) { const a = rnd() * 6.28; add(mesh(GEO.lily, mat('#4f9a45', { side: THREE.DoubleSide }), false), Math.cos(a) * 0.45, Math.sin(a) * 0.45, 0.012).rotation.y = rnd() * 6; }
+  } else if (kind === 'lake') {
+    // a lake round its token: bulrushes and lilies, a jetty and a boat, ducks, leaping carp
+    g.userData.field = banks(version);
+    const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
+    add(mesh(water(`lake${version}`, () => sheet((a) => shore(a, version) + 0.004, 120)), STILL, false), 0, 0, 0.011);
+    const PLAN = [
+      { jetty: 0.95, boat: [-1.3, 0.46], tree: -2.55, ducks: [2.1, -0.8] },
+      { jetty: -1.0, boat: [1.95, 0.46], tree: 0.62, ducks: [1.0, -2.0] },
+      { jetty: 2.1, boat: [1.3, 0.46], tree: -0.55, ducks: [-1.0, -1.9] },
+      { jetty: -2.1, boat: [-1.25, 0.47], tree: 2.5, ducks: [0.95, 1.9] },
+    ][version];
+    const taken = [[0.45, 0, 0.12], [-0.459, 0.173, 0.1], [-0.459, -0.173, 0.1]];
+    const stand = (name, x, z, size, room) => { taken.push([x, z, room]); return set(name, x, z, size); };
+    const jr = shore(PLAN.jetty, version) - 0.01;
+    stand('jetty', ...at(PLAN.jetty, jr), 0.95, 0.13).rotation.y = -PLAN.jetty - Math.PI / 2 + 0.55;
+    const boat = single('rowboat');
+    add(boat, ...at(...PLAN.boat), 0.014);
+    boat.rotation.y = -PLAN.boat[0] - Math.PI / 2 + (rnd() - 0.5) * 0.5;
+    taken.push([boat.position.x, boat.position.z, 0.11]);
+    movers.push({ kind: 'rock', o: boat, y: boat.position.y, turn: boat.rotation.y, phase: rnd() * 6 });
+    stand('leafyRound', ...at(PLAN.tree, 0.655), 0.62, 0.05);
+    PLAN.ducks.forEach((a, i) => {
+      const o = single('duck');
+      const m = { kind: 'paddle', o, y: top + 0.01, at: a, r: 0.44 + rnd() * 0.03, swing: 0.24 + rnd() * 0.08, phase: rnd() * 6.28, speed: 0.13 + rnd() * 0.07 };
+      o.scale.setScalar(i ? 1 : 1.1);
+      g.add(o);
+      movers.push(m);
+    });
+    const free = (x, z, room) => inTile(x, z) < 0.71 && taken.every(([tx, tz, q]) => Math.hypot(tx - x, tz - z) > q + room);
+    // bulrushes in clumps along the water's edge
+    for (let c = 0; c < 6; c++) {
+      const mid = (c / 6) * Math.PI * 2 + 0.5 + rnd() * 0.5;
+      for (let i = 0; i < 5; i++) {
+        const a = mid + (rnd() - 0.5) * 0.34, [x, z] = at(a, shore(a, version) + (rnd() - 0.6) * 0.035);
+        if (free(x, z, 0.02)) set('cattails', x, z, 0.6 + rnd() * 0.45);
+      }
+    }
+    for (let i = 0, n = 0; i < 40 && n < 6; i++) {
+      const a = rnd() * 6.28, [x, z] = at(a, shore(a, version) - 0.055 - rnd() * 0.04);
+      if (Math.hypot(x, z) < 0.42 || !free(x, z, 0.05) || PLAN.ducks.some((d) => Math.abs(Math.atan2(Math.sin(a - d), Math.cos(a - d))) < 0.5)) continue;
+      add(sprout('lilies'), x, z, 0.012).rotation.y = rnd() * 6.28;
+      g.children[g.children.length - 1].scale.setScalar(0.7 + rnd() * 0.4);
+      taken.push([x, z, 0.05]); n++;
+    }
+    for (const [name, n, size] of [['boulder', 5, 0.5], ['scree', 4, 0.8], ['fern', 8, 0.75], ['grassTuft', 46, 1], ['daisies', 6, 1]]) {
+      for (let i = 0; i < n; i++) {
+        for (let k = 0; k < 10; k++) {
+          const [x, z] = spot(rnd, 0.42, 0.8);
+          if (offshore(x, z, version) < 0.03 || !free(x, z, 0.02)) continue;
+          set(name, x, z, size * (0.75 + rnd() * 0.45));
+          break;
+        }
+      }
+    }
     for (let i = 0; i < 2; i++) {
-      const a = i * 3 + rnd() * 2;
-      const f = add(littleFish('#f0a04a'), Math.cos(a) * 0.43, Math.sin(a) * 0.43);
+      const a = PLAN.boat[0] + Math.PI * (i ? 0.25 : -0.22) + rnd() * 0.3, f = single('carp');
+      add(f, ...at(a, 0.45));
       movers.push({ kind: 'leap', o: f, base: top, high: 0.16, phase: rnd() * 5, turn: rnd() * 6 });
     }
   }
@@ -695,7 +796,8 @@ const GLOW = {
   hex: new THREE.TorusGeometry(0.62, 0.04, 6, 6), hexHit: new THREE.CylinderGeometry(0.85, 0.85, 0.5, 6),
 };
 
-export function buildIsland(world, board, fx = null) {
+// high: the detailed looks; otherwise the simple old ones (Settings > Graphics quality)
+export function buildIsland(world, board, fx = null, high = true) {
   const root = new THREE.Group();
   world.scene.add(root);
   const movers = [];
@@ -743,12 +845,24 @@ export function buildIsland(world, board, fx = null) {
   // slab), and what grows on it is dealt afresh for every board, the same after a reload.
   const deal = [...board.terrain.join() + board.tokens.join()].reduce((n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619), 2166136261);
   const luck = (n) => { let k = Math.imul(deal ^ Math.imul(n + 1, 0x9e3779b1), 0x85ebca6b); k = Math.imul(k ^ (k >>> 13), 0xc2b2ae35); return rand(((k ^ (k >>> 16)) >>> 0) % 233280); };
+  // Each kind of tile comes in four versions, dealt out so that no version comes up again
+  // before the others have
+  const versions = {}, looks = {};
+  function versionOf(hex, kind) {
+    if (hex in versions) return versions[hex];
+    if (!looks[kind] || !looks[kind].length) {
+      const rnd = luck([...kind].reduce((n, c) => n * 31 + c.charCodeAt(0), 2000));
+      looks[kind] = [0, 1, 2, 3].map((k) => [rnd(), k]).sort((a, b) => a[0] - b[0]).map(([, k]) => k);
+    }
+    return (versions[hex] = high ? looks[kind].shift() : 0);
+  }
   const SIXTH = Math.PI / 3, turns = {}, dealt = {};
   // tile coordinates as they are on land turned by `turn`, and back again
   const turned = (pts, turn) => pts.map((p) => ({ x: p.x * Math.cos(turn) - p.z * Math.sin(turn), z: p.x * Math.sin(turn) + p.z * Math.cos(turn) }));
   const ROBBER = { x: 0.45, z: 0 }, MERCHANT = { x: 0.06, z: 0.52 }; // where they stand before the turn
   function turnOf(hex, kind = board.terrain[hex]) {
     if (hex in turns) return turns[hex];
+    if (!high) return (turns[hex] = 0);
     if (!dealt[kind]) {
       const rnd = luck([...kind].reduce((n, c) => n * 31 + c.charCodeAt(0), 1000));
       dealt[kind] = [0, 1, 2, 3, 4, 5].map((k) => [rnd(), k]).sort((a, b) => a[0] - b[0]).map(([, k]) => k);
@@ -761,7 +875,7 @@ export function buildIsland(world, board, fx = null) {
     deck.push(k); // more tiles of a kind than ways to turn: go round again
     return (turns[hex] = k * SIXTH);
   }
-  board.terrain.forEach((kind, hex) => { if (kind !== 'sea' && kind !== 'fog') turnOf(hex, kind); });
+  board.terrain.forEach((kind, hex) => { if (kind !== 'sea' && kind !== 'fog') { turnOf(hex, kind); versionOf(hex, kind); } });
   function standing(hex, spot, h) {
     const [a] = turned([spot], -(turns[hex] || 0)), p = hexPos(hex, h);
     p.x += a.x; p.z += a.z;
@@ -771,25 +885,13 @@ export function buildIsland(world, board, fx = null) {
   const robberPos = (hex, h) => standing(hex, ROBBER, h);
   const merchantPos = (hex, h) => standing(hex, MERCHANT, h);
 
-  // the water itself, with sandy banks, and everything standing in its way moved aside
-  function layStream(tile, group, s, wasMovers, wasSmoke) {
-    const course = turned(s.pts, group.rotation.y);
-    const near = (x, z) => Math.min(...course.map((p) => Math.hypot(p.x - x, p.z - z)));
-    // turn a spot round the token until it is clear of the water
-    const clear = (x, z, gap, free = () => true) => {
-      const r = Math.hypot(x, z), a = Math.atan2(z, x);
-      for (let k = 0; k < 36; k++) {
-        const d = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.175;
-        const p = [Math.cos(a + d) * r, Math.sin(a + d) * r];
-        if (near(...p) > gap && free(...p)) return { x: p[0], z: p[1], d };
-      }
-      return null;
-    };
+  // everything standing in a river's way is moved aside, or left out
+  function makeWay(tile, group, near, clear, wasMovers, wasSmoke) {
     const grazing = new Set(movers.slice(wasMovers).filter((m) => m.kind === 'graze').map((m) => m.o));
     const gap = ['mountains', 'hills'].includes(board.terrain[tile.userData.hex]) ? 0.2 : 0.15;
-    const CROP = ['wheat', 'stubble', 'grassTuft', 'stoneWall', 'fieldGate'];
+    const CROP = ['wheat', 'stubble', 'grassTuft', 'stoneWall', 'railFence', 'fieldGate'];
     // the room each building and farm piece needs round it
-    const ROOM = { windmill: 0.12, hayCart: 0.1, bale: 0.07, stook: 0.06, scarecrow: 0.05, kiln: 0.12, clayPit: 0.12, dryingShed: 0.12, shelter: 0.12, trough: 0.07 }, stood = [];
+    const ROOM = { windmill: 0.12, barn: 0.14, haystack: 0.09, logPile: 0.12, hayCart: 0.1, bale: 0.07, stook: 0.06, scarecrow: 0.05, kiln: 0.12, clayPit: 0.12, dryingShed: 0.12, shelter: 0.12, trough: 0.07 }, stood = [];
     for (const o of group.children.slice()) {
       if (grazing.has(o)) continue;
       if (o.userData.mill) { if (o.userData.mill.parent) hang(o); else group.remove(o); continue; }
@@ -798,7 +900,7 @@ export function buildIsland(world, board, fx = null) {
         if (near(o.position.x, o.position.z) < 0.115 || (!o.userData.wall && stood.some((q) => Math.hypot(q.x - o.position.x, q.z - o.position.z) < q.room))) group.remove(o);
         continue;
       }
-      const p = clear(o.position.x, o.position.z, o.userData.model === 'log' ? 0.21 : gap);
+      const p = clear(o.position.x, o.position.z, ['log', 'logPile'].includes(o.userData.model) ? 0.21 : gap);
       // one moved onto another is left out
       const room = ROOM[o.userData.model];
       if (!p || (room && stood.some((q) => (p.d || q.d) && Math.hypot(q.x - p.x, q.z - p.z) < q.room + room))) { group.remove(o); continue; }
@@ -817,6 +919,24 @@ export function buildIsland(world, board, fx = null) {
       m.o.position.x = p.x; m.o.position.z = p.z;
       stood.push({ ...p, room: lamb ? 0 : 0.1 });
     }
+  }
+
+  // the water itself, with sandy banks, and everything standing in its way moved aside
+  function layStream(tile, group, s, wasMovers, wasSmoke) {
+    const course = turned(s.pts, group.rotation.y);
+    const near = (x, z) => Math.min(...course.map((p) => Math.hypot(p.x - x, p.z - z)));
+    // turn a spot round the token until it is clear of the water
+    const clear = (x, z, gap, free = () => true) => {
+      const r = Math.hypot(x, z), a = Math.atan2(z, x);
+      for (let k = 0; k < 36; k++) {
+        const d = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.175;
+        const p = [Math.cos(a + d) * r, Math.sin(a + d) * r];
+        if (near(...p) > gap && free(...p)) return { x: p[0], z: p[1], d };
+      }
+      return null;
+    };
+    if (high) makeWay(tile, group, near, clear, wasMovers, wasSmoke);
+    else classicClear(group, board.terrain[tile.userData.hex] === 'mountains', near, clear, movers.slice(wasMovers), smoke.slice(wasSmoke));
     const last = s.pts[s.pts.length - 1];
     const pts = s.pts.slice();
     if (s.mouth) {
@@ -850,6 +970,7 @@ export function buildIsland(world, board, fx = null) {
     }
   }
 
+  const ground = high ? groundMat : classicGround;
   function landTile(h, kind) {
     const tile = new THREE.Group();
     tile.position.copy(toWorld(h.x, h.y));
@@ -860,7 +981,8 @@ export function buildIsland(world, board, fx = null) {
     const groove = mesh(GEO.groove, mat('#a8845a'), false);
     groove.position.y = FRAME_H - 0.05;
     tile.add(groove);
-    const body = mesh(GEO.slab, [mat(TERRAIN[kind].side), groundMat(kind), mat(TERRAIN[kind].side)]);
+    const version = versionOf(h.id, kind), soil = ground(kind, version);
+    const body = mesh(GEO.slab, [mat(TERRAIN[kind].side), soil, mat(TERRAIN[kind].side)]);
     body.position.y = TILE_H / 2 - 0.05;
     tile.add(body);
     const foot = mesh(footGeo, mat('#d9c48e'), false);
@@ -868,14 +990,14 @@ export function buildIsland(world, board, fx = null) {
     tile.add(foot);
     const before = smoke.length, moversBefore = movers.length;
     const turn = turnOf(h.id, kind);
-    const land = scenery(kind, luck(h.id), TILE_H - 0.05, movers, smoke);
+    const land = high ? scenery(kind, luck(h.id), TILE_H - 0.05, movers, smoke, version) : classicScenery(kind, rand(h.id * 7 + 3), TILE_H - 0.05, movers, smoke);
     land.rotation.y = body.rotation.y = turn;
     tile.add(land);
     tile.userData = { hex: h.id };
     if (streams.has(h.id)) layStream(tile, land, streams.get(h.id), moversBefore, before);
     const course = streams.has(h.id) && turned(streams.get(h.id).pts, turn);
     const dry = (x, z) => (course ? Math.min(...course.map((p) => Math.hypot(p.x - x, p.z - z))) : 9);
-    for (const m of settle(land, TILE_H - 0.05, groundMat(kind), { slab: SLAB, token: board.tokens[h.id] ? 0.33 : -1, dry, level })) keep(m.geometry);
+    for (const m of settle(land, TILE_H - 0.05, soil, { slab: SLAB, token: board.tokens[h.id] || kind === 'lake' ? 0.33 : -1, dry, level })) keep(m.geometry);
     for (const m of movers.slice(moversBefore)) m.rise = land.userData.rise;
     plant(land).forEach(keep);
     if (board.camp === h.id) camp(tile, turn);
@@ -995,7 +1117,7 @@ export function buildIsland(world, board, fx = null) {
     sign.position.copy(at);
     root.add(sign);
     tokens.push(sign);
-    const f = littleFish('#8fb7c9');
+    const f = (high ? single('carp') : littleFish('#8fb7c9'));
     f.position.set(at.x + nx * 0.42, 0, at.z + ny * 0.42);
     root.add(f);
     movers.push({ kind: 'leap', o: f, base: SEA_Y, high: 0.22, phase: ground.token * 1.7, turn: ground.token });
@@ -1096,7 +1218,8 @@ export function buildIsland(world, board, fx = null) {
 
   const off = world.onFrame((t, dt) => {
     breeze.value = t;
-    if (streams.size) riverTex.offset.y = (-t * 0.22) % 1;
+    riverTex.offset.y = (-t * 0.22) % 1;
+    glintTex.offset.set((t * 0.012 + Math.sin(t * 0.21) * 0.02) % 1, (t * 0.007) % 1);
     for (const m of movers) {
       if (m.kind === 'bob') { m.o.position.y = m.y + Math.sin(t * 1.5 + m.phase) * 0.015; continue; }
       if (m.kind === 'leap') {
@@ -1106,6 +1229,7 @@ export function buildIsland(world, board, fx = null) {
         if (a < 1) { m.o.position.y = m.base - 0.03 + Math.sin(a * Math.PI) * m.high; m.o.rotation.set(0, m.turn, (0.5 - a) * 2); }
         continue;
       }
+      if (!high && classicMove(m, t)) continue;
       if (m.kind === 'sway') m.o.rotation.z = Math.sin(t * 1.3 + m.phase) * 0.05;
       else if (m.kind === 'mill') m.o.rotation.z = -m.phase - t * m.speed;
       else if (m.kind === 'graze') {
@@ -1124,7 +1248,16 @@ export function buildIsland(world, board, fx = null) {
         m.o.visible = on;
         if (on) { const a = c / 0.45; m.o.position.x = -0.62 + a * 1.24; m.o.position.z = 0.34 + Math.sin(a * 9) * 0.03; m.o.position.y = m.top + 0.045 + (m.rise ? m.rise(m.o.position.x, m.o.position.z) : 0) + Math.abs(Math.sin(a * 22)) * 0.015; m.o.rotation.z = -a * 27; }
       } else if (m.kind === 'twinkle') {
-        m.o.scale.setScalar(1 + Math.max(0, Math.sin(t * 2.3 + m.phase * 3)) * 0.35);
+        m.o.scale.setScalar((m.size || 1) * (1 + Math.max(0, Math.sin(t * 2.3 + m.phase * 3)) * 0.35));
+      } else if (m.kind === 'rock') {
+        // a boat at rest on the water
+        m.o.position.y = m.y + Math.sin(t * 1.1 + m.phase) * 0.0025;
+        m.o.rotation.set(Math.sin(t * 0.9 + m.phase) * 0.05, m.turn + Math.sin(t * 0.23 + m.phase) * 0.12, Math.sin(t * 0.7 + m.phase * 2) * 0.025);
+      } else if (m.kind === 'paddle') {
+        // a duck swimming to and fro, coming about at each end
+        const q = t * m.speed + m.phase, c = Math.cos(q), a = m.at + Math.sin(q) * m.swing, k = Math.min(1, Math.max(0, 0.5 + c * 2.2)), way = k * k * (3 - 2 * k);
+        m.o.position.set(Math.cos(a) * m.r, m.y + Math.sin(t * 2.2 + m.phase) * 0.0015, Math.sin(a) * m.r);
+        m.o.rotation.y = -a + Math.PI * (0.5 - way);
       } else if (m.kind === 'drift') {
         const h = m.o.userData.home;
         m.o.position.x = h.x + Math.sin(t * 0.35 + m.phase) * 0.06;

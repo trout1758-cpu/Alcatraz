@@ -14,7 +14,8 @@
 //                       a <template> with the rules), Music (opts.music) and Settings,
 //                       always last, so it sits in the same place everywhere.
 //                       opts.settings: the game's own switches, at the top of Settings:
-//                       { title, toggles: [{ label, on, set(on) }] }
+//                       { title, toggles: [{ label, on, set(on) }] }, or for a pick
+//                       of a few words { label, choices, value, set(choice) }
 //   PACK.seats(list, o) a lobby's seat list, the same in every game: a crown on the
 //                       host, (reconnecting), open seats, and a Remove button per seat
 //   PACK.lobbyHint(o)   the line under Start, worded the same in every game
@@ -332,6 +333,30 @@
       h.textContent = gameSettings.title;
       sec.appendChild(h);
       for (const t of gameSettings.toggles) {
+        if (t.choices) {
+          const row = document.createElement('div');
+          row.className = 'pack-choice';
+          row.setAttribute('role', 'group');
+          row.setAttribute('aria-label', t.label);
+          row.append(t.label);
+          const picks = t.choices.map((c) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = c;
+            b.setAttribute('aria-pressed', String(c === t.value));
+            b.addEventListener('click', () => {
+              if (b.getAttribute('aria-pressed') === 'true') return;
+              for (const x of picks) x.setAttribute('aria-pressed', String(x === b));
+              t.set(c);
+            });
+            return b;
+          });
+          const set = document.createElement('span');
+          set.append(...picks);
+          row.append(set);
+          sec.appendChild(row);
+          continue;
+        }
         const label = document.createElement('label');
         label.className = 'pack-toggle';
         const box = document.createElement('input');
