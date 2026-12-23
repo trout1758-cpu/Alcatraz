@@ -79,6 +79,47 @@
     return null;
   }
 
+  // ---- trading: what one farmer hands over ----------------------------------------------
+  // a side of a trade: { cash, hay, wheat, corn, orchard, cattle, tractor, harvester, ridges: [], deals: [] }
+  const GOODS = Object.keys(CROPS).concat(Object.keys(GEAR));
+  const CASH_STEP = 100;
+  const amount = (n) => { n = Math.floor(+n); return n > 0 && Number.isFinite(n) ? n : 0; };
+  const picks = (a, n) => (Array.isArray(a) ? [...new Set(a)].filter((i) => Number.isInteger(i) && i >= 0 && i < n) : []);
+  // whatever a phone sent, as a proper side
+  function side(x) {
+    x = x || {};
+    const out = { cash: Math.floor(amount(x.cash) / CASH_STEP) * CASH_STEP };
+    for (const k of GOODS) out[k] = amount(x[k]);
+    out.ridges = picks(x.ridges, RIDGES.length);
+    out.deals = picks(x.deals, DEALS.length);
+    return out;
+  }
+  const isEmpty = (x) => !x.cash && !x.ridges.length && !x.deals.length && GOODS.every((k) => !x[k]);
+  // what a side adds to a farm's net worth (Deal cards and rented ridges don't count until they're used)
+  const sideWorth = (x) => x.cash + GOODS.reduce((v, k) => v + x[k] * (CROPS[k] || GEAR[k]).value, 0);
+  const holds = (p, x) => p.cash >= x.cash && GOODS.every((k) => p.own[k] >= x[k]) &&
+    x.ridges.every((r) => p.ridges.includes(r)) && x.deals.every((c) => p.hand.includes(c));
+
+  // can p give `give` to q for `get`? null if yes, or why not
+  function cantTrade(p, q, give, get) {
+    if (isEmpty(give) || isEmpty(get)) return 'Both farmers have to give something.';
+    for (const [who, x] of [[p, give], [q, get]]) if (!holds(who, x)) return `${who.name} doesn’t have all of that any more.`;
+    for (const [who, out, back] of [[p, give, get], [q, get, give]]) {
+      for (const k of Object.keys(GEAR)) if (who.own[k] - out[k] + back[k] > 1) return `${who.name} already has a ${GEAR[k].name.toLowerCase()}.`;
+    }
+    return null;
+  }
+
+  // a side changes hands. Works on the game's farmers and on the TV's copy of them.
+  function handOver(a, b, x) {
+    a.cash -= x.cash; b.cash += x.cash;
+    for (const k of GOODS) { a.own[k] -= x[k]; b.own[k] += x[k]; }
+    for (const [list, gone] of [['ridges', x.ridges], ['hand', x.deals]]) {
+      a[list] = a[list].filter((i) => !gone.includes(i));
+      b[list] = b[list].concat(gone);
+    }
+  }
+
   class Game {
     // opts: { players: [{ name, cpu }], target, rng }
     constructor(opts) {
@@ -95,6 +136,8 @@
       this.turns = 0;       // turns taken, all players
       this.phase = 'office'; // office (before rolling) | after (rolled; End turn) | over
       this.winner = null;
+      this.offer = null;    // the trade on the table: { id, from, to, give, get, round } (give: what `from` hands over)
+      this.offers = 0;      // offers made so far (for ids)
       this.last = null;     // the last card shown: { deck, i, seat }
     }
 
@@ -242,6 +285,7 @@
       if (!this.mine(seat) || this.phase !== 'office') return null;
       const p = this.active;
       const ev = [];
+      this.offer = null;    // rolling takes an open offer back
       dice = Array.isArray(dice) ? dice : [dice || this.die()];
       const n = dice.reduce((a, b) => a + b, 0);
       ev.push({ k: 'roll', seat, dice, n });
@@ -329,9 +373,59 @@
       return [{ k: 'repay', seat, n }];
     }
 
+    // ---- trading: one offer at a time, made on your own turn to one other farmer -------------
+    propose(seat, to, give, get) {
+      if (!this.mine(seat) || this.offer || to === seat || !this.players[to]) return null;
+      return this.table(seat, to, give, get, 0);
+    }
+    // answer an offer with one of your own: now it's the other farmer's to answer
+    counter(seat, id, give, get) {
+      const o = this.forMe(seat, id);
+      return o ? this.table(seat, o.from, give, get, o.round + 1) : null;
+    }
+    table(from, to, give, get, round) {
+      give = side(give); get = side(get);
+      if (cantTrade(this.players[from], this.players[to], give, get)) return null;
+      this.offer = { id: ++this.offers, from, to, give, get, round };
+      return [{ k: 'offer', offer: this.offer }];
+    }
+    // the open offer, if it's this one (it hasn't been changed since) and it's this farmer's to answer
+    forMe(seat, id) {
+      const o = this.offer;
+      return o && this.phase !== 'over' && o.id === id && o.to === seat ? o : null;
+    }
+    decline(seat, id) {
+      const o = this.forMe(seat, id);
+      if (!o) return null;
+      this.offer = null;
+      return [{ k: 'nodeal', offer: o, by: seat }];
+    }
+    withdraw(seat, id) {
+      const o = this.offer;
+      if (!o || o.id !== id || o.from !== seat) return null;
+      this.offer = null;
+      return [{ k: 'nodeal', offer: o, by: seat }];
+    }
+    // why the open offer can't go through any more, or null
+    stuck() {
+      const o = this.offer;
+      return o ? cantTrade(this.players[o.from], this.players[o.to], o.give, o.get) : null;
+    }
+    accept(seat, id) {
+      const o = this.forMe(seat, id);
+      if (!o || this.stuck()) return null;
+      const p = this.players[o.from], q = this.players[o.to];
+      for (const [a, b, x] of [[p, q, o.give], [q, p, o.get]]) handOver(a, b, x);
+      this.offer = null;
+      const ev = [{ k: 'trade', seat: o.from, with: o.to, give: o.give, get: o.get }];
+      this.checkWin(ev);
+      return ev;
+    }
+
     end(seat) {
       if (!this.mine(seat) || this.phase !== 'after') return null;
       const ev = [];
+      this.offer = null;
       this.next(ev);
       return ev;
     }
@@ -354,6 +448,7 @@
       if (!best) return;
       this.phase = 'over';
       this.winner = best.seat;
+      this.offer = null;
       ev.push({ k: 'win', seat: best.seat, worth: netWorth(best) });
     }
   }
@@ -362,6 +457,7 @@
     CROPS, FIELDS, GEAR, HIRE, HAY_FEEDS, RIDGES, START, WAGES, INTEREST, DOWN, LIMIT, TARGETS,
     SQUARES, SEASONS, BILLS, ALMANAC, DEALS,
     Game, assets, netWorth, feeds, count, downPayment, cantBuy, shuffle,
+    GOODS, side, isEmpty, sideWorth, holds, cantTrade, handOver,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = BF;
   else root.BF = BF;

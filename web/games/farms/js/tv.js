@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const { ICONS, MARKS, SEASON, money, kmoney, times } = BF_ART;
+  const { ICONS, MARKS, SEASON, money, kmoney, times, bundle } = BF_ART;
   const COLORS = ['#d8342a', '#2d63c8', '#e0a100', '#3f9a5a', '#8a4fd6', '#e5609b'];
   const CPU_NAMES = ['Clem', 'Dottie', 'Earl', 'Hattie', 'Otis', 'Mabel'];
   const MAX = 6, MIN = 2;
@@ -12,9 +12,10 @@
   // how long each kind of moment stays on screen (ms)
   const D = {
     roll: 1300, step: 260, land: 420, newyear: 2600, harvest: 2900, card: 1900, cash: 700, sold: 1400, loan: 500,
-    herd: 600, mod: 300, deal: 1500, skipnext: 500, skipped: 1900, turn: 500, buy: 2400, repay: 400, none: 700, square: 2300,
+    herd: 600, mod: 300, deal: 1500, skipnext: 500, skipped: 1900, turn: 500, buy: 2400, repay: 400, none: 700, square: 2300, trade: 4200,
   };
   const STEP = 230;           // a truck cruising one square, in 3D (pulling away or up takes twice that)
+  const CPU_ANSWER = 2200;    // a CPU looks an offer over before it answers
   const CPU_THINK = 1100;     // a CPU's pause before each move
   const AWAY_GRACE = 12000;   // a farmer whose phone is gone for this long gets their turn played for them
   const enc = new TextEncoder(), dec = new TextDecoder();
@@ -30,7 +31,8 @@
     view: null,     // what the TV has shown so far, per seat: { cash, loan, own, pos, year, hand, mods }
     queue: [],      // events still to play
     busy: false,
-    timer: 0, botTimer: 0,
+    timer: 0, botTimer: 0, offerTimer: 0,
+    said: null,     // who turned the last offer down: { to: whose offer it was, name }
     stage: null,    // what's on the stage (for phones): { k, ... }
     awaySince: 0,
   };
@@ -198,6 +200,7 @@
     S.busy = false;
     S.stage = { k: 'turn', seat: 0 };
     S.looking = false;
+    S.said = null;
     lastBoard = '';
     MUSIC.sting('start');
     setup3d();
@@ -211,7 +214,7 @@
   function playAgain() { backToLobby(); start(); }
 
   function backToLobby() {
-    clearTimeout(S.timer); clearTimeout(S.botTimer);
+    clearTimeout(S.timer); clearTimeout(S.botTimer); clearTimeout(S.offerTimer);
     S.phase = 'lobby';
     S.g = null; S.view = null; S.queue = []; S.busy = false; S.stage = null;
     S.players = S.players.filter((p) => p.cpu || p.online);
@@ -230,8 +233,9 @@
   function act(seat, m) {
     const g = S.g;
     if (!g || S.busy) return false;
+    if (TRADES.includes(m.t)) return haggle(seat, m);
     if (g.turn !== seat) {
-      // throwing a deal away is the only thing you can do on someone else's turn
+      // besides answering an offer, throwing a deal away is all you can do on someone else's turn
       const ev = m.t === 'pass' ? g.pass(seat, m.card) : null;
       if (ev) play(ev);
       return !!ev;
@@ -242,6 +246,7 @@
         // a flick on the phone: how hard and which way, for the die's flight on the TV
         S.throw = { power: Math.max(0, Math.min(1, +m.power || 0.6)), angle: Math.max(-1, Math.min(1, +m.angle || 0)) };
         stopLooking();
+        S.said = null;
         ev = g.roll(seat);
         break;
       case 'end': stopLooking(); ev = g.end(seat); break;
@@ -266,6 +271,43 @@
     }
     if (ev) play(ev);
     return !!ev;
+  }
+
+  // ---- trading: an offer stays up on the board until somebody answers it or it's taken back ------
+  const TRADES = ['offer', 'counter', 'accept', 'decline', 'withdraw'];
+  function haggle(seat, m) {
+    const g = S.g;
+    const ev = m.t === 'offer' ? (S.players[+m.to] && (S.players[+m.to].cpu || S.players[+m.to].online) ? g.propose(seat, +m.to, m.give, m.get) : null)
+      : m.t === 'counter' ? g.counter(seat, m.id, m.give, m.get)
+      : m.t === 'accept' ? g.accept(seat, m.id)
+      : m.t === 'decline' ? g.decline(seat, m.id) : g.withdraw(seat, m.id);
+    if (!ev) { sendTo(S.players[seat]); return false; }   // (their phone may be behind: show it how things stand)
+    clearTimeout(S.offerTimer);
+    S.said = null;
+    if (ev[0].k === 'trade') { stopLooking(); play(ev); return true; }
+    if (ev[0].k === 'offer') {
+      stage({ k: 'offer', seat, offer: ev[0].offer });
+      MUSIC.sting('deal');
+      const id = g.offer.id, to = g.offer.to;
+      if (S.players[to].cpu) S.offerTimer = setTimeout(() => cpuAnswer(id, to), CPU_ANSWER / FAST);
+    } else {
+      const { from } = ev[0].offer;
+      if (m.t === 'decline') S.said = { to: from, name: S.players[seat].name };
+      stampStage(m.t === 'decline' ? 'No deal' : 'Taken back');
+      const shown = S.stage;
+      setTimeout(() => {
+        if (S.stage !== shown || S.busy || S.phase !== 'play') return;
+        if (V3) $('stage').innerHTML = ''; else stage({ k: 'turn', seat: g.turn });
+      }, 1600 / FAST);
+    }
+    broadcast();
+    return true;
+  }
+  function cpuAnswer(id, seat) {
+    const g = S.g;
+    if (!g || S.phase !== 'play' || !g.offer || g.offer.id !== id || !S.players[seat].cpu) return;
+    if (S.busy) { S.offerTimer = setTimeout(() => cpuAnswer(id, seat), 500 / FAST); return; }
+    haggle(seat, BF_CPU.answer(g, seat));
   }
 
   // ---- playing events out on the screen -----------------------------------------------
@@ -408,6 +450,15 @@
         renderFarms();
         return D.buy;
       }
+      case 'trade': {
+        const w = S.view[e.with];
+        BF.handOver(v, w, e.give);
+        BF.handOver(w, v, e.get);
+        stage({ k: 'trade', seat: e.seat, offer: { from: e.seat, to: e.with, give: e.give, get: e.get } });
+        MUSIC.sting('buy');
+        renderFarms();
+        return D.trade;
+      }
       case 'skipnext':
         v.skip = true;
         floatOn(e.seat, 'Misses next turn', 'bad');
@@ -499,6 +550,8 @@
     st.farms = S.players.map((q, i) => farmFor(i));
     st.limit = BF.LIMIT;
     st.ridges = ridgeRenters();
+    st.offer = g.offer ? Object.assign({}, g.offer, { why: g.stuck() }) : null;
+    st.said = S.said && S.said.to === seat ? S.said.name : null;
     if (seat >= 0) {
       const me = g.players[seat];
       // your deals, as far as the TV has shown them
@@ -732,6 +785,15 @@
           `<div class="lines"><div><span>Price</span><b>${money(d.price)}</b></div><div><span>Down payment</span><b class="bad">−${money(s.down)}</b></div><div><span>Added to the loan</span><b>${money(s.borrowed)}</b></div></div></div>`;
         break;
       }
+      case 'offer':
+      case 'trade': {
+        const { from, to, give, get } = s.offer;
+        const name = (i) => `<span class="dot" style="background:${S.players[i].color}"></span>${esc(S.players[i].name)}`;
+        const col = (i, x) => `<div style="--c:${S.players[i].color}"><p>${esc(S.players[i].name)} gives</p>${bundle(x)}</div>`;
+        html = `<div class="card trade ${s.k === 'trade' ? 'done' : ''}"><div class="tr-head">${name(from)}<i>${s.k === 'trade' ? 'and' : 'to'}</i>${name(to)}</div>` +
+          `<p class="big-line" style="text-align:center">${s.k === 'trade' ? 'It’s a deal!' : 'How about a trade?'}</p><div class="tr-cols">${col(from, give)}${col(to, get)}</div></div>`;
+        break;
+      }
       case 'rent': {
         const r = BF.RIDGES[s.ridge];
         html = `<div class="card buy">${who}<p class="sub">rented</p><div class="buy-pics">${ICONS.cattle}</div><p class="big-line">${esc(r.name)}</p>` +
@@ -872,6 +934,18 @@
         V3.plot(e.seat, true);
         after(900, () => { farm3(e.seat, true); MUSIC.sting('coin'); });
         return 3200;
+      case 'trade': {
+        // over to one farm and then the other, as what each of them got arrives
+        const got = (seat, x) => { farm3(seat, true); if (x.cash) V3.coins(seat); MUSIC.sting('coin'); };
+        banner(null);
+        V3.plot(e.seat);
+        after(900, () => got(e.seat, e.get));
+        after(2500, () => V3.plot(e.with));
+        after(3300, () => { got(e.with, e.give); if (e.give.ridges.length || e.get.ridges.length) ridges3(true); });
+        // (the banner comes back with the camera, if this wasn't the winning deal)
+        after(5000, () => { if (S.g && S.g.phase !== 'over') { V3.followTruck(S.g.turn); banner(S.g.turn); $('stage').innerHTML = ''; } });
+        return 5100;
+      }
       case 'sold':
         V3.plot(e.seat);
         farm3(e.seat, false);

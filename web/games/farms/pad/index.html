@@ -40,6 +40,7 @@
       <li>One lap of the board is one year. Roll to drive your truck through the months.</li>
       <li>Drive into a harvest season and it pays you for each field or head of cattle you own. Then a bill comes.</li>
       <li>Deal cards let you buy land, cattle and machines with 20% down. The bank lends the rest at 10% a year.</li>
+      <li>Trade with another farmer on your turn: cash, land, cattle, machines, Deal cards or a rented ridge.</li>
       <li>The first farm worth the goal wins.</li>
     </ul>
   </details>
@@ -71,12 +72,14 @@
   <nav class="tabs" role="tablist">
     <button data-tab="farm" class="on">My farm</button>
     <button data-tab="deals">Deals <span id="deal-n"></span></button>
+    <button data-tab="trade">Trade<i id="trade-dot" class="tab-dot hidden"></i></button>
     <button data-tab="bank">Bank</button>
     <button data-tab="all">Everyone</button>
   </nav>
 
   <div id="tab-farm" class="tab"></div>
   <div id="tab-deals" class="tab hidden"></div>
+  <div id="tab-trade" class="tab hidden"></div>
   <div id="tab-bank" class="tab hidden">
     <div class="bank-card">
       <p>You owe the bank <b id="bank-loan"></b>. It lends up to <b id="bank-limit"></b>, and charges 10% at every New Year.</p>
@@ -122,6 +125,7 @@
 <script src="../js/cards.js"></script>
 <script src="../js/rules.js"></script>
 <script src="../js/art.js"></script>
+<script src="trade.js"></script>
 <script src="pad.js"></script>
 </body>
 </html>
