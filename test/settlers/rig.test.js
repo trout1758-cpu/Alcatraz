@@ -200,6 +200,32 @@ test('a new game resets the view; a bigger island all the way out stays all the 
   near(r.view(LATER).dist, 15.5 * 1.3);
 });
 
+test('board rotation off: the board straightens, one finger pans in both views, nothing turns it', () => {
+  for (const edge of TOWARD.keys()) for (const tilted of [false, true]) {
+    const r = rig(edge, tilted);
+    r.drag(150, 60, 900, 600, LATER);
+    assert.ok(r.view(LATER).spin !== 0);
+    assert.ok(r.setTurns(false, LATER) > 0);
+    let v = r.view(2 * LATER);
+    near(v.spin, 0); near(tiltOf(v), tilted ? 40 : 0, 1e-4);
+    const p = [0.6, 0, 0.4], a = px(v, p);
+    r.drag(50, -35, a[0] + 50, a[1] - 35, 2 * LATER);
+    v = r.view(2 * LATER);
+    const b = px(v, p);
+    near(b[0], a[0] + 50, 0.01); near(b[1], a[1] - 35, 0.01);
+    near(v.spin, 0); near(tiltOf(v), tilted ? 40 : 0, 1e-4);
+    r.two(600, 400, 640, 410, 1, 2 * LATER);
+    assert.deepEqual(r.view(2 * LATER), v, 'two fingers only zoom');
+    r.two(640, 410, 640, 410, 1.2, 2 * LATER);
+    assert.ok(r.view(2 * LATER).dist < v.dist);
+    // turns and double taps carry on; switched back on, the finger turns it again
+    r.flip(2 * LATER); assert.equal(r.state.tilted, !tilted);
+    r.setTurns(true, 3 * LATER);
+    r.drag(150, 60, 900, 600, 3 * LATER);
+    assert.ok(r.view(3 * LATER).spin !== 0);
+  }
+});
+
 // ---- touches ------------------------------------------------------------------------------
 function gest() {
   const clock = { t: 0 };

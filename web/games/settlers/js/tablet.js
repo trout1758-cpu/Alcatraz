@@ -698,7 +698,19 @@ setInterval(() => { for (const pad of pads) send(pad, { t: 'hb' }); }, 1000);
 // (the building window's countdown on the badges redraws as it ticks)
 setInterval(() => { T.tick(); if (T.windowLeft() !== null) schedule(); }, 250);
 
-PACK.bar(document.body, { music: true, rules: $('rules') });
+// Settings > Settlers: whether fingers can turn the board (remembered on this tablet)
+const TURNS = 'hpp-settlers-rotation';
+let turns = true;
+try { turns = localStorage.getItem(TURNS) !== 'off'; } catch (e) { /* private mode */ }
+camera.setTurns(turns);
+PACK.bar(document.body, { music: true, rules: $('rules'), settings: { title: 'Settlers', toggles: [{
+  label: 'Board rotation',
+  on: turns,
+  set(on) {
+    camera.setTurns(on);
+    try { localStorage.setItem(TURNS, on ? 'on' : 'off'); } catch (e) { /* private mode */ }
+  },
+}] } });
 MUSIC.play('lobby');
 drawLobby();
 offerResume();

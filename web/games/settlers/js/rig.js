@@ -70,7 +70,7 @@
   }
 
   function createRig() {
-    const s = { tilted: false, edge: 0, spin: 0, focus: [0, 0], dist: EAGLE_FAR, tilt: TILT, scale: 1, w: 1600, h: 1000 };
+    const s = { tilted: false, edge: 0, spin: 0, focus: [0, 0], dist: EAGLE_FAR, tilt: TILT, turns: true, scale: 1, w: 1600, h: 1000 };
     let glide = null; // { from, at, ms }
 
     // how close and how far each view can zoom
@@ -173,6 +173,26 @@
       if (glide) glide.from.spin += turn;
     }
 
+    // Settings > Board rotation. Off: the board lies straight again, and stays that way.
+    function setTurns(on, now) {
+      s.turns = on;
+      if (on || (!wrap(s.spin) && s.tilt === TILT)) return 0;
+      const from = view(now);
+      s.spin = 0;
+      s.tilt = TILT;
+      return glideFrom(from, now);
+    }
+
+    // what the fingers do: one turns the board and two pull it along, or with board rotation
+    // off, one pulls it along. Two always zoom.
+    function drag(dx, dy, x, y, now) {
+      if (s.turns) orbit(dx, dy, x, y); else pan(x - dx, y - dy, x, y, now);
+    }
+    function two(x0, y0, x, y, scale, now) {
+      if (s.turns) pan(x0, y0, x, y, now);
+      if (scale !== 1) zoom(scale, x, y, now);
+    }
+
     // a different screen or island: all the way out stays all the way out
     function fit(change) {
       const out = s.dist >= range()[1] - 1e-6;
@@ -190,7 +210,7 @@
     }
 
     return {
-      state: s, view, range, setEdge, flip, zoom, pan, orbit, fit, reset, glideFrom,
+      state: s, view, range, setEdge, setTurns, flip, zoom, pan, orbit, drag, two, fit, reset, glideFrom,
       // the board direction [x, z] toward a screen edge, as the board lies now
       side: (edge) => side(edge, s.spin),
       gliding: (now) => !!glide && now < glide.at + glide.ms,
