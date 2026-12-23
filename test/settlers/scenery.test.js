@@ -7,10 +7,11 @@ const { pathToFileURL } = require('node:url');
 const view = (f) => import(pathToFileURL(path.join(__dirname, '../../web/games/settlers/js/view', f)).href);
 
 test('the Blender models are whole, stand on the ground and stay light enough for the tablet', async () => {
-  const { default: forest } = await view('models/forest.js');
+  const models = {};
+  for (const f of ['forest', 'mountains']) Object.assign(models, (await view(`models/${f}.js`)).default);
   const { sprout, plant } = await view('models.js');
   const THREE = await view('../vendor/three.module.min.js');
-  for (const name of Object.keys(forest)) {
+  for (const name of Object.keys(models)) {
     const group = new THREE.Group();
     group.add(sprout(name), sprout(name));
     const [mesh] = plant(group);
@@ -22,7 +23,7 @@ test('the Blender models are whole, stand on the ground and stay light enough fo
     assert.ok(index.count / 3 <= 1600, `${name} has ${index.count / 3} triangles`);
     mesh.geometry.computeBoundingBox();
     const { min, max } = mesh.geometry.boundingBox;
-    assert.ok(min.y > -0.05 && max.y > 0.02 && max.y < 0.5, name);
+    assert.ok(min.y > -0.05 && max.y > 0.01 && max.y < 0.65, name);
   }
 });
 

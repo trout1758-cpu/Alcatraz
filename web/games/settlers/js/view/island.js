@@ -29,7 +29,7 @@ const PAINT = {
   pasture: { base: '#8cc65a', spots: ['#9ad466', '#7cb94f', '#a6d873'], n: 70 },
   fields: { base: '#d9b54a', spots: ['#e6c45a', '#c9a23c', '#a8913f'], n: 50 },
   hills: { base: '#b9653c', spots: ['#c97447', '#a65532', '#8f4a2c'], n: 60 },
-  mountains: { base: '#8a8f94', spots: ['#9aa0a6', '#7a7f85', '#6d7a5c'], n: 60 },
+  mountains: { base: '#868a88', spots: ['#989d9c', '#767b7c', '#70805a', '#7f8f5e'], n: 70, size: 512, stones: true },
   desert: { base: '#e6a75a', spots: ['#f0bd72', '#d8924a'], n: 20, swirl: true },
   lake: { base: '#86b85c', spots: ['#94c667', '#76a850', '#c9b878'], n: 60 },
   gold: { base: '#9c7a45', spots: ['#b08a4e', '#8a6a3a', '#c9a45a'], n: 60, stream: true },
@@ -70,6 +70,28 @@ function groundTexture(kind) {
         const a = turn + (k / n) * Math.PI * 2;
         x.beginPath(); x.ellipse(px + Math.cos(a) * len * 0.6, py + Math.sin(a) * len * 0.6, len * 0.55, len * 0.17, a, 0, Math.PI * 2); x.fill();
       }
+    }
+  }
+  if (P.stones) {
+    // stony ground: grass in the hollows, then scattered flat stones, each with a lit top edge
+    for (let i = 0; i < 26; i++) {
+      const px = rnd() * 256, py = rnd() * 256;
+      for (let k = 0; k < 8; k++) {
+        x.globalAlpha = 0.16;
+        x.fillStyle = k % 2 ? '#6b8a42' : '#5a7838';
+        x.beginPath(); x.ellipse(px + (rnd() - 0.5) * 26, py + (rnd() - 0.5) * 20, 5 + rnd() * 10, 4 + rnd() * 7, rnd() * 3, 0, Math.PI * 2); x.fill();
+      }
+    }
+    for (let i = 0; i < 420; i++) {
+      const px = rnd() * 256, py = rnd() * 256, r = 1.2 + rnd() * rnd() * 7, n = 5 + ((rnd() * 3) | 0), turn = rnd() * 6;
+      const pts = Array.from({ length: n }, (_, k) => { const a = turn + (k / n) * Math.PI * 2, q = r * (0.75 + rnd() * 0.4); return [Math.cos(a) * q, Math.sin(a) * q * 0.8]; });
+      const slab = (dx, dy, k, fill, alpha) => {
+        x.globalAlpha = alpha; x.fillStyle = fill;
+        x.beginPath(); for (const [a, b] of pts) x.lineTo(px + dx + a * k, py + dy + b * k); x.closePath(); x.fill();
+      };
+      slab(0.5, 0.6, 1.08, '#4c5256', 0.55);
+      slab(0, 0, 1, '#b4b6b2', 0.75);
+      slab(0.3, 0.35, 0.86, ['#8f9596', '#9b9d98', '#868c90'][(rnd() * 3) | 0], 0.9);
     }
   }
   if (P.swirl) {
@@ -291,15 +313,16 @@ function spot(rnd, minR = 0.4, maxR = 0.68) {
 function scenery(kind, rnd, top, movers, smoke) {
   const g = new THREE.Group();
   const add = (o, x, z, y = 0) => { o.position.set(x, top + y, z); g.add(o); return o; };
+  // a Blender-made model (models.js), turned any which way
+  const set = (name, x, z, size, tint) => {
+    const o = add(sprout(name, tint), x, z, -0.002);
+    o.scale.setScalar(size);
+    o.rotation.y = rnd() * 6.28;
+    return o;
+  };
   if (kind === 'forest') {
     // dense mixed woods, in Blender-made models: layered pines and round leafy trees, with
     // logs, ferns, bushes and mushrooms on the forest floor
-    const set = (name, x, z, size, tint) => {
-      const o = add(sprout(name, tint), x, z, -0.002);
-      o.scale.setScalar(size);
-      o.rotation.y = rnd() * 6.28;
-      return o;
-    };
     const pines = ['#ffffff', '#cfeef2', '#a8d4f0', '#eaf0b8'].map((c) => new THREE.Color(c));
     const leafs = ['#ffffff', '#e4e88a', '#a5e0a8', '#fff0a8'].map((c) => new THREE.Color(c));
     // logs first, then each tree in the roomiest of a few spots, clear of the token and the edge
@@ -375,21 +398,36 @@ function scenery(kind, rnd, top, movers, smoke) {
     add(mesh(GEO.kilnTop, mat('#5a2a1a')), kx, kz, 0.15);
     smoke.push(new THREE.Vector3(kx, top + 0.2, kz));
   } else if (kind === 'mountains') {
-    for (let i = 0; i < 3; i++) {
-      const [x, z] = spot(rnd, 0.38, 0.62);
-      const s = 0.8 + rnd() * 0.5;
-      const rock = add(mesh(GEO.rock, mat('#6f757d')), x, z, 0.22 * s);
-      rock.scale.setScalar(s);
-      add(mesh(GEO.snow, mat('#f4f6f8')), x, z, 0.22 * s + 0.17 * s).scale.setScalar(s);
-    }
-    // a mine entrance in the slope
-    const [mx, mz] = spot(rnd, 0.55, 0.62);
-    const mine = new THREE.Group();
-    mine.add(mesh(GEO.mine, mat('#1d1f22')));
-    for (const sx of [-0.065, 0.065]) { const p = mesh(GEO.post, mat('#7a5634')); p.scale.set(0.8, 0.6, 0.8); p.position.set(sx, 0, 0.02); mine.add(p); }
-    const beam = mesh(GEO.rail, mat('#7a5634')); beam.scale.x = 0.5; beam.position.set(0, 0.055, 0.02); mine.add(beam);
-    mine.rotation.y = Math.atan2(mx, mz);
-    add(mine, mx, mz, 0.05);
+    // a range along one side (clear of where the robber, raiders and merchant stand), foothills
+    // running off it, a mine at its foot, and boulders, scree and a few hardy pines
+    const mid = -Math.PI / 2 + (rnd() - 0.5) * 0.36, way = rnd() < 0.5 ? 1 : -1;
+    const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
+    // long side round the token
+    const range = (name, a, r, size) => { set(name, ...at(a, r), size).rotation.y = -a - Math.PI / 2 + (rnd() - 0.5) * 0.4; };
+    range('peakTall', mid - way * 0.15, 0.55, 0.92 + rnd() * 0.12);
+    range('peakTwin', mid + way * 0.66, 0.55, 0.88 + rnd() * 0.14);
+    range('foothill', mid - way * 0.82, 0.55, 1.05 + rnd() * 0.2);
+    range('foothill', mid + way * 1.12, 0.58, 0.8 + rnd() * 0.2);
+    const ma = Math.PI / 2 - way * (0.62 + rnd() * 0.12);
+    const mine = set('mine', ...at(ma, 0.55), 1.2);
+    mine.rotation.y = -ma + Math.PI / 2 + Math.PI / 2 * way; // its rails run round the token
+    // the small things keep off the slopes, the mine and the robber's spot (pieces.js)
+    const big = g.children.map((o) => [o.position.x, o.position.z]).concat([[0.45, 0]]);
+    const strew = (name, n, size, gap) => {
+      for (let i = 0; i < n; i++) {
+        for (let k = 0; k < 8; k++) {
+          const [x, z] = spot(rnd, 0.4, 0.68);
+          if (inTile(x, z) > 0.68 || big.some(([bx, bz]) => Math.hypot(bx - x, bz - z) < gap)) continue;
+          set(name, x, z, size * (0.75 + rnd() * 0.5));
+          break;
+        }
+      }
+    };
+    strew('boulder', 6, 1.1, 0.19);
+    strew('scree', 9, 1, 0.16);
+    strew('pineTall', 5, 0.46, 0.2);
+    strew('pineWide', 4, 0.44, 0.2);
+    strew('fern', 9, 0.6, 0.17);
   } else if (kind === 'desert') {
     // red sandstone: stacked pillars and an arch on one side, scattered stones and grass tufts
     const sand = ['#c9683c', '#b95c34', '#d47a48'];

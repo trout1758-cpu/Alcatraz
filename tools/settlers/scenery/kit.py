@@ -109,7 +109,8 @@ class Model:
 
     def add(self, o, paint, smooth=True):
         """paint(point, normal, shade, number) gives a vertex its colour; shade is 0 (deep in a
-        crease) to 1 (open to the sky)."""
+        crease) to 1 (open to the sky). smooth: True, False (every face flat), or an angle
+        in degrees: faces that meet more sharply than that keep a crisp edge, like cut stone."""
         self.parts.append((o, paint, smooth))
         return o
 
@@ -146,7 +147,23 @@ class Model:
         for o, paint, smooth in self.parts:
             me = o.data
             base = len(P)
-            if smooth:
+            if smooth is not True and smooth is not False:
+                near = [[] for _ in me.vertices]
+                for t in me.loop_triangles:
+                    for i in t.vertices:
+                        near[i].append(t.normal * t.area)
+                least, made = math.cos(math.radians(smooth)), {}
+                for t in me.loop_triangles:
+                    for i in t.vertices:
+                        n = sum((q for q in near[i] if q.normalized().dot(t.normal) > least), Vector((0, 0, 0)))
+                        n = n.normalized() if n.length > 0 else t.normal
+                        key = (i, *(round(c, 2) for c in n))
+                        if key not in made:
+                            made[key] = len(P)
+                            co = me.vertices[i].co
+                            P.append(co[:]); N.append(n[:]); C.append(paint(co, n, shade(co, n), i))
+                        I.append(made[key])
+            elif smooth:
                 for i, v in enumerate(me.vertices):
                     n = v.normal
                     P.append(v.co[:]); N.append(n[:]); C.append(paint(v.co, n, shade(v.co, n), i))

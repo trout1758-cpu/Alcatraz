@@ -4,6 +4,9 @@
 // separate trees would.
 import * as THREE from '../vendor/three.module.min.js';
 import forest from './models/forest.js';
+import mountains from './models/mountains.js';
+
+const MODELS = { ...forest, ...mountains };
 
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
 
@@ -18,7 +21,7 @@ function unpack(m) {
 }
 
 const geos = {};
-const geo = (name) => geos[name] || (geos[name] = unpack(forest[name]));
+const geo = (name) => geos[name] || (geos[name] = unpack(MODELS[name]));
 
 // the breeze: each tree leans from its foot, in its own time (from where it stands)
 export const breeze = { value: 0 };
@@ -39,8 +42,10 @@ const LEAFY = bend(new THREE.MeshStandardMaterial({ vertexColors: true, roughnes
 const FROND = bend(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }));
 const LEAFY_SHADOW = bend(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
 const LOOK = {
-  bush: { m: LEAFY }, log: { m: PAINTED }, mushrooms: { m: PAINTED }, fern: { m: FROND, flat: true },
+  fern: { m: FROND, flat: true },
 };
+// everything that doesn't bend in the wind
+for (const n of ['log', 'mushrooms', ...Object.keys(mountains)]) LOOK[n] = { m: PAINTED };
 
 // a stand-in for one copy: scenery() places it and rivers may move it, then plant() draws it
 export function sprout(name, tint) {
