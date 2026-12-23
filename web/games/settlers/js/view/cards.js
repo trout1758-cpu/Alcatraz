@@ -1,5 +1,5 @@
 // Settlers — resource cards that fly from a tile to the player who earned them.
-// They lift off the tile, arc up toward the camera and fly to the player's badge.
+// They spring up off the tile, hang there a moment to be seen, then swoop to the player's badge.
 import * as THREE from '../vendor/three.module.min.js';
 
 const ICON = { wood: '🌲', brick: '🧱', wool: '🐑', grain: '🌾', ore: '⛰️', paper: '📜', cloth: '🧵', coin: '💰' };
@@ -7,24 +7,32 @@ const COLOR = { wood: '#2f6b34', brick: '#b5532d', wool: '#8fbf5a', grain: '#e2b
 
 function cardTexture(res) {
   const c = document.createElement('canvas');
-  c.width = 80; c.height = 112;
+  c.width = 160; c.height = 224;
   const x = c.getContext('2d');
-  x.fillStyle = '#f4ecd8';
-  x.beginPath(); x.roundRect(0, 0, 80, 112, 12); x.fill();
+  // cream stock, a line engraved round it, and the picture on a lit panel
+  x.fillStyle = '#f6ecd6';
+  x.beginPath(); x.roundRect(0, 0, 160, 224, 22); x.fill();
+  x.strokeStyle = '#8a6a44'; x.lineWidth = 3;
+  x.beginPath(); x.roundRect(7, 7, 146, 210, 16); x.stroke();
+  const g = x.createRadialGradient(80, 90, 8, 80, 112, 130);
+  g.addColorStop(0, '#fff3cf'); g.addColorStop(0.28, COLOR[res]); g.addColorStop(1, '#1c1a16');
   x.fillStyle = COLOR[res];
-  x.beginPath(); x.roundRect(6, 6, 68, 100, 9); x.fill();
-  x.font = '44px sans-serif';
+  x.beginPath(); x.roundRect(14, 14, 132, 196, 12); x.fill();
+  x.globalAlpha = 0.55; x.fillStyle = g; x.fill(); x.globalAlpha = 1;
+  x.font = '84px sans-serif';
   x.textAlign = 'center';
   x.textBaseline = 'middle';
-  x.fillText(ICON[res], 40, 58);
+  x.shadowColor = '#0008'; x.shadowBlur = 10; x.shadowOffsetY = 5;
+  x.fillText(ICON[res], 80, 116);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
   return t;
 }
 
 export function createCards(world, size = 40) {
   const mats = {};
-  for (const r of Object.keys(ICON)) mats[r] = new THREE.MeshBasicMaterial({ map: cardTexture(r), transparent: true, depthTest: false });
+  for (const r of Object.keys(ICON)) mats[r] = new THREE.MeshBasicMaterial({ map: cardTexture(r), transparent: true, depthTest: false, side: THREE.DoubleSide });
   const geo = new THREE.PlaneGeometry(0.32, 0.45);
   const pool = [];
   for (let i = 0; i < size; i++) {
@@ -55,12 +63,12 @@ export function createCards(world, size = 40) {
       if (!c) return;
       c.busy = true;
       c.m.material = mats[res];
-      flying.push({ c, from: from.clone(), to, start: world.time + delay + i * 0.12, dur: 1.0 });
+      flying.push({ c, from: from.clone(), to, start: world.time + delay + i * 0.12, dur: 1.25, bend: (flying.length % 2 ? 1 : -1) * (0.35 + 0.25 * ((flying.length * 0.37) % 1)) });
     }
-    world.wake(delay + n * 0.12 + 1.2);
+    world.wake(delay + n * 0.12 + 1.45);
   }
 
-  const mid = new THREE.Vector3();
+  const mid = new THREE.Vector3(), side = new THREE.Vector3();
   world.onFrame((t) => {
     for (let i = flying.length - 1; i >= 0; i--) {
       const f = flying[i];
@@ -69,14 +77,23 @@ export function createCards(world, size = 40) {
       const m = f.c.m;
       if (a >= 1) { m.visible = false; f.c.busy = false; flying.splice(i, 1); continue; }
       m.visible = true;
-      // a quick hop up, then a curve to the badge
-      const e = a < 0.5 ? 2 * a * a : 1 - Math.pow(-2 * a + 2, 2) / 2;
+      // a spring up off the tile with a flourish, a moment to be read, then the swoop: off
+      // to one side and round, leaning into the turn
+      const up = Math.min(1, a / 0.34), pop = 1 + 2.7 * (up - 1) ** 3 + 1.7 * (up - 1) ** 2; // a little too far, and back
+      const w = Math.max(0, (a - 0.42) / 0.58), e = w * w * (1.7 - 0.7 * w);
       mid.lerpVectors(f.from, f.to, e);
-      mid.y += Math.sin(a * Math.PI) * 0.9;
+      mid.y += pop * 0.75 * (1 - e) + Math.sin(e * Math.PI) * 0.35;
+      side.subVectors(f.to, f.from).setY(0);
+      const far = side.length() || 1;
+      side.set(-side.z / far, 0, side.x / far);
+      mid.addScaledVector(side, Math.sin(e * Math.PI) * f.bend * Math.min(1.4, far * 0.35));
       m.position.copy(mid);
       m.quaternion.copy(world.camera.quaternion);
-      m.rotateZ(Math.sin(a * 6) * 0.3);
-      m.scale.setScalar(a < 0.15 ? a / 0.15 : a > 0.85 ? (1 - a) / 0.15 : 1);
+      m.rotateY((1 - up) * (1 - up) * Math.PI);                     // it turns over as it comes up
+      m.rotateZ(f.bend * (0.35 * Math.sin(up * Math.PI) - 1.1 * Math.sin(e * Math.PI)));
+      // as big on the screen from high up as from close by
+      const big = Math.min(1.5, Math.max(0.85, world.camera.position.distanceTo(mid) / 10));
+      m.scale.setScalar(big * Math.max(0.01, pop) * (e > 0.82 ? 1 - ((e - 0.82) / 0.18) * 0.75 : 1));
     }
   });
 

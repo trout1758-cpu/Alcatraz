@@ -28,7 +28,8 @@ export function createWorld(canvas) {
   camera.lookAt(0, 0, 0);
 
   // a warm sun from the top-left, soft sky light, and shadows on the island
-  scene.add(new THREE.HemisphereLight('#cfe8ff', '#3b5a3a', 0.9));
+  const sky = new THREE.HemisphereLight('#cfe8ff', '#3b5a3a', 0.9);
+  scene.add(sky);
   const sun = new THREE.DirectionalLight('#fff1d6', 2.2);
   sun.position.set(-6, 12, -4);
   sun.castShadow = true;
@@ -102,5 +103,5 @@ export function createWorld(canvas) {
     wake(0.2);
   }
 
-  return { THREE, scene, camera, renderer, sun, sea, onFrame, wake, resize, setScale, canvas, get time() { return elapsed; } };
+  return { THREE, scene, camera, renderer, sun, sky, sea, onFrame, wake, resize, setScale, canvas, get time() { return elapsed; } };
 }

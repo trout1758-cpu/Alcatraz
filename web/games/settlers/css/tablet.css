@@ -183,19 +183,24 @@ body.in-game .pack-pill span { display: none; }
 body.cine .cine-veil { opacity: 1; pointer-events: auto !important; }
 body.cine .seat-tag { opacity: .45; transition: opacity .4s; }
 body.cine .banner { opacity: 0 !important; }
+/* the caption: a painted wooden plaque with the same engraved lines as the tiles' frames,
+   and a band in the color of the player it's about */
 .cine-card {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; white-space: nowrap; opacity: 0;
-  padding: 18px 40px 20px; border-radius: 22px; color: #fff;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--seat, #ffcf6b) 70%, #10162a) 0%, color-mix(in srgb, var(--seat, #ffcf6b) 40%, #10162aee) 100%);
-  box-shadow: 0 0 0 3px #fff3, 0 24px 60px #000a;
+  padding: 16px 44px 15px; border-radius: 14px; color: #2e2216;
+  background: linear-gradient(180deg, #f6ecd6, #e6d6b6);
+  box-shadow: inset 0 0 0 3px #f6ecd6, inset 0 0 0 5px #8a6a44, inset 0 0 0 8px #efe2c6, inset 0 0 0 9px #8a6a4488, 0 3px 0 #a98d63, 0 18px 44px #000a;
 }
-.cine-card.show { animation: cine-card .55s cubic-bezier(.2, 1.4, .4, 1) forwards; }
-@keyframes cine-card { from { opacity: 0; scale: .6; } to { opacity: 1; scale: 1; } }
-.cine-title { font: 400 clamp(30px, 4.4vw, 60px)/1.05 Bungee, Rubik, sans-serif; text-shadow: 0 3px 0 #0006; }
-.cine-sub { font: 600 clamp(16px, 1.8vw, 24px)/1.3 Rubik, sans-serif; margin-top: 8px; opacity: .95; }
+.cine-card::before, .cine-card::after { content: ''; position: absolute; top: 50%; width: 12px; height: 46%; margin-top: 0; translate: 0 -50%; border-radius: 4px; background: var(--seat, #ffcf6b); box-shadow: inset 0 0 0 1px #0003; }
+.cine-card::before { left: 18px; }
+.cine-card::after { right: 18px; }
+.cine-card.show { animation: cine-card .6s cubic-bezier(.2, 1.35, .4, 1) forwards; }
+@keyframes cine-card { from { opacity: 0; scale: .8; translate: 0 18px; } 45% { opacity: 1; } to { opacity: 1; scale: 1; translate: 0 0; } }
+.cine-title { font: 400 clamp(28px, 4vw, 54px)/1.05 Bungee, Rubik, sans-serif; color: #3a2817; text-shadow: 0 1px 0 #fff9; }
+.cine-sub { font: 600 clamp(16px, 1.7vw, 23px)/1.3 Rubik, sans-serif; margin-top: 6px; color: #5b452c; }
 .cine-sub:empty { display: none; }
-.cine-card.big { padding: 26px 56px 28px; }
-.cine-card.big .cine-title { font-size: clamp(44px, 7vw, 96px); }
-.cine-skip { font: 600 12px Rubik, sans-serif; color: #fff9; letter-spacing: .06em; text-transform: uppercase; margin-top: 10px; }
+.cine-card.big { padding: 20px 60px 18px; }
+.cine-card.big .cine-title { font-size: clamp(40px, 6vw, 84px); }
+.cine-skip { font: 600 11px Rubik, sans-serif; color: #7a6243; letter-spacing: .08em; text-transform: uppercase; margin-top: 7px; }
 
 @media (prefers-reduced-motion: reduce) { .float, .banner.show, .cine-card.show { animation-duration: .01s; } .anchor, .tag { transition: none; } }

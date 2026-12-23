@@ -76,6 +76,7 @@ const cine = createCutscenes({
   pieces: () => pieces,
   island: () => island,
   board: () => T.state && T.state.board,
+  state: () => T.state,
   hold: (ms) => T.hold(ms),
   name: (seat) => nameOf(seat),
   color: (seat) => (entry(seat) ? entry(seat).color : '#ffcf6b'),

@@ -77,7 +77,13 @@ Expansions stack: each one should work with the others ticked, the bigger island
 - Cutscenes are filmed for the player whose turn it is, too.
 - How it works (`js/rig.js`): a view is a middle point, a distance, a `spin` (how the board lies on the screen) and a `tilt` toward a screen edge. Turns only change the tilt, gestures only change the rest.
 - Sounds play on the tablet only. The volume is in **Settings**.
-- **Cutscenes** play for the big moments: a new settlement or city going up on scaffolding (not the quick setup ones), the robber leaping onto a tile, the longest road changing hands (a sweep along the road), the largest army (that player's knights march toward the robber), and the win (fireworks and a turn round the island, then the scores with everyone's secret victory point cards). The title faces the player it's about. **Tap anywhere** to skip one. CPUs wait while a cutscene plays.
+- **Cutscenes** play for the big moments, each in its own light (`js/view/mood.js`):
+  - **A new settlement or city** (not the quick setup ones): two little builders put up scaffolding and hammer it together piece by piece; a city first knocks down the old settlement.
+  - **The robber** crouches, springs across the island with the camera after him, and slams down in the gloom, filmed from his own side of the tile so no mountain hides him.
+  - **Longest road:** a spark runs the length of the road; each piece leaps and stays lit.
+  - **Largest army:** the player's knights file out of one of their own buildings behind a banner, march along the borders between the tiles (`js/march.js` finds the way) and hem the robber in.
+  - **The win:** night falls, the windows light up and fireworks go off over the island, then the scores come up with everyone's secret victory point cards.
+  - The title faces the player whose turn it is. **Tap anywhere** to skip one. CPUs wait while a cutscene plays.
 
 ## Leaving, coming back, CPUs
 
@@ -109,6 +115,9 @@ web/games/settlers/
   js/view/grain.js             the painted-wood texture on every playing piece
   js/view/realm.js             Cities & Knights' pieces: knights, walls, metropolises, merchant, longship
   js/view/cutscene.js          the cutscenes (incl. Seafarers' discovery and pirate): borrows the camera, holds the CPUs, tap to skip
+  js/view/actors.js            what appears only in cutscenes: knights and banner, builders, scaffolding, chips
+  js/view/sparks.js, mood.js   sparks and fireworks (one draw call); the light over the island
+  js/march.js                  the largest army's way to the robber (plain math, tested)
   js/vendor/three.module.min.js   three.js 0.187.0 (MIT, see LICENSE-three.txt)
   pad/                         the phone page
   pad/trade.js, trade.css      the trading table on the phone (its rules are tested in tradepanel.test.js)
