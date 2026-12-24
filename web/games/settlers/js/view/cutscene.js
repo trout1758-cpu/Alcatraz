@@ -754,7 +754,8 @@ export function createCutscenes(deps) {
         if (!said && k >= 2.5) {
           said = true;
           sfx.play('slam');
-          caption('The pirate sets sail!', (deps.state() || { expansions: {} }).expansions.explorers ? 'No caravel may sail onto his tile' : 'No ship may be built or moved beside him', edge, '#ff8072');
+          if ((deps.state() || { expansions: {} }).expansions.explorers) caption(`${deps.name(seat)} sends out a pirate!`, 'Sailing past costs everyone else a coin', edge, deps.color(seat));
+          else caption('The pirate sets sail!', 'No ship may be built or moved beside him', edge, '#ff8072');
         }
       },
       finish: () => pieces.pirateStart(world.time),

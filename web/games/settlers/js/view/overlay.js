@@ -132,6 +132,7 @@ export function createOverlay(hud, on) {
           if (x.catches) add('stat', `🎣 ${x.catches}`, 'Catches brought home: 1 point each');
           if (x.spices) add('stat', `🌶️ ${x.spices}`, 'Spices brought home: 2 points each');
           if (x.raids) add('stat', `☠️ ${x.raids}`, 'Points from pirate lairs');
+          for (const m of x.leads) { const L = window.EXPLORERS.LEADS[m]; add('mark', `${L.icon} ${L.title[0].toUpperCase()}${L.title.slice(1)}`, `Leads this mission: ${window.EXPLORERS.LEAD} point`); }
         }
         if (e.trophies) add('stat', `🪓 ${e.trophies}`, 'Raiders captured (3 are worth a point)');
         if (e.harbormaster) add('mark', '⚓ Harbormaster', 'Most harbor buildings: 2 points');

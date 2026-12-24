@@ -492,7 +492,7 @@
   });
   $('skip').addEventListener('click', () => { send({ t: 'skip' }); $('skip').classList.add('hidden'); });
 
-  const placeTitle = (v, pend) => CP.PLACE[pend.piece] || VP.PLACE[pend.piece] || { setup: `Place a ${pend.first || 'settlement'} and a road`, robber: v.explorers ? 'Move the pirate' : v.seafarers ? 'Move the robber or the pirate' : 'Move the robber', moveShip: 'Move a ship', fight: 'Fight the raiders' }[pend.piece] || `Place a ${PIECE[pend.piece]}`;
+  const placeTitle = (v, pend) => CP.PLACE[pend.piece] || VP.PLACE[pend.piece] || { setup: `Place a ${pend.first || 'settlement'} and a road`, robber: v.explorers ? 'Move your pirate' : v.seafarers ? 'Move the robber or the pirate' : 'Move the robber', moveShip: 'Move a ship', fight: 'Fight the raiders' }[pend.piece] || `Place a ${PIECE[pend.piece]}`;
   const mustPlace = (v, pend) => v.phase === 'setup' || pend.piece === 'robber' || pend.piece === 'camel' || v.phase === 'roadBuilding' || BOARD_TASKS.includes(pend.piece);
 
   // placing a piece: tapped on the board, then Confirm here
@@ -669,7 +669,7 @@
     } else {
       for (const u of Object.keys(FISH)) {
         if (u === 'dev' && v.explorers && !v.cities) continue; // (no development cards there)
-        const says = u === 'dev' && v.cities ? ['A progress card', 'From the deck you pick.'] : u === 'robber' && v.explorers ? ['Send the pirate away', 'He leaves the board until the next 7.'] : FISH[u];
+        const says = u === 'dev' && v.cities ? ['A progress card', 'From the deck you pick.'] : u === 'robber' && v.explorers ? ['Send the pirates away', 'All but your own leave the board.'] : FISH[u];
         button(`<b>${FISH_COST[u]} 🐟  ${says[0]}</b><small>${says[1]}</small>`, v.options.fish.includes(u), () => {
           if (u === 'steal' || u === 'bank' || (u === 'dev' && v.cities)) { S.fishUse = u === 'dev' ? 'deck' : u; draw(); } else spend({ use: u });
         });

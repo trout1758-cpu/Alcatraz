@@ -231,7 +231,7 @@ function story(e) {
       for (const [seat, n] of Object.entries(e.gold || {})) overlay.float(+seat, `${(e.aqueduct || []).includes(+seat) && n === 1 ? '+ 1 card of choice' : `+ ${n} gold`}`);
       if (e.dice && e.dice[0] + e.dice[1] === 7) {
         const ex = (T.state && T.state.expansions) || {};
-        overlay.banner(ex.explorers ? 'Seven! The pirate sets sail' : ex.seafarers ? 'Seven! The robber or the pirate' : 'Seven! The robber wakes up', edgeOf(e.seat), '#ff8072');
+        overlay.banner(ex.explorers ? 'Seven! A pirate sets sail' : ex.seafarers ? 'Seven! The robber or the pirate' : 'Seven! The robber wakes up', edgeOf(e.seat), '#ff8072');
         sfx.play('robber');
       } else if (Object.keys(e.gains || {}).length || Object.keys(e.gold || {}).length || Object.keys(e.fish || {}).length) sfx.play('gain');
       break;
@@ -278,7 +278,7 @@ function story(e) {
     case 'roadGone': overlay.float(e.seat, '− 1 road', 'loss'); sfx.play('steal'); break;
     case 'gold': overlay.float(e.seat, `+ ${cardsText(e.cards)}`); sfx.play('gain'); break;
     // Explorers
-    case 'launch': case 'wind': case 'sail': case 'haul': case 'deliver': case 'shoal': case 'befriend': case 'raidLair': case 'capture': case 'driveOff': voyage(e); break;
+    case 'launch': case 'wind': case 'sail': case 'haul': case 'deliver': case 'shoal': case 'befriend': case 'raidLair': case 'capture': case 'driveOff': case 'toll': case 'lead': voyage(e); break;
     case 'discover':
       if (e.terrain === 'sea' || e.terrain === 'shoal') pieces.fleet.fogAhead(e.hex, cine.eta() + 1.7); // a caravel waits for the fog to lift
       cine.discover(e.seat, e.hex, e.terrain, e.token, e.gains); break;
@@ -371,7 +371,15 @@ function voyage(e) {
     case 'befriend': say(`${nameOf(e.seat)} makes friends in a spice village`, e.seat); setTimeout(() => sfx.play('fanfare'), 400); break;
     case 'raidLair': if (e.n < EXPLORERS.LAIR.crews) { say(`${nameOf(e.seat)} lands at a pirate lair  ·  ${e.n} of ${EXPLORERS.LAIR.crews} crews`, e.seat); setTimeout(() => sfx.play('drum'), 400); } break;
     case 'capture': cine.capture(e.hex, e.seat, e.points, e.token); break;
-    case 'driveOff': fx.dust(at(), 16, '#ffffff'); say(`${nameOf(e.seat)} drives the pirate off`, e.seat); sfx.play('slam'); break;
+    case 'driveOff': fx.dust(at(), 16, '#ffffff'); say(`${nameOf(e.seat)} drives off ${nameOf(e.owner)}’s pirate`, e.seat); sfx.play('slam'); break;
+    case 'toll': overlay.float(e.seat, `− ${e.n} 🪙`, 'loss'); overlay.float(e.to, `+ ${e.n} 🪙`); sfx.play('steal'); break;
+    case 'lead':
+      // (after the delivery or the raid that earned it)
+      setTimeout(() => {
+        if (e.seat !== null) { say(`${nameOf(e.seat)} is the ${EXPLORERS.LEADS[e.mission].title}  ·  +${EXPLORERS.LEAD} point`, e.seat); sfx.play('fanfare'); }
+        else if (e.from !== null) say(`Nobody is the ${EXPLORERS.LEADS[e.mission].title} now`, e.from, '#c9c2b4');
+      }, Math.max(2600, (cine.eta() + 0.4) * 1000));
+      break;
     default:
   }
 }

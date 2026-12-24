@@ -68,7 +68,8 @@ Expansions are boxes to tick in the lobby's **Expansions** dropdown. So far ther
   - **Pirate lairs** fall to the third crew ashore: 2 points for the most crews, 1 for the others there, 2 coins a crew, and the tile becomes a gold field.
   - **Spice villages** take one crew from each player, for a faster fleet and a sack of spice (2 points at a port of your own).
   - **Fish shoals** have a catch when found and whenever their number comes up (1 point at a port of your own).
-  - A 7 moves the **pirate** from water to water. He robs a caravel or port next to him and blocks his tile; a crew beside him drives him off for 2 coins.
+  - Everyone has their own **pirate**, under a sail in their color (`s.pirates`). A 7 sends the roller's to any water tile, where it robs a caravel or port. Anyone else pays its owner 1 coin to sail onto that tile. A crew beside it drives it off for 2 coins.
+  - **Missions** (`LEADS`): 3 catches, 2 sacks of spice or 3 points from lairs, whoever is first, is worth 1 more point until someone has more.
   - A roll that pays you no card pays 1 **coin**; 2 coins buy a card, twice a turn (the same purse as Rivers).
 - **Friendly Robber** (id `friendly`). The robber and the pirate can't go beside a player who still has only their starting points (2, or 3 with Cities & Knights).
 

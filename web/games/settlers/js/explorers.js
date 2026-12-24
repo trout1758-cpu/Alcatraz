@@ -43,7 +43,7 @@
   const TOLL = 1;     // coins to sail past someone's pirate
   const LEAD = 1;     // points for leading a mission
   // each mission: what is counted in a seat, and how much of it makes a leader
-  const LEADS = { fish: { of: 'catches', min: 3 }, spice: { of: 'spices', min: 2 }, lairs: { of: 'raidPoints', min: 3 } };
+  const LEADS = { fish: { of: 'catches', min: 3, title: 'top fisher', icon: '🎣', what: 'fish home' }, spice: { of: 'spices', min: 2, title: 'spice trader', icon: '🌶️', what: 'sacks of spice home' }, lairs: { of: 'raidPoints', min: 3, title: 'pirate hunter', icon: '☠️', what: 'points from lairs' } };
   const STUCK = 99;   // sailed as far as it can this turn
   // what is tapped for each thing done on the board
   const TAP = { port: 'vertex', caravel: 'hex', settler: 'hex', crew: 'hex', sail: 'hex', found: 'vertex', ashore: 'hex' };

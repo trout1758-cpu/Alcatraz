@@ -216,7 +216,7 @@ export function createFleet(world, root, island, fx) {
     const crowd = {};
     for (const [c, b] of pairs.sort((x, y) => x[0].hex - y[0].hex || x[0].seat - y[0].seat)) {
       const others = crowd[c.hex] || (crowd[c.hex] = []);
-      const berth = island.berth(c.hex, others, state.board.pirate === c.hex);
+      const berth = island.berth(c.hex, others, Object.values(state.pirates || {}).includes(c.hex));
       others.push(berth);
       load(b, c.cargo, colors[c.seat] || '#999');
       const moved = !b.berth || berth.distanceTo(b.berth) > 0.01;
