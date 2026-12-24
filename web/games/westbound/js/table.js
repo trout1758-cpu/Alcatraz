@@ -82,7 +82,7 @@
         if (s.phase === 'setup') next = { seat, kind: s.setup.step, auto: true };
         else if (s.phase === 'outlaw') next = { seat, kind: 'outlaw', auto: true };
         else if (s.phase === 'track') next = { seat, kind: 'rail', auto: true };
-        else if ((s.phase === 'main' || s.phase === 'extra') && old && !old.auto && old.seat === seat) next = { seat, kind: old.kind, auto: false };
+        else if ((s.phase === 'main' || s.phase === 'extra') && old && !old.auto && old.seat === seat) next = { seat, kind: old.kind, auto: false, unit: old.unit };
       }
       if (next) {
         if (next.kind === 'move') {
@@ -139,8 +139,7 @@
         if (e.t === 'steal') {
           tell(e.to, `You stole 1 ${RULES.NAME[e.res]} from ${nameOf(e.from)}.`);
           tell(e.from, `${nameOf(e.to)} stole 1 ${RULES.NAME[e.res]} from you.`);
-        } else if (e.t === 'play' && e.card === 'nativeSupport') for (const k of e.from) tell(k, `${nameOf(e.seat)} received 1 ${RULES.NAME[e.res]} from you.`);
-        else if (e.t === 'move') for (const k of e.tolls) tell(k, `${nameOf(e.seat)} paid you 1 gold to use your rails.`);
+        } else if (e.t === 'move') for (const k of e.tolls) tell(k, `${nameOf(e.seat)} paid you 1 gold to use your rails.`);
         else if (e.t === 'link') for (const [k, n] of Object.entries(e.gains)) tell(Number(k), `Your rails joined two cities: ${n} gold.`);
         else if (e.t === 'found' && e.gold) tell(e.seat, `You found ${e.gold} gold there.`);
       }
@@ -280,13 +279,13 @@
     T.padsOfSeat = padsOfSeat;
     T.refresh = broadcast;
     // who steers the view: the player whose turn it is (nobody while others build after it)
-    T.viewer = () => (T.state && T.state.phase === 'extra' ? null : actor());
+    T.viewer = () => (T.state && RULES.building(T.state) ? null : actor());
 
     function confirm(seat) {
       const p = T.pending;
       if (!p || p.seat !== seat || !picked(p)) return;
       const a = p.kind === 'city' ? { t: 'placeCity', v: p.at } : T.state.phase === 'setup' ? { t: 'placeRail', e: p.at } : p.kind === 'outlaw' ? { t: 'moveOutlaw', hex: p.at }
-        : p.kind === 'move' ? { t: 'move', unit: p.unit, to: p.at } : { t: 'build', piece: p.kind, at: p.at };
+        : p.kind === 'move' ? { t: 'move', unit: p.unit, to: p.at } : { t: 'build', piece: p.kind, at: p.at, unit: p.unit };
       if (!p.auto) T.pending = null;
       const r = run(seat, a);
       if (!r.ok) changed();
@@ -328,7 +327,10 @@
           } else {
             if (!Object.prototype.hasOwnProperty.call(v.options.build, m.piece)) return;
             if (!v.options.build[m.piece]) { oops(v.options.why[m.piece]); return; }
-            T.pending = { seat, kind: m.piece, auto: false, at: null, spots: [] };
+            // both trains are out: which one is built again
+            const old = m.piece === 'train' && v.units.filter((x) => x.kind === 'train').length >= RULES.MOST ? v.units.find((x) => x.kind === 'train' && x.id === m.unit) : null;
+            if (!old && m.piece === 'train' && v.units.filter((x) => x.kind === 'train').length >= RULES.MOST) { oops('Pick which train to rebuild'); return; }
+            T.pending = { seat, kind: m.piece, auto: false, at: null, spots: [], unit: old ? old.id : undefined };
           }
           deps.emit({ t: 'pending' });
           changed();
@@ -388,7 +390,7 @@
       if (T.veil || !s || s.phase === 'over') return; // nothing moves on until the dice land
 
       // whose turn it is changed: restart the turn timer
-      const extra = s.phase === 'extra', p = T.pending;
+      const extra = RULES.building(s), p = T.pending;
       const key = s.phase === 'setup' ? `s${s.setup.index}` : extra ? `x${s.turnNo} ${s.extra[0]} ${RULES.count(s.seats[s.extra[0]].hand)} ${p && `${p.kind} ${p.at}`}` : `t${s.turnNo}`;
       if (key !== turnKey) { turnKey = key; turnAt = t; }
 

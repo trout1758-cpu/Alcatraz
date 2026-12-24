@@ -20,9 +20,9 @@ It is modeled on the board game *Settlers of America: Trails to Rails*, with its
 | Development card | cattle, coal |
 
 - **Settlers** go up to 3 corners on 1 grain. Stopping on an open city spot founds the city, frees 1 more good for you to deliver, and pays the gold shown on the spot.
-- **The numbers move west.** When a city is founded next to a tile with no number, a number token moves there from the East, and that eastern tile stops paying.
-- **Rails** continue your own track or start at one of your cities, one to a side. When rails first connect two cities, their owners earn 1 gold for each rail on the way.
-- **Trains** go up to 3 corners on 1 coal, on anyone's rails. Each train pays 1 gold a turn to every other player whose rails it uses.
+- **The numbers move west.** Twelve of the numbers (four each of 9, 10 and 11) are dealt at random. When a city is founded next to a tile with no number, the easternmost of them moves there, and the tile it leaves stops paying.
+- **Rails** continue your own track or start at one of your cities, one to a side. A rail laid on a side marked with a train track brings the next one beside it for free. When rails first connect two cities, their owners earn 1 gold for each rail on the way.
+- **Trains** start at one of your cities, beside a rail of yours. With both of yours out, pay again to move one to another city. They go up to 3 corners on 1 coal, on anyone's rails. Each train pays 1 gold a turn to every other player whose rails it uses.
 - **Deliveries** happen by themselves: a train that reaches another player's city (or nobody's) leaves a good there if it has one. A city takes one good.
 - **A 7** pays nobody. Anyone with more than 7 cards gives back half (gold doesn't count), and the roller moves the outlaw to another tile with a number and takes a card.
 - **The bank** takes 3 of a kind for 1 card or 1 gold, or 2 gold for 1 card twice a turn. It has 19 cards of each resource.
@@ -30,22 +30,24 @@ It is modeled on the board game *Settlers of America: Trails to Rails*, with its
 
 | Card | How many | What it does |
 | --- | --- | --- |
-| Cavalry | 6 | Take 2 gold, move the outlaw, steal 1 card |
+| Cavalry | 6 | Move the outlaw, take 2 gold, steal 1 card |
 | Engineer | 4 | Lay 2 rails for free |
 | Right of Way | 4 | A train goes up to 5 corners for free and pays no gold to anyone |
-| Mineral Rights | 3 | Take 4 gold * |
-| Cattle Drive | 3 | Take any 2 resource cards * |
-| Scout | 2 | A settler goes up to 5 corners for free, or take 3 gold * |
-| Native Support | 2 | Name a resource; every other player who has it gives you 1 * |
+| Mineral Rights | 3 | Take any 2 resource cards |
+| Cattle Drive | 3 | Give 1 cattle, take 5 gold |
+| Scout | 2 | A settler goes up to 5 corners for free, or take 3 gold |
+| Native Support | 2 | Choose the dice result instead of rolling |
 
-### How sure the rules are
+### What differs from the board game
 
-The rules follow the [official rulebook](https://www.catan.com/sites/default/files/2021-06/catan_soa_rules_eng_180705_0.pdf), with the start from its appendix (its fixed start is only drawn on the printed board). The rulebook gives the cards' names and numbers but not what they do. Cavalry, Engineer and Right of Way come from [a player's description](https://boardgamegeek.com/thread/927342/development-cards). **The effects marked * are stand-ins**: the same post says only that Scout is like a card that moves a merchant up to 7 corners or gives 3 gold, but shorter, and nothing was found for the other three. They are in `CARD` in `js/rules.js` and the words in `js/railcards.js`.
+The rules and cards follow the [official rulebook](https://www.catan.com/sites/default/files/2021-06/catan_soa_rules_eng_180705_0.pdf) (the cards' words are in its picture on page 2), with the variable start from its appendix. The map is our own: its tiles, cities, printed numbers and train tracks are not the board's, so the rulebook's fixed first-game start isn't here.
 
 This game's own additions:
 
 - two players (the board game is for 3 or 4), and the quick game;
 - deliveries that happen by themselves;
+- trains stand on corners instead of rails, and any number may share one;
+- with two or three players the cities that belong to nobody are placed at random;
 - when the last open spot is taken everyone gets the rest of their goods, and a player with all their goods may bring a second one to a city once every city has one, so a game always ends.
 
 ## The screen

@@ -110,6 +110,15 @@
     return !why.dev && (RULES.count(hand) > 5 || (hand.cattle > 1 && hand.coal > 1)) ? { t: 'buyDev' } : null;
   }
 
+  // Native Support: the number that pays it the most more than anyone else, if that is worth a card
+  function named(s, seat) {
+    if (RULES.view(s, seat).options.cards.nativeSupport !== '') return null;
+    const pays = Array(13).fill(0);
+    for (const h of G.hexes) if (s.board.tokens[h.id] && h.id !== s.board.outlaw && RESOURCE_OF[LAND[h.id]]) for (const v of h.vertices) if (s.cities[v] && s.cities[v].seat !== null) pays[s.board.tokens[h.id]] += s.cities[v].seat === seat ? 1 : -0.4;
+    const sum = best([2, 3, 4, 5, 6, 8, 9, 10, 11, 12], (n) => pays[n]);
+    return pays[sum] >= 1.2 ? { t: 'play', card: 'nativeSupport', sum } : null;
+  }
+
   function next(s, seat) {
     const p = s.seats[seat], hand = p.hand;
     if (s.phase === 'discard' && s.owed[seat]) {
@@ -130,7 +139,7 @@
     }
     if (s.phase === 'roll') {
       const hurt = G.hexes[s.board.outlaw].vertices.some((v) => s.cities[v] && s.cities[v].seat === seat);
-      return hurt && RULES.view(s, seat).options.cards.cavalry === '' ? { t: 'play', card: 'cavalry' } : { t: 'roll' };
+      return hurt && RULES.view(s, seat).options.cards.cavalry === '' ? { t: 'play', card: 'cavalry' } : named(s, seat) || { t: 'roll' };
     }
     if (s.phase === 'outlaw') {
       const lead = (k) => (k === null || s.seats[k].removed ? 0 : 1 + s.seats[k].delivered * 0.5 - (s.robbed[k] || 0) * 0.3);
@@ -138,6 +147,10 @@
     }
     if (s.phase === 'steal') return { t: 'steal', victim: best(s.victims, (k) => s.seats[k].delivered * 2 + RULES.count(s.seats[k].hand)) };
     const plan = plans(s, seat);
+    if (s.phase === 'track' && s.beside !== null) {
+      const e = plan.way && plan.way.edge, all = RULES.spots(s, seat, 'rail');
+      return { t: 'build', piece: 'rail', at: all.includes(e) ? e : all[0] };
+    }
     if (s.phase === 'track') return plan.way && plan.way.edge !== null ? { t: 'build', piece: 'rail', at: plan.way.edge } : { t: 'endTrack' };
     if (s.phase === 'extra') return build(s, seat, plan) || { t: 'passBuild' };
     if (s.phase !== 'main') return null;
@@ -157,14 +170,13 @@
     }
     // cards
     const cards = RULES.view(s, seat).options.cards;
-    if (cards.mineralRights === '') return { t: 'play', card: 'mineralRights' };
+    if (cards.cattleDrive === '') return { t: 'play', card: 'cattleDrive' };
     if (cards.engineer === '' && plan.way && plan.way.left >= 2) return { t: 'play', card: 'engineer' };
     if (cards.scout === '') return RULES.unitsOf(s, seat, 'settler').length ? { t: 'play', card: 'scout', unit: RULES.unitsOf(s, seat, 'settler')[0].id } : { t: 'play', card: 'scout', gold: true };
     if (cards.rightOfWay === '' && p.ready && plan.way && plan.way.edge === null) return { t: 'play', card: 'rightOfWay' };
     const short = (cost) => RES.flatMap((r) => Array(Math.max(0, (cost[r] || 0) - hand[r])).fill(r));
     const lack = plan.list.map(short).find((x) => x.length) || [];
-    if (cards.cattleDrive === '' && lack.length) { const [a, b] = [lack[0], lack[1] || lack[0]]; if (s.bank[a] > 1 && s.bank[b] > 1) return { t: 'play', card: 'cattleDrive', res: a, res2: b }; }
-    if (cards.nativeSupport === '' && lack.length && s.seats.some((q, k) => k !== seat && q.hand[lack[0]] > 0)) return { t: 'play', card: 'nativeSupport', res: lack[0] };
+    if (cards.mineralRights === '' && lack.length) { const [a, b] = [lack[0], lack[1] || lack[0]]; if (s.bank[a] > 1 && s.bank[b] > 1) return { t: 'play', card: 'mineralRights', res: a, res2: b }; }
 
     const made = build(s, seat, plan);
     if (made) return made;

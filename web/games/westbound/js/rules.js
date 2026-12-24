@@ -30,8 +30,9 @@
   const LIMIT = 7;                          // cards a hand may hold when a 7 comes up
   const GOODS = { quick: () => 5, standard: (players) => (players > 3 ? 8 : 10) }; // by how many play
   const DECK = { cavalry: 6, engineer: 4, rightOfWay: 4, mineralRights: 3, cattleDrive: 3, scout: 2, nativeSupport: 2 };
-  // what those cards give: gold; rails; free steps for a train; free steps for a settler, or gold
-  const CARD = { cavalry: 2, engineer: 2, rightOfWay: 5, scout: 5, scoutGold: 3, mineralRights: 4 };
+  // what those cards give: gold; rails; free steps for a train; free steps for a settler, or gold;
+  // resources; gold for 1 cattle
+  const CARD = { cavalry: 2, engineer: 2, rightOfWay: 5, scout: 5, scoutGold: 3, mineralRights: 2, cattleDrive: 5 };
   const EVEN = { res: 3, gold: 2, times: 2 }; // the bank: 3 alike for 1, or 2 gold for 1 twice a turn
 
   const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -88,6 +89,7 @@
       robbed: {},
       after: 'main',       // where the outlaw's visit goes back to
       crew: 0,             // free rails still to lay
+      beside: null,        // a rail laid on a train track: the next one beside it is free
       devPlayed: false,
       paid: [],            // whose rails each train has paid for this turn
       goldTrades: 0,
@@ -106,7 +108,9 @@
     const n = s.seats.length, lap = Math.floor(s.setup.index / n), i = s.setup.index % n;
     return lap % 2 ? n - 1 - i : i;
   }
-  const actor = (s) => (s.phase === 'over' ? null : s.phase === 'setup' ? setupSeat(s) : s.phase === 'extra' ? s.extra[0] : s.turn);
+  // everyone else is building after a turn (perhaps laying the free rail that a train track gives)
+  const building = (s) => s.phase === 'extra' || (s.phase === 'track' && s.after === 'extra');
+  const actor = (s) => (s.phase === 'over' ? null : s.phase === 'setup' ? setupSeat(s) : building(s) ? s.extra[0] : s.turn);
   function acting(s) {
     const a = actor(s), out = Object.keys(s.owed).map(Number);
     if (a !== null && s.phase !== 'discard') out.push(a);
@@ -119,13 +123,14 @@
   function spots(s, seat, kind) {
     if (kind === 'city') return openSites(s).filter((v) => SITES[v].start);
     if (kind === 'rail') {
+      if (s.phase === 'track' && s.beside !== null) return [...new Set(G.edges[s.beside].v.flatMap((v) => G.vertices[v].edges))].filter((e) => s.rails[e] === undefined);
       const mine = new Set(Object.keys(s.cities).filter((v) => s.cities[v].seat === seat).map(Number));
       for (const [e, k] of Object.entries(s.rails)) if (k === seat) for (const v of G.edges[e].v) mine.add(v);
       return G.edges.filter((e) => s.rails[e.id] === undefined && e.v.some((v) => mine.has(v))).map((e) => e.id);
     }
     const home = Object.keys(s.cities).map(Number).filter((v) => s.cities[v].seat === seat);
     if (kind === 'settler') return home;
-    if (kind === 'train') return home.filter((v) => G.vertices[v].edges.some((e) => s.rails[e] !== undefined));
+    if (kind === 'train') return home.filter((v) => G.vertices[v].edges.some((e) => s.rails[e] === seat));
     if (kind === 'outlaw') return G.hexes.map((h) => h.id).filter((h) => h !== s.board.outlaw && s.board.tokens[h]);
     return [];
   }
@@ -299,7 +304,7 @@
     return from;
   }
 
-  // a resource the bank can't pay everyone goes to nobody, unless only one player is owed it
+  // a resource the bank can't pay everyone goes to nobody
   function produce(s, sum) {
     const owed = {};
     for (const h of G.hexes) {
@@ -315,10 +320,9 @@
     const gains = {};
     for (const [res, by] of Object.entries(owed)) {
       const seats = Object.keys(by), want = seats.reduce((n, k) => n + by[k], 0);
-      if (want > s.bank[res] && seats.length > 1) continue;
+      if (want > s.bank[res]) continue;
       for (const k of seats) {
-        const n = Math.min(by[k], s.bank[res]);
-        if (!n) continue;
+        const n = by[k];
         s.bank[res] -= n;
         s.seats[k].hand[res] += n;
         gains[k] = Object.assign(gains[k] || {}, { [res]: n });
@@ -330,7 +334,10 @@
   H.roll = (s, seat) => {
     if (s.phase !== 'roll') return 'Not time to roll';
     if (seat !== s.turn) return 'Not your turn';
-    s.dice = [rint(s, 6) + 1, rint(s, 6) + 1];
+    return settle(s, seat, [rint(s, 6) + 1, rint(s, 6) + 1]);
+  };
+  function settle(s, seat, dice) {
+    s.dice = dice;
     const sum = s.dice[0] + s.dice[1];
     if (sum !== 7) {
       const gains = produce(s, sum);
@@ -344,7 +351,7 @@
     s.after = 'main';
     s.phase = Object.keys(s.owed).length ? 'discard' : 'outlaw';
     return [{ t: 'dice', seat, dice: s.dice, gains: {} }];
-  };
+  }
   const doneDiscarding = (s) => { if (s.phase === 'discard' && !Object.keys(s.owed).length) s.phase = 'outlaw'; };
   H.discard = (s, seat, a) => {
     if (s.phase !== 'discard' || !s.owed[seat]) return "You don't need to discard";
@@ -390,11 +397,10 @@
     if (piece === 'settler' && unitsOf(s, seat, piece).length >= MOST) return `You already have ${MOST} settlers on the way.`;
     if (piece === 'settler' && !openSites(s).length) return 'There are no cities left to found.';
     if (piece === 'settler' && !p.cities) return 'You have founded all your cities.';
-    if (piece === 'train' && unitsOf(s, seat, piece).length >= MOST) return `You already have ${MOST} trains.`;
     if (piece === 'dev' && !s.deck.length && !s.played.length) return 'There are no cards left.';
     if (!afford(p.hand, COST[piece])) return `You need ${Object.entries(COST[piece]).map(([r, n]) => `${n} ${NAME[r]}`).join(', ')}.`;
     if (piece === 'rail' && !spots(s, seat, piece).length) return 'There is nowhere left to lay your rails.';
-    if (piece === 'train' && !spots(s, seat, piece).length) return 'A train starts at one of your cities that has a rail.';
+    if (piece === 'train' && !spots(s, seat, piece).length) return 'A train starts at one of your cities, beside a rail of yours.';
     return '';
   }
 
@@ -403,17 +409,33 @@
     const why = whyNot(s, seat, a.piece), p = s.seats[seat];
     if (why) return why;
     if (!spots(s, seat, a.piece).includes(a.at)) return "That can't go there";
-    if (s.phase !== 'track') move(COST[a.piece], p.hand, s.bank);
+    const cost = s.phase !== 'track';
     if (a.piece !== 'rail') {
+      // with both trains out, one of them is taken off the board and built again
+      const mine = unitsOf(s, seat, 'train');
+      if (a.piece === 'train' && mine.length >= MOST) {
+        const old = mine.find((x) => x.id === a.unit);
+        if (!old) return 'Pick which train to rebuild';
+        s.units = s.units.filter((x) => x !== old);
+      }
       const u = { id: s.nextUnit++, seat, kind: a.piece, at: a.at, left: 0 };
       s.units.push(u);
+      move(COST[a.piece], p.hand, s.bank);
       return [{ t: 'unit', seat, kind: a.piece, at: a.at, id: u.id }];
     }
+    if (cost) { move(COST.rail, p.hand, s.bank); s.after = s.phase; s.phase = 'track'; } else if (s.beside === null) s.crew--;
     s.rails[a.at] = seat;
     p.rails--;
-    if (s.phase === 'track' && (--s.crew < 1 || !p.rails || !spots(s, seat, 'rail').length)) { s.crew = 0; s.phase = s.after; }
+    s.beside = BOARD.TRACKS.includes(a.at) ? a.at : null;
+    laid(s, seat);
     return [{ t: 'rail', seat, at: a.at }].concat(link(s));
   };
+
+  // is there another free rail to lay? If not, back to what was going on
+  function laid(s, seat) {
+    if (s.beside !== null && !spots(s, seat, 'rail').length) s.beside = null;
+    if (!s.seats[seat].rails || (s.beside === null && (s.crew < 1 || !spots(s, seat, 'rail').length))) Object.assign(s, { crew: 0, beside: null, phase: s.after });
+  }
 
   H.move = (s, seat, a) => {
     if (seat !== s.turn) return 'Not your turn';
@@ -425,7 +447,8 @@
     hand[fuel] -= way.fuel;
     s.bank[fuel] += way.fuel;
     for (const k of way.owners) { hand.gold--; s.seats[k].hand.gold++; s.paid.push(`${u.id}:${k}`); }
-    u.left += way.fuel * STRIDE - way.steps;
+    // a settler forfeits the steps it doesn't use; a train may carry on after a delivery
+    u.left = u.kind === 'train' ? u.left + way.fuel * STRIDE - way.steps : 0;
     if (u.free) u.free = Math.max(0, u.free - way.steps); // steps on a Right of Way, no gold owed
     u.at = a.to;
     const ev = { t: 'move', seat, id: u.id, kind: u.kind, path: way.path, fuel: way.fuel, tolls: way.owners.slice() };
@@ -449,6 +472,8 @@
     if (s.phase === 'over' || seat !== s.turn || s.phase === 'setup') return "It's not your turn.";
     if (s.phase !== 'main' && s.phase !== 'roll') return 'Finish what you are doing first.';
     if (s.devPlayed) return 'Only one card a turn.';
+    if (card === 'nativeSupport' && s.phase !== 'roll') return 'Play this card instead of rolling the dice.';
+    if (card === 'cattleDrive' && !p.hand.cattle) return 'You need 1 cattle.';
     if (card === 'engineer' && (!p.rails || !spots(s, seat, 'rail').length)) return 'There is nowhere to lay rails.';
     if (card === 'rightOfWay' && !unitsOf(s, seat, 'train').length) return 'You have no train on the board.';
     return '';
@@ -459,8 +484,8 @@
     if (why) return why;
     if (a.card === 'cavalry') { s.after = s.phase; s.phase = 'outlaw'; p.hand.gold += CARD.cavalry; ev.gains = { gold: CARD.cavalry }; }
     else if (a.card === 'engineer') { s.after = s.phase; s.crew = Math.min(CARD.engineer, p.rails); s.phase = 'track'; }
-    else if (a.card === 'mineralRights') { p.hand.gold += CARD.mineralRights; ev.gains = { gold: CARD.mineralRights }; }
-    else if (a.card === 'cattleDrive') {
+    else if (a.card === 'cattleDrive') { move({ cattle: 1 }, p.hand, s.bank); p.hand.gold += CARD.cattleDrive; ev.pays = { cattle: 1 }; ev.gains = { gold: CARD.cattleDrive }; }
+    else if (a.card === 'mineralRights') {
       if (!RES.includes(a.res) || !RES.includes(a.res2)) return 'Pick two resources';
       const want = hand0(); want[a.res]++; want[a.res2]++;
       if (!afford(s.bank, want)) return "The bank doesn't have those";
@@ -476,20 +501,17 @@
       u.left += CARD[a.card];
       if (kind === 'train') u.free = CARD.rightOfWay;
     } else if (a.card === 'nativeSupport') {
-      if (!RES.includes(a.res)) return 'Pick a resource';
-      ev.res = a.res;
-      ev.from = s.seats.map((q, k) => k).filter((k) => k !== seat && live(s, k) && s.seats[k].hand[a.res] > 0);
-      for (const k of ev.from) { s.seats[k].hand[a.res]--; p.hand[a.res]++; }
+      if (!Number.isInteger(a.sum) || a.sum < 2 || a.sum > 12) return 'Pick a number from 2 to 12';
+      ev.sum = a.sum;
     }
     p.devs.splice(p.devs.indexOf(a.card), 1);
     s.played.push(a.card);
     s.devPlayed = true;
-    return [ev];
+    return a.card === 'nativeSupport' ? [ev].concat(settle(s, seat, [Math.floor(a.sum / 2), Math.ceil(a.sum / 2)])) : [ev];
   };
   H.endTrack = (s, seat) => {
-    if (s.phase !== 'track' || seat !== s.turn) return 'Not laying free rails';
-    s.crew = 0;
-    s.phase = s.after;
+    if (s.phase !== 'track' || seat !== actor(s)) return 'Not laying free rails';
+    Object.assign(s, { crew: 0, beside: null, phase: s.after });
     return [];
   };
 
@@ -564,7 +586,7 @@
   function nextTurn(s) {
     for (const p of s.seats) { p.devs.push(...p.newDevs); p.newDevs = []; }
     for (const u of s.units) { u.left = 0; delete u.free; }
-    Object.assign(s, { devPlayed: false, paid: [], goldTrades: 0, offers: [], crew: 0, victims: [], owed: {}, extra: [], dice: null, phase: 'roll' });
+    Object.assign(s, { devPlayed: false, paid: [], goldTrades: 0, offers: [], crew: 0, beside: null, victims: [], owed: {}, extra: [], dice: null, phase: 'roll' });
     s.turn = firstLive(s, (s.turn + 1) % s.seats.length);
     s.turnNo++;
     return [{ t: 'turn', seat: s.turn }];
@@ -615,7 +637,10 @@
     const out = [{ t: 'removed', seat: k }];
     if (setup) out.push(...setupDone(s));
     else if (turn) out.push(...nextTurn(s));
-    else if (s.phase === 'extra') out.push(...extraNext(s));
+    else if (building(s)) {
+      if (s.phase === 'track' && s.extra[0] === k) Object.assign(s, { crew: 0, beside: null, phase: 'extra' });
+      if (s.phase === 'extra') out.push(...extraNext(s));
+    }
     else {
       doneDiscarding(s);
       if (s.phase === 'steal' && !s.victims.length) s.phase = s.after;
@@ -657,7 +682,7 @@
       hand: Object.assign({}, p.hand), devs: p.devs.slice(), newDevs: p.newDevs.slice(),
       rails: p.rails, cities: p.cities, ready: p.ready, delivered: p.delivered, goods: s.goods, closed: !!s.closed,
       removed: p.removed, phase: s.phase, turn: s.turn, actor: actor(s), dice: s.dice, winner: s.winner,
-      owe: s.owed[seat] || 0, crew: mine ? s.crew : 0, devLeft: s.deck.length || s.played.length,
+      owe: s.owed[seat] || 0, extra: building(s), devLeft: s.deck.length || s.played.length,
       bank: Object.assign({}, s.bank),
       victims: mine && s.phase === 'steal' ? s.victims.map((k) => ({ seat: k, cards: count(s.seats[k].hand) })) : [],
       offers: clone(s.offers.filter((o) => o.from === seat || o.to.includes(seat))),
@@ -701,7 +726,7 @@
     return { ok: true, events: out };
   }
 
-  const RULES = { RES, KINDS, NAME, COST, CARD, FUEL, STRIDE, DECK, GOODS, RAILS, LIMIT, FIRST, MOST, newGame, apply, actor, acting, setupSeat, spots, reach, targets, wants, unitsOf, openSites, where, rates, count, afford, view, badges };
+  const RULES = { RES, KINDS, NAME, COST, CARD, FUEL, STRIDE, DECK, GOODS, RAILS, LIMIT, FIRST, MOST, newGame, apply, actor, acting, building, setupSeat, spots, reach, targets, wants, unitsOf, openSites, where, rates, count, afford, view, badges };
   if (typeof module === 'object' && module.exports) module.exports = RULES;
   else root.RULES = RULES;
 })(this);

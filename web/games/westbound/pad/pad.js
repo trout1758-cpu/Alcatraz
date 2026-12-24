@@ -200,7 +200,7 @@
   // whose turn it is, and nothing more
   function status(v) {
     if (v.phase === 'over') return v.winner === v.seat ? 'You win!' : `${nameOf(v.winner)} wins`;
-    if (v.phase === 'extra') return v.mine ? 'You may build' : `${nameOf(v.actor)} may build`;
+    if (v.extra) return v.mine ? 'You may build' : `${nameOf(v.actor)} may build`;
     const seat = v.phase === 'setup' ? v.actor : v.turn;
     return seat === v.seat ? 'Your turn' : `${nameOf(seat)}’s turn`;
   }
@@ -261,13 +261,14 @@
     if (shown) fill(main, '');
     else if (S.sheet === 'build') { shown = 'build'; fill(main, buildScreen(v)); }
     else if (S.sheet === 'move') { shown = 'move'; fill(main, moveScreen(v)); }
+    else if (S.sheet === 'rebuild') { shown = 'rebuild'; fill(main, rebuildScreen(v)); }
     else if (S.sheet === 'cards') { shown = 'cards'; fill(main, cardsScreen(v)); }
     else {
       shown = 'home';
       fill(main, homeScreen(v));
       if (v.options.endTurn) end = '<button class="big" data-do="end">End turn</button>';
     }
-    if (v.options.passBuild && ['home', 'build', 'cards', 'move'].includes(shown)) end = '<button class="big" data-do="pass">Done building</button>';
+    if (v.options.passBuild && ['home', 'build', 'cards', 'move', 'rebuild'].includes(shown)) end = '<button class="big" data-do="pass">Done building</button>';
     if (shown !== 'trade') fill(foot, end);
     $('mid').classList.toggle('home', shown === 'home');
     if (shown !== middle) { middle = shown; $('mid').scrollTop = 0; }
@@ -302,7 +303,7 @@
   // ---- the action tiles --------------------------------------------------------------
   const busy = (v) => !!m().pending || !!m().rolling || !!v.owe || v.phase !== 'main' || !v.mine;
   // why nothing can be done with a tile right now
-  const notNow = (v) => (m().rolling ? 'The dice are still rolling.' : !v.mine ? 'It’s not your turn.' : v.phase === 'extra' ? 'You can only build and buy cards now.' : v.phase === 'roll' ? 'Roll the dice first.' : 'Finish what you are doing first.');
+  const notNow = (v) => (m().rolling ? 'The dice are still rolling.' : !v.mine ? 'It’s not your turn.' : v.extra ? 'You can only build and buy cards now.' : v.phase === 'roll' ? 'Roll the dice first.' : 'Finish what you are doing first.');
   const canTrade = (v) => !m().pending && !m().rolling && !v.owe && !!TR.mode(v);
   function homeScreen(v) {
     const wait = v.mine && v.phase === 'discard' ? 'Waiting for others to give back cards' : '';
@@ -324,7 +325,7 @@
     return [
       { id: 'rail', label: 'Rail', cost: COST.rail, left: `${v.rails} left`, on: on && build.rail, why: reason('rail') },
       { id: 'settler', label: 'Settler', cost: COST.settler, left: v.closed ? 'No open cities' : `${v.cities} cities to found`, on: on && build.settler, why: reason('settler') },
-      { id: 'train', label: 'Train', cost: COST.train, left: `You have ${here('train')} of ${window.RULES.MOST}`, on: on && build.train, why: reason('train') },
+      { id: 'train', label: 'Train', cost: COST.train, left: here('train') < window.RULES.MOST ? `You have ${here('train')} of ${window.RULES.MOST}` : 'Rebuild one', on: on && build.train, why: reason('train') },
       { id: 'dev', label: 'Development Card', cost: COST.dev, left: `${v.devLeft} left`, on: on && buyDev, why: reason('dev') },
     ];
   }
@@ -347,6 +348,12 @@
     }).join('')}</div>`;
   }
 
+  // both trains are out: one is taken off the map and built again somewhere else
+  function rebuildScreen(v) {
+    return `${nav('Rebuild a train')}<div class="units">${v.units.filter((u) => u.kind === 'train').map((u) =>
+      `<button class="unit" data-rebuild="${u.id}">${BUILDART.html('train', m().you.color, pics)}<span><b>Train ${esc(u.where)}</b><small>Take it off the map and build it again</small></span></button>`).join('')}</div>`;
+  }
+
   // ---- the Cards screen: your cards, two to a row; tap one to read and play it --------------
   function cardsScreen(v) {
     const list = CARDS.stacks(v.devs, v.newDevs);
@@ -356,7 +363,7 @@
   }
 
   $('body').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-look], [data-open], [data-build], [data-card], [data-do], [data-play], [data-read], [data-unit]');
+    const b = e.target.closest('[data-look], [data-open], [data-build], [data-card], [data-do], [data-play], [data-read], [data-unit], [data-rebuild]');
     if (!b) return;
     const v = S.m.view, d = b.dataset;
     if (d.look) { S.looking = true; draw(); return; }
@@ -370,8 +377,10 @@
       const it = buildItems(v).find((x) => x.id === d.build);
       if (!it.on) toast(it.why || notNow(v));
       else if (it.id === 'dev') { act({ t: 'buyDev' }); buzz(15); }
+      else if (it.id === 'train' && v.units.filter((u) => u.kind === 'train').length >= window.RULES.MOST) { S.sheet = 'rebuild'; draw(); }
       else send({ t: 'want', piece: it.id });
-    } else if (d.unit) {
+    } else if (d.rebuild) send({ t: 'want', piece: 'train', unit: Number(d.rebuild) });
+    else if (d.unit) {
       const u = v.units.find((x) => x.id === Number(d.unit));
       if (!m().rolling && u.can) send({ t: 'want', piece: 'move', unit: u.id }); else toast(m().rolling ? notNow(v) : u.why);
     } else if (d.card) openViewer(d.card, !!d.fresh, false, b.querySelector('.dc'));
@@ -383,7 +392,7 @@
   // ---- the board on a TV: a touchpad for the view and for the piece being placed ---------
   const pad = TOUCH.create({ el: $('touchpad'), piece: $('touch-art'), send });
   // the player whose turn it is may move the view
-  const canLook = (v) => !!m().tv && !m().rolling && v.phase !== 'over' && v.phase !== 'extra' && (v.phase === 'setup' ? v.actor === v.seat : v.mine || !!m().pending);
+  const canLook = (v) => !!m().tv && !m().rolling && v.phase !== 'over' && !v.extra && (v.phase === 'setup' ? v.actor === v.seat : v.mine || !!m().pending);
   let stepped = 0, stepKey = '';
   function drawTouch(v, pend, looking) {
     const on = !!pend || looking;
@@ -612,13 +621,17 @@
     const movers = v.units.filter((u) => u.kind === (card === 'scout' ? 'settler' : 'train'));
     if (!pick) {
       button('Play', 'big', () => {
-        if (card === 'cattleDrive' || card === 'nativeSupport' || (card === 'scout' && movers.length) || (card === 'rightOfWay' && movers.length > 1)) { S.view.pick = []; drawViewerFoot(S.m.view); } else play(card === 'scout' ? { gold: true } : {});
+        if (card === 'mineralRights' || card === 'nativeSupport' || (card === 'scout' && movers.length) || (card === 'rightOfWay' && movers.length > 1)) { S.view.pick = []; drawViewerFoot(S.m.view); } else play(card === 'scout' ? { gold: true } : {});
       });
       return;
     }
     if (card === 'nativeSupport') {
-      line('Pick 1 resource to collect from every other player.');
-      foot.appendChild(resourceRow(() => true, (r) => play({ res: r })));
+      line('Which number?');
+      const row = foot.appendChild(Object.assign(document.createElement('div'), { className: 'numbers' }));
+      for (let n = 2; n <= 12; n++) {
+        const b = row.appendChild(Object.assign(document.createElement('button'), { className: `small${n === 6 || n === 8 ? ' hot' : ''}`, textContent: n }));
+        b.addEventListener('click', () => play({ sum: n }));
+      }
     } else if (card === 'scout' || card === 'rightOfWay') {
       line(card === 'scout' ? 'Move a settler, or take the gold?' : 'Which train?');
       for (const u of movers) button(`${card === 'scout' ? 'Settler' : 'Train'} ${u.where}`, 'big quiet', () => play({ unit: u.id }));

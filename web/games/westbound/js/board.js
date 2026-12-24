@@ -5,7 +5,7 @@
 //   KINDS    hex id -> forest, mountains, hills, fields, pasture or desert
 //   SITES    vertex id -> { name, start, gold }: where a city stands, or may be founded
 //   layout(r)   the numbers for a new game: { tokens, outlaw }
-//   nextToken(tokens)   the eastern hex whose number moves west next
+//   nextToken(tokens)   the hex whose number moves west next
 (function (root) {
   'use strict';
   const USA = root.USA || (typeof require === 'function' ? require('./usa.js') : null);
@@ -76,28 +76,27 @@
   const SITES = {};
   for (const [name, x, y, start, gold] of USA.sites) SITES[GRAPH.at(x, y)] = { name, start: !!start, gold };
 
-  // Numbers. The middle of the country has its own from the start. The East is dealt twelve at
-  // random; as cities are founded beside the far western hexes, those numbers move out there one
-  // by one and the land they leave stops paying.
-  const FIXED = { 2: 9, 6: 5, 7: 10, 8: 4, 9: 3, 14: 8, 15: 11, 16: 6, 17: 9, 24: 4, 25: 3, 26: 11, 32: 10, 33: 6, 34: 5, 35: 8, 41: 9, 42: 12, 43: 4, 44: 10, 46: 2, 47: 8, 48: 5 };
-  const EAST = [10, 18, 19, 20, 27, 28, 29, 36, 37, 38, 45, 49];
+  // Numbers, as in the board game: some are printed on the land, and twelve tokens (four each of 9,
+  // 10 and 11) are dealt at random onto the LOOSE hexes. As cities are founded beside the far
+  // western hexes, the tokens move out there one by one, the easternmost first, and the land they
+  // leave stops paying.
+  const FIXED = { 2: 3, 6: 8, 7: 3, 9: 6, 10: 4, 14: 5, 15: 4, 16: 6, 18: 5, 20: 8, 24: 6, 25: 5, 27: 2, 28: 4, 29: 5, 32: 3, 34: 5, 36: 8, 41: 12, 43: 8, 44: 4, 46: 6, 47: 3 };
+  const LOOSE = [8, 17, 19, 26, 33, 35, 37, 38, 42, 45, 48, 49];
   const WEST = [0, 1, 3, 4, 5, 11, 13, 21, 23, 31, 39, 40];
-  const DEALT = [3, 4, 4, 5, 5, 6, 8, 9, 9, 10, 10, 11];
+  const DEALT = [9, 9, 9, 9, 10, 10, 10, 10, 11, 11, 11, 11];
+  // edges marked with a train track: whoever lays a rail on one lays the next beside it for free
+  const TRACKS = [3, 8, 26, 34, 57, 60, 93, 100, 121, 127, 129, 152];
 
   function layout(r) {
-    const hot = (n) => n === 6 || n === 8;
-    let tokens;
-    do {
-      const deal = shuffle(DEALT, r);
-      tokens = KINDS.map((_, h) => FIXED[h] || (EAST.includes(h) ? deal[EAST.indexOf(h)] : null));
-    } while (EAST.some((h) => hot(tokens[h]) && GRAPH.hexes[h].neighbors.some((n) => hot(tokens[n]))));
+    const deal = shuffle(DEALT, r);
+    const tokens = KINDS.map((_, h) => FIXED[h] || (LOOSE.includes(h) ? deal[LOOSE.indexOf(h)] : null));
     return { tokens, outlaw: LAND.desert[1] };
   }
   // easternmost first, and of those the northernmost
-  const LEAVING = EAST.slice().sort((a, b) => GRAPH.hexes[b].x - GRAPH.hexes[a].x || GRAPH.hexes[a].y - GRAPH.hexes[b].y);
+  const LEAVING = LOOSE.slice().sort((a, b) => GRAPH.hexes[b].x - GRAPH.hexes[a].x || GRAPH.hexes[a].y - GRAPH.hexes[b].y);
   const nextToken = (tokens) => { const h = LEAVING.find((x) => tokens[x]); return h === undefined ? null : h; };
 
-  const BOARD = { rng, shuffle, GRAPH, KINDS, SITES, RESOURCE_OF, EAST, WEST, layout, nextToken };
+  const BOARD = { rng, shuffle, GRAPH, KINDS, SITES, RESOURCE_OF, LOOSE, WEST, TRACKS, layout, nextToken };
   if (typeof module === 'object' && module.exports) module.exports = BOARD;
   else root.BOARD = BOARD;
 })(this);

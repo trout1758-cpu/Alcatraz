@@ -14,9 +14,10 @@ test('the map: every city is on a corner of the board, the start cities are in t
   for (const [v] of start) for (const [w] of gold) if (BOARD.SITES[w].gold > 1) assert.ok(G.vertices[v].x > G.vertices[w].x);
 });
 
-test('no two red numbers start side by side', () => {
+test('no two red numbers start side by side, and 12 numbers can move', () => {
   for (let seed = 1; seed <= 40; seed++) {
     const t = RULES.newGame({ seats: 4, seed }).board.tokens;
+    assert.deepEqual(BOARD.LOOSE.map((h) => t[h]).sort((a, b) => a - b), [9, 9, 9, 9, 10, 10, 10, 10, 11, 11, 11, 11]);
     const red = (h) => t[h] === 6 || t[h] === 8;
     for (const e of G.edges) {
       const [a, b] = e.v.map((v) => G.vertices[v].hexes), both = a.filter((h) => b.includes(h));
@@ -58,7 +59,7 @@ test('a settler walks 3 corners on a grain and founds the city it stops at', () 
   ok(s, me, { t: 'build', piece: 'settler', at: from });
   const u = RULES.unitsOf(s, me, 'settler')[0], ways = RULES.reach(s, me, u);
   for (const w of ways.values()) assert.equal(w.fuel, Math.ceil(w.steps / RULES.STRIDE));
-  const site = RULES.targets(s, me, u).find((v) => BOARD.SITES[v]), ready = s.seats[me].ready, grain = s.seats[me].hand.grain;
+  const site = RULES.targets(s, me, u).find((v) => BOARD.SITES[v] && !s.cities[v]), ready = s.seats[me].ready, grain = s.seats[me].hand.grain;
   const events = ok(s, me, { t: 'move', unit: u.id, to: site });
   assert.equal(s.cities[site].seat, me);
   assert.equal(RULES.unitsOf(s, me, 'settler').length, 0);
@@ -166,6 +167,54 @@ test('Right of Way moves one train 5 corners with no coal and no gold; Scout is 
   ok(s, me, { t: 'play', card: 'cavalry' });
   assert.equal(s.seats[me].hand.gold, 5);
   assert.equal(s.phase, 'outlaw');
+});
+
+test('Cattle Drive trades 1 cattle for 5 gold, Mineral Rights gives any 2, Native Support names the roll', () => {
+  const s = main(), me = s.turn;
+  s.seats[me].devs = ['cattleDrive', 'mineralRights', 'nativeSupport'];
+  no(s, me, { t: 'play', card: 'cattleDrive' }, /cattle/);
+  give(s, me, { cattle: 1 });
+  ok(s, me, { t: 'play', card: 'cattleDrive' });
+  assert.deepEqual([s.seats[me].hand.cattle, s.seats[me].hand.gold], [0, 5]);
+  s.devPlayed = false;
+  ok(s, me, { t: 'play', card: 'mineralRights', res: 'ore', res2: 'ore' });
+  assert.equal(s.seats[me].hand.ore, 2);
+  s.devPlayed = false;
+  no(s, me, { t: 'play', card: 'nativeSupport', sum: 8 }, /instead of rolling/);
+  s.phase = 'roll';
+  no(s, me, { t: 'play', card: 'nativeSupport', sum: 13 });
+  const [, e] = ok(s, me, { t: 'play', card: 'nativeSupport', sum: 5 });
+  assert.equal(e.t, 'dice');
+  assert.equal(s.dice[0] + s.dice[1], 5);
+  assert.equal(s.phase, 'main');
+});
+
+test('a rail on a train track brings the next one beside it for free, between turns too', () => {
+  for (const between of [false, true]) {
+    const s = main(), me = s.turn, who = between ? (me + 1) % 3 : me, at = BOARD.TRACKS[0];
+    s.rails[G.vertices[G.edges[at].v[0]].edges.find((e) => e !== at)] = who;
+    give(s, who, { wood: 1, ore: 1 });
+    if (between) ok(s, me, { t: 'endTurn' });
+    ok(s, who, { t: 'build', piece: 'rail', at });
+    assert.equal(s.phase, 'track');
+    assert.equal(RULES.actor(s), who);
+    const free = RULES.spots(s, who, 'rail');
+    for (const e of free) assert.ok(G.edges[e].v.some((v) => G.edges[at].v.includes(v)));
+    ok(s, who, { t: 'build', piece: 'rail', at: free[0] });
+    assert.equal(RULES.count(s.seats[who].hand), 0);
+    assert.equal(s.phase, between ? 'roll' : 'main');
+  }
+});
+
+test('with both trains out, one can be built again elsewhere', () => {
+  const s = main(), me = s.turn, u = RULES.unitsOf(s, me, 'train')[0], to = RULES.spots(s, me, 'train')[0];
+  s.units.push({ id: 900, seat: me, kind: 'train', at: u.at, left: 0 });
+  give(s, me, { wood: 1, ore: 1, coal: 1 });
+  no(s, me, { t: 'build', piece: 'train', at: to }, /rebuild/);
+  assert.equal(RULES.count(s.seats[me].hand), 3);
+  ok(s, me, { t: 'build', piece: 'train', at: to, unit: 900 });
+  assert.equal(RULES.unitsOf(s, me, 'train').length, 2);
+  assert.ok(!s.units.some((x) => x.id === 900));
 });
 
 test('used cards make a new deck when the old one runs out', () => {

@@ -65,14 +65,14 @@
 
   // short: on a card in your hand. full: the whole text, on the card's own screen
   const CARDS = {
-    cavalry: { name: 'Cavalry', short: 'Take 2 gold. Move the outlaw and steal 1 card.',
-      full: ['Take 2 gold.', 'Move the outlaw to another tile with a number.', 'Then steal 1 card from a player with a city next to that tile.'] },
+    cavalry: { name: 'Cavalry', short: 'Move the outlaw. Take 2 gold and steal 1 card.',
+      full: ['Move the outlaw to another tile with a number.', 'Take 2 gold from the bank.', 'Then steal 1 card from a player with a city next to that tile.'] },
     engineer: { name: 'Engineer', short: 'Lay 2 rails for free.', full: ['Lay 2 rails at no cost.', 'They follow the usual rules: each one continues your own track or starts at one of your cities.'] },
     rightOfWay: { name: 'Right of Way', short: 'A train goes 5 spots for free.', full: ['One of your trains can go up to 5 spots this turn without coal.', 'You pay no gold for other players’ rails on the way.'] },
-    mineralRights: { name: 'Mineral Rights', short: 'Take 4 gold.', full: ['Take 4 gold from the bank.'] },
-    cattleDrive: { name: 'Cattle Drive', short: 'Take any 2 resource cards.', full: ['Take any 2 resource cards from the bank.', 'They can be the same or different, and you can use them right away.'] },
+    mineralRights: { name: 'Mineral Rights', short: 'Take any 2 resources.', full: ['Take 2 resource cards of your choice from the bank.', 'They can be the same or different, and you can use them right away.'] },
+    cattleDrive: { name: 'Cattle Drive', short: 'Give 1 cattle. Take 5 gold.', full: ['Give 1 cattle card to the bank.', 'Take 5 gold.'] },
     scout: { name: 'Scout', short: 'A settler goes 5 spots for free, or take 3 gold.', full: ['One of your settlers can go up to 5 spots this turn without grain.', 'Or take 3 gold.'] },
-    nativeSupport: { name: 'Native Support', short: 'Name a resource. Each player gives you 1.', full: ['Name 1 resource.', 'Every other player who has it gives you 1 card of it.'] },
+    nativeSupport: { name: 'Native Support', short: 'Choose the dice result instead of rolling.', full: ['Name the number you want instead of rolling the dice.', 'It counts as your roll.'] },
   };
   const ORDER = Object.keys(CARDS);
 

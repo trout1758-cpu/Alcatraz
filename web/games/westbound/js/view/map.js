@@ -177,6 +177,16 @@ export function buildMap(world, board, fx = null, high = true) {
   copies(GEO.groove, mat('#a8845a'), all.map((a) => ({ x: a.x, y: FRAME_H - 0.05, z: a.z })));
   for (const b of bodies.values()) copies(GEO.slab, [mat(TERRAIN[b.kind].side), b.soil, mat(TERRAIN[b.kind].side)], b.list, true);
 
+  // ---- the train tracks: a rail laid on one brings a second for free ----------------------------------
+  const ties = [], steel = [];
+  for (const id of BOARD.TRACKS) {
+    const e = G.edges[id], turn = edgeAngle(id), at = (across, along) => ({ x: e.x + Math.cos(turn) * across + Math.sin(turn) * along, z: e.y - Math.sin(turn) * across + Math.cos(turn) * along, turn });
+    for (let i = -3; i <= 3; i++) ties.push(Object.assign(at(0, i * 0.11), { y: FRAME_H - 0.032 }));
+    for (const x of [-0.05, 0.05]) steel.push(Object.assign(at(x, 0), { y: FRAME_H - 0.018 }));
+  }
+  copies(keep(new THREE.BoxGeometry(0.19, 0.02, 0.05)), mat('#5a3d28'), ties);
+  copies(keep(new THREE.BoxGeometry(0.02, 0.016, 0.8)), mat('#4c5058'), steel);
+
   // ---- number tokens ------------------------------------------------------------------------------
   const TOKEN_Y = TILE_H - 0.03;
   const flights = [];

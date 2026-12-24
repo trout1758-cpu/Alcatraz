@@ -220,8 +220,7 @@ function story(e, all) {
       overlay.banner(`${nameOf(e.seat)} plays ${RAILCARDS.CARDS[e.card].name}`, edgeOf(e.seat), entry(e.seat) && entry(e.seat).color);
       overlay.played(e.seat, RAILCARDS.html(e.card), ['cavalry', 'engineer', 'rightOfWay', 'scout'].includes(e.card));
       if (e.gains) floatAll({ [e.seat]: e.gains });
-      for (const k of e.from || []) { overlay.float(k, `− 1 ${RES_ICON[e.res]}`, 'loss'); }
-      if (e.from && e.from.length) overlay.float(e.seat, `+ ${e.from.length} ${RES_ICON[e.res]}`);
+      if (e.pays) overlay.float(e.seat, `− ${cardsText(e.pays)}`, 'loss');
       sfx.play('card');
       break;
     case 'discard': overlay.float(e.seat, `− ${e.n} cards`, 'loss'); break;
@@ -287,7 +286,7 @@ function draw() {
   // the camera leans toward whoever's turn it is (during a cutscene it goes there once the
   // scene hands it back)
   if (s.phase !== 'over') camera.setEdge(turnEdge());
-  const a = actor(), extra = s.phase === 'extra';
+  const a = actor(), extra = RULES.building(s);
   if (a !== null && `${a} ${extra}` !== lastActor) {
     lastActor = `${a} ${extra}`;
     const e = entry(a);
