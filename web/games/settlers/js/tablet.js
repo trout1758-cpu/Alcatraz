@@ -15,7 +15,7 @@ import { createCutscenes } from './view/cutscene.js';
 import { createRecap } from './view/recap.js';
 import { createSkies } from './view/skies.js';
 
-const { TABLE, RECAP, RULES, SEATS, PACK, BOARD, MUSIC, DEVCARDS, PROGRESSCARDS, CITIES, EXPLORERS } = window;
+const { TABLE, RECAP, RULES, SEATS, PACK, BOARD, MUSIC, DEVCARDS, PROGRESSCARDS, CITIES, PLAYBOOK, EXPLORERS } = window;
 const SAVE = 'settlers-save';
 const $ = (id) => document.getElementById(id);
 const sfx = createSfx();
@@ -27,6 +27,12 @@ const remember = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* 
 const SCREEN = 'hpp-settlers-screen', TV_TURN = 'hpp-settlers-tv-turn';
 let tv = recall(SCREEN) === 'tv';
 let tvTurn = recall(TV_TURN) !== 'off';
+
+// Settings > Settlers tutorial: the parts of the play-along tutorial switched on for the phones.
+// Each player can still switch their own on or off (js/tutor.js).
+const TUTOR = 'hpp-settlers-tutorial';
+let tutor = {};
+try { tutor = JSON.parse(recall(TUTOR)) || {}; } catch (e) { /* nothing kept yet */ }
 
 // ---- the 3D world ---------------------------------------------------------------------
 const world = createWorld($('world'));
@@ -144,7 +150,7 @@ function send(pad, msg) {
   ws.send(out);
 }
 
-const deps = { send, emit, tv: () => tv, now: () => Date.now(), seed: (Math.random() * 2 ** 32) >>> 0 };
+const deps = { send, emit, tv: () => tv, tutor: () => tutor, now: () => Date.now(), seed: (Math.random() * 2 ** 32) >>> 0 };
 let T = TABLE.create(deps);
 
 function actor() {
@@ -886,7 +892,7 @@ const TURNS = 'hpp-settlers-rotation';
 let turns = true;
 try { turns = localStorage.getItem(TURNS) !== 'off'; } catch (e) { /* private mode */ }
 camera.setTurns(turns);
-PACK.bar(document.body, { music: true, rules: $('rules'), settings: { title: 'Settlers', toggles: [{
+PACK.bar(document.body, { music: true, rules: $('rules'), settings: [{ title: 'Settlers', toggles: [{
   label: 'Playing on',
   choices: ['Tablet', 'TV'],
   value: tv ? 'TV' : 'Tablet',
@@ -915,7 +921,17 @@ PACK.bar(document.body, { music: true, rules: $('rules'), settings: { title: 'Se
   label: 'Day, night and weather',
   on: skyOn,
   set(on) { skyOn = on; remember(SKY, on ? 'on' : 'off'); schedule(); },
-}] } });
+}] }, {
+  title: 'Settlers tutorial',
+  note: 'Shows players what to do on their own phones, step by step, as each part comes up. Pick the parts to explain. Players can change it for themselves behind the ? on their phone.',
+  columns: true,
+  all: 'Everything',
+  toggles: PLAYBOOK.parts.map((p) => ({
+    label: p.name,
+    on: !!tutor[p.id],
+    set(on) { tutor = Object.assign({}, tutor, { [p.id]: on }); remember(TUTOR, JSON.stringify(tutor)); T.refresh(); },
+  })),
+}] });
 MUSIC.play('lobby');
 drawLobby();
 offerResume();

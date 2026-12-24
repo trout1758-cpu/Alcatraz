@@ -15,7 +15,10 @@
 //                       always last, so it sits in the same place everywhere.
 //                       opts.settings: the game's own switches, at the top of Settings:
 //                       { title, toggles: [{ label, on, set(on) }] }, or for a pick
-//                       of a few words { label, choices, value, set(choice) }
+//                       of a few words { label, choices, value, set(choice) }.
+//                       A list of these makes several sections. A section may also
+//                       have a note under its title, columns: true for two columns of
+//                       switches, and all: a label for a switch that flips them all
 //   PACK.seats(list, o) a lobby's seat list, the same in every game: a crown on the
 //                       host, (reconnecting), open seats, and a Remove button per seat
 //   PACK.lobbyHint(o)   the line under Start, worded the same in every game
@@ -79,7 +82,7 @@
     b.lastChild.textContent = label;
     return b;
   }
-  let gameSettings = null;
+  let gameSettings = [];
   PACK.bar = (parent = document.body, opts = {}) => {
     const bar = document.createElement('div');
     bar.className = 'pack-bar';
@@ -104,7 +107,7 @@
       show();
       bar.appendChild(mus);
     }
-    gameSettings = opts.settings || null;
+    gameSettings = [].concat(opts.settings || []);
     const set = pill('pack-open-settings', 'settings', 'Settings');
     set.addEventListener('click', () => PACK.openSettings());
     bar.appendChild(set);
@@ -327,12 +330,26 @@
           <button class="pack-btn" id="pack-close">Close</button>
         </div>
       </div>`;
-    if (gameSettings) {
+    let last = $('h2', el);
+    for (const group of gameSettings) {
       const sec = document.createElement('section');
       const h = document.createElement('h3');
-      h.textContent = gameSettings.title;
+      h.textContent = group.title;
       sec.appendChild(h);
-      for (const t of gameSettings.toggles) {
+      if (group.note) sec.appendChild(Object.assign(document.createElement('p'), { className: 'pack-small', textContent: group.note }));
+      const boxes = [];
+      const place = group.columns ? sec.appendChild(Object.assign(document.createElement('div'), { className: 'pack-columns' })) : sec;
+      let every = null;
+      const showAll = () => { if (every) every.checked = boxes.every((b) => b.checked); };
+      if (group.all) {
+        const label = document.createElement('label');
+        label.className = 'pack-toggle';
+        every = Object.assign(document.createElement('input'), { type: 'checkbox' });
+        every.addEventListener('change', () => { const yes = every.checked; for (const b of boxes) if (b.checked !== yes) b.click(); });
+        label.append(every, ` ${group.all}`);
+        place.before(label);
+      }
+      for (const t of group.toggles) {
         if (t.choices) {
           const row = document.createElement('div');
           row.className = 'pack-choice';
@@ -362,11 +379,14 @@
         const box = document.createElement('input');
         box.type = 'checkbox';
         box.checked = t.on;
-        box.addEventListener('change', () => t.set(box.checked));
+        box.addEventListener('change', () => { t.set(box.checked); showAll(); });
+        boxes.push(box);
         label.append(box, ` ${t.label}`);
-        sec.appendChild(label);
+        place.appendChild(label);
       }
-      $('h2', el).after(sec);
+      showAll();
+      last.after(sec);
+      last = sec;
     }
     document.body.appendChild(el);
     el.addEventListener('click', (e) => { if (e.target === el) closeSettings(); });
@@ -420,7 +440,8 @@
     $('#pack-settings').classList.remove('hidden');
     syncSound();
     refreshVersion();
-    $(app ? '#pack-check' : '#pack-full').focus();
+    // a game's own switches come first, so the sheet opens at its top
+    (gameSettings.length ? targets()[0] : $(app ? '#pack-check' : '#pack-full')).focus();
   };
 
   function closeSettings() {

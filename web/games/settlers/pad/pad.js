@@ -2,7 +2,8 @@
 // this page never shows a map. Pieces are placed by tapping the tablet, then Confirm here; with
 // the board on a TV (m.tv) this phone is a touchpad that moves the view and the pieces (touch.js).
 // The resource cards always stay across the top; only the middle of the screen changes.
-// Nothing on the phone explains the tablet or sends people to it (Nathan's wish).
+// Nothing on the phone explains the tablet or sends people to it (Nathan's wish). The ? at the top
+// opens the playbook, and the play-along tutorial shows only to players who want it (book.js).
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -36,6 +37,7 @@
     victim: null,     // steal: who
     fishUse: null,    // the fish sheet: 'steal', 'bank' or 'deck' while picking who or what
     looking: false,   // on a TV: the touchpad moves the view, not the piece
+    screen: null,     // which of the page's screens is up
     later: null,      // an offer put aside with Back, to look at something else first: its id
   };
 
@@ -104,6 +106,8 @@
   function show(name) {
     for (const s of ['join', 'wait', 'ask', 'watch', 'msg', 'game']) $(s).classList.toggle('hidden', s !== name);
     if (name !== 'game') { $('skip').classList.add('hidden'); $('touch').classList.add('hidden'); $('body').classList.remove('touching'); S.looking = false; $('tray').classList.add('hidden'); closeViewer(); }
+    S.screen = name;
+    if (name !== 'game') BK.draw();
   }
   function showMsg(title, text) {
     $('msg-title').textContent = title;
@@ -237,6 +241,7 @@
     drawHand(v);
     drawMiddle(v);
     drawViewer(v);
+    BK.draw();
   }
   // the pieces' pictures: fetched once, as soon as this phone has a color, and kept in the page.
   // From then on they show even while the tablet is away; one that fails is tried again until it comes.
@@ -249,7 +254,7 @@
   function fetchPic(f, wait) {
     fetch(f).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then((b) => {
       pics[f] = URL.createObjectURL(b);
-      if (S.m && S.m.t === 'state') draw();
+      if (S.m && S.m.t === 'state') draw(); else BK.draw();
     }).catch(() => setTimeout(() => fetchPic(f, Math.min(wait * 1.5, 8000)), wait));
   }
   const m = () => S.m;
@@ -344,6 +349,18 @@
     chips: (cost, hand) => costChips(cost, hand), resourceRow: (...a) => resourceRow(...a), steppers: (...a) => steppers(...a), pips: (n) => pips(n),
   });
 
+  // ---- the playbook and the tutorial: book.js draws them ----------------------------------------
+  const BK = BOOK.create({
+    message: () => (['wait', 'game'].includes(S.screen) ? S.m : null), fill, nav: (t) => nav(t), chips: (cost) => `<span class="cost">${costChips(cost, cost)}</span>`,
+    sheet: () => (S.view ? 'card' : trading(S.m.view) ? 'trade' : S.sheet),
+    offer: (v) => { const o = TRADE.incoming(v); return !!o && !o.answers[v.seat]; },
+    // (a page about an expansion that isn't being played needs pictures nobody has fetched yet)
+    art: (id) => {
+      const color = S.m && S.m.you ? S.m.you.color : '#2f6fd6', f = BUILDART.DRAWN[id] ? null : BUILDART.file(id, color);
+      if (f && !asked.has(f)) { asked.add(f); fetchPic(f, 1000); }
+      return BUILDART.html(id, color, pics);
+    },
+  });
   const VP = VOYAGEPAD.create({ nav: (t) => nav(t), art: (id) => BUILDART.html(id, m().you.color, pics), chips: (cost, hand) => (cost ? costChips(cost, hand) : '') });
 
   // ---- the action tiles --------------------------------------------------------------
@@ -725,12 +742,19 @@
     S.view = { card, fresh, pick: null, reveal: !!reveal };
     viewKey = footKey = null;
     drawViewer(S.m.view);
+    BK.draw();
     const el = $('viewer-card').firstElementChild;
     if (!from || !el || !el.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const a = from.getBoundingClientRect(), b = el.getBoundingClientRect();
     el.animate([{ transform: `translate(${a.left + a.width / 2 - b.left - b.width / 2}px, ${a.top + a.height / 2 - b.top - b.height / 2}px) scale(${a.width / b.width})` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2, .8, .3, 1)' });
   }
-  function closeViewer() { S.view = null; viewKey = footKey = null; $('viewer').classList.add('hidden'); }
+  function closeViewer() {
+    if (!S.view) return;
+    S.view = null;
+    viewKey = footKey = null;
+    $('viewer').classList.add('hidden');
+    BK.draw();
+  }
 
   function drawViewer(v) {
     if (!S.view) return;

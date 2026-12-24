@@ -1528,7 +1528,7 @@
     return { ok: true, events: out };
   }
 
-  const RULES = { RES, KINDS, CK, CITIES, EX, EXPLORERS, BANK, WIN, PIECES, COST, DECK, EXPANSIONS, SEA, FISH_COST, FIGHT, COINS, RAID, HARBOR, GOAL, winFor, winAt, newGame, apply, spots, setupSeat, setupPiece, setupRoads, robberSpots, moveSpots, moveTargets, overrun, harborPoints, actor, acting, rates, roadLength, longestPath, score, view, badges };
+  const RULES = { RES, KINDS, CK, CITIES, EX, EXPLORERS, BANK, WIN, PIECES, COST, DECK, MORE_CARDS: FIVE_SIX.deck, EXPANSIONS, SEA, FISH_COST, FIGHT, COINS, RAID, HARBOR, GOAL, winFor, winAt, newGame, apply, spots, setupSeat, setupPiece, setupRoads, robberSpots, moveSpots, moveTargets, overrun, harborPoints, actor, acting, rates, roadLength, longestPath, score, view, badges };
   if (typeof module === 'object' && module.exports) module.exports = RULES;
   else root.RULES = RULES;
 })(this);

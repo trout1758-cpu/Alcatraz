@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="cities.css">
 <link rel="stylesheet" href="voyage.css">
 <link rel="stylesheet" href="touch.css">
+<link rel="stylesheet" href="book.css">
 </head>
 <body>
 
@@ -35,6 +36,7 @@
     <button type="submit" class="small">Change name</button>
   </form>
   <ol id="wait-seats" class="seats"></ol>
+  <button id="wait-tutor" class="bk-switch" role="switch" aria-checked="false"></button>
   <p id="wait-text" class="lead"></p>
   <button id="wait-start" class="big hidden">Start</button>
 </section>
@@ -68,6 +70,8 @@
   <!-- the resource cards stay here whatever the middle of the screen shows -->
   <div id="hand" class="hand"></div>
   <div id="goods" class="goods"></div>
+  <!-- the play-along tutorial: one step at a time (book.js) -->
+  <div id="coach" class="coach hidden"></div>
   <div id="body" class="body">
     <div id="mid" class="mid">
       <div id="panel" class="panel"></div>
@@ -93,6 +97,8 @@
   </div>
 </section>
 
+<button id="help" class="help" aria-label="Playbook" aria-expanded="false"><span></span></button>
+<div id="book" class="book hidden" role="dialog" aria-label="Playbook"><div id="book-page"></div><div id="book-foot"></div></div>
 <button id="skip" class="skip hidden">Skip</button>
 <div id="offline" class="offline hidden">Reconnecting…</div>
 <div id="toast" class="toast"></div>
@@ -105,11 +111,19 @@
 <script src="../js/devcards.js"></script>
 <script src="../js/progresscards.js"></script>
 <script src="../js/buildart.js"></script>
+<script src="../js/playbook.js"></script>
+<script src="../js/playbook/base.js"></script>
+<script src="../js/playbook/islands.js"></script>
+<script src="../js/playbook/traders.js"></script>
+<script src="../js/playbook/cities.js"></script>
+<script src="../js/playbook/explorers.js"></script>
+<script src="../js/tutor.js"></script>
 <script src="../js/rig.js"></script>
 <script src="touch.js"></script>
 <script src="trade.js"></script>
 <script src="cities.js"></script>
 <script src="voyage.js"></script>
+<script src="book.js"></script>
 <script src="pad.js"></script>
 </body>
 </html>
