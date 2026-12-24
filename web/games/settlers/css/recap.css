@@ -1,0 +1,80 @@
+/* Settlers — the recap after the win. Laid out at one size (1180 x 690); tablet.js scales the
+   whole card to the screen, and can turn it round to face the other side of the table. */
+body.recap #hud { visibility: hidden; }
+.card.recap {
+  width: 1180px; height: 690px; max-height: none; padding: 20px 30px; overflow: hidden; display: flex; flex-direction: column; background: #1a2133f2;
+  top: calc(50% + 28px); transform: translate(-50%, -50%) rotate(var(--turn, 0deg)) scale(var(--fit, 1)); transition: transform .6s ease;
+}
+.recap header { display: flex; align-items: center; justify-content: space-between; height: 48px; }
+.recap #win-title { font-size: 38px; margin: 0; white-space: nowrap; }
+.recap h3 { font: 700 17px/1.2 Rubik, sans-serif; color: var(--pk-ink); margin: 0 0 8px; }
+.recap h3 small { font: 500 14px Rubik, sans-serif; color: var(--pk-dim); margin-left: 6px; }
+.rc-flip { font: 600 15px/1 Rubik, sans-serif; color: var(--pk-ink); background: #0f1424b8; border: 0; border-radius: 999px; padding: 12px 18px; cursor: pointer; box-shadow: inset 0 0 0 2px #ffffff26; }
+.rc-flip:focus-visible { outline: 4px solid var(--pk-lamp); outline-offset: 3px; }
+body.tv .rc-flip { display: none; }
+
+.rc-points { height: 268px; }
+.rc-points svg { display: block; width: 1120px; height: 268px; font: 500 14px Rubik, sans-serif; }
+.rc-points text { fill: var(--pk-dim); }
+.rc-grid { stroke: #ffffff14; }
+.rc-goal { stroke: var(--pk-lamp); stroke-dasharray: 5 6; opacity: .7; }
+.rc-points .rc-goal-n { fill: var(--pk-lamp); font-weight: 700; }
+.rc-line { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.rc-line.first { stroke-width: 4; }
+.rc-lead { fill: none; stroke-width: 1.5; opacity: .5; }
+.rc-points .rc-score { font: 400 24px Bungee, Rubik, sans-serif; fill: var(--pk-ink); }
+.rc-points .rc-name { font: 700 19px Rubik, sans-serif; fill: var(--pk-ink); }
+.rc-points .rc-vp { font: 500 13px Rubik, sans-serif; fill: var(--pk-dim); }
+
+.rc-low { flex: 1; min-height: 0; display: grid; grid-template-columns: 290px 280px 1fr; gap: 30px; margin-top: 14px; }
+.rc-low > div { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.rc-rolls { flex: 1; display: flex; gap: 5px; }
+.rc-col { flex: 1; display: flex; flex-direction: column; text-align: center; }
+.rc-well { flex: 1; position: relative; margin-top: 20px; }
+.rc-bar { position: absolute; left: 0; right: 0; bottom: 0; background: #6f86b3; border-radius: 4px 4px 0 0; transform-origin: bottom; }
+.rc-well .rc-n { position: absolute; left: 0; right: 0; margin-bottom: 3px; font: 600 13px/1.2 Rubik, sans-serif; color: var(--pk-dim); }
+.rc-usual { position: absolute; left: -2px; right: -2px; height: 2px; margin-bottom: -1px; background: #ffffffb0; box-shadow: 0 0 0 1px #1a2133; }
+.rc-sum { font: 700 15px/1.5 Rubik, sans-serif; color: var(--pk-ink); border-top: 1px solid #ffffff30; }
+.rc-col.most .rc-bar { background: var(--pk-lamp); }
+.rc-col.most .rc-n { color: var(--pk-lamp); }
+.rc-key { display: inline-block; width: 16px; height: 2px; background: #ffffffb0; vertical-align: middle; margin-right: 5px; }
+
+.rc-stolen { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; }
+.rc-row { display: grid; grid-template-columns: 104px 1fr 22px; gap: 10px; align-items: center; font-weight: 600; font-size: 15px; }
+.rc-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-took { display: flex; height: 16px; transform-origin: left; }
+.rc-took i { box-sizing: border-box; border-right: 2px solid #1a2133; }
+.rc-took i:last-child { border-radius: 0 4px 4px 0; border-right: 0; }
+.rc-row .rc-n { text-align: right; font-variant-numeric: tabular-nums; }
+
+.rc-awards { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 10px; }
+.rc-awards.six { grid-template-columns: 1fr 1fr 1fr; }
+/* the same painted plaque as the cutscenes' captions, with the player's color down its side */
+.rc-award {
+  min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; padding: 6px 12px 6px 20px; border-radius: 10px; color: #2e2216; position: relative;
+  background: linear-gradient(180deg, #f6ecd6, #e6d6b6); box-shadow: inset 0 0 0 2px #8a6a4466, 0 3px 0 #a98d63;
+}
+.rc-award::before { content: ''; position: absolute; left: 7px; top: 9px; bottom: 9px; width: 6px; border-radius: 3px; background: var(--seat); box-shadow: inset 0 0 0 1px #0004; }
+.rc-title { font: 400 17px/1.1 Bungee, Rubik, sans-serif; color: #3a2817; }
+.rc-to { font-weight: 700; font-size: 16px; line-height: 1.3; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-text { font-size: 14px; line-height: 1.2; color: #5b452c; }
+.six .rc-title { font-size: 14px; }
+.six .rc-to { font-size: 15px; }
+.six .rc-text { font-size: 13px; }
+
+.recap .pack-end-buttons { margin-top: 14px; }
+.recap .pack-big { font-size: 18px; padding: .7em 1.3em; }
+
+/* it plays in: the lines run, the names land, the bars grow, then the awards one by one */
+.rc-lines { animation: rc-run 2.4s .3s cubic-bezier(.4, 0, .5, 1) both; }
+@keyframes rc-run { from { clip-path: inset(-10px 100% -10px 0); } to { clip-path: inset(-10px -10px -10px 0); } }
+.rc-ends { animation: rc-in .5s 2.6s both; }
+.rc-bar { animation: rc-up .7s 3s cubic-bezier(.2, 1, .4, 1) both; }
+.rc-took { animation: rc-out .7s 3.4s cubic-bezier(.2, 1, .4, 1) both; }
+.rc-well .rc-n { animation: rc-in .4s 3.6s both; }
+.rc-award { animation: rc-pop .5s cubic-bezier(.2, 1.35, .4, 1) both; }
+@keyframes rc-in { from { opacity: 0; } }
+@keyframes rc-up { from { transform: scaleY(0); } }
+@keyframes rc-out { from { transform: scaleX(0); } }
+@keyframes rc-pop { from { opacity: 0; transform: scale(.7); } }
+@media (prefers-reduced-motion: reduce) { .rc-lines, .rc-ends, .rc-bar, .rc-took, .rc-well .rc-n, .rc-award { animation: none; } }
