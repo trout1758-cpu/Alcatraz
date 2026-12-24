@@ -73,7 +73,7 @@ Expansions stack: each one should work with the others ticked, the bigger island
 - Two views: the **eagle's eye** from straight above, and the **tilted** one. **Double-tap** the board to go from one to the other; nothing else switches them. The middle of the screen and the zoom stay the same, or go to the closest the other view allows.
 - The same gestures work in both. **One finger** pulls the board round (in the tilted view, dragging toward or away from the player also looks more from above or lower down). **Two fingers** pull the board along, and spreading or closing them zooms. The eagle's eye zooms in to about 2.5 tiles across the short side of the screen. The tilted view zooms in until less than a tile fills it; that close, it can't lean quite as low, or the camera would be inside a mountain.
 - **Settings > Board rotation** (in the lobby or mid-game, remembered on the tablet). Off: the board straightens and can't be turned or tilted by hand in either view, one finger pans, and two fingers only zoom. Double tap and the glide to the next player work as before.
-- **Settings > Graphics quality** (in the lobby or mid-game, remembered on the tablet). High: the detailed tiles. Low: the first, simple ones (`js/view/classic.js`). A game in progress is redrawn on the spot, or as soon as a cutscene or the dice are done.
+- **Settings > Graphics quality** (in the lobby or mid-game, remembered on the tablet). High: the detailed tiles. Low: the first, simple ones (`js/view/classic.js`). The cards follow it too, on the tablet and on every phone: painted pictures on High, the flat drawings and icons on Low. A game in progress is redrawn on the spot, or as soon as a cutscene or the dice are done.
 - In the tilted view, "down" is always the screen edge where the badge of the player **whose turn it is** sits, however the board is turned. When the turn moves to another edge, the camera glides straight to that player's view in one movement, keeping its middle and zoom (to the opposite edge, that's straight over the board). Same edge, or eagle's eye view: it stays put. Someone else acting for a moment (a discard, the building window) doesn't move it.
 - Cutscenes are filmed for the player whose turn it is, too.
 - How it works (`js/rig.js`): a view is a middle point, a distance, a `spin` (how the board lies on the screen) and a `tilt` toward a screen edge. Turns only change the tilt, gestures only change the rest.
@@ -130,6 +130,7 @@ web/games/settlers/
   js/cities.js                 Cities & Knights' rules, added to rules.js by install()
   js/progresscards.js          the progress cards' art and words
   js/devcards.js, css/devcards.css   the development cards' art, words and look (phone and tablet)
+  js/cardart.js, css/cardart.css, cards/   the cards' painted pictures (Graphics quality: High)
   js/buildart.js               the pictures on the phone's action tiles and Build screen
   js/view/                     three.js island, pieces, camera, dice, overlay, sounds
   js/view/models.js            plants scenery made in Blender: one draw per model per tile, swaying on the graphics chip; settle() makes the ground swell up to meet the hills
@@ -159,5 +160,7 @@ After changing a piece's model, its texture or the player colors, run `node tool
 All the tiles' scenery is modelled by script in Blender. After changing `forest.py`, `mountains.py`, `hills.py`, `fields.py`, `pasture.py`, `desert.py`, `gold.py` or `lake.py` in `tools/settlers/scenery/`, run `pip install bpy` once and then that script with Python to rebuild its models. `kit.py` beside it holds the shared parts (shapes, painting with baked soft shadow, export) for the next tiles.
 
 Each kind of tile comes in four versions (`version` in `scenery()`, `island.js`): the pines, the leafy wood, the wood being felled and so on. A board deals them out so that no version comes up again before the others have, turns each tile its own way, and scatters its small things afresh.
+
+The cards' pictures (`cards/*.jpg`) are photographs of small scenes, built by script in Blender from the island's own models plus wooden figures and props. `tools/settlers/cards/` has `stage.py` (materials, shapes, light, camera), `props.py` (figures, goods, buildings) and `scenes.py` (one function to a card). `python3 render.py <card>` there remakes one, `--draft <folder> <card>` makes a quick small one to look at. A new card needs a scene, its `jpg` and its flat drawing for Low; `test/settlers/cardart.test.js` checks that the picture is there.
 
 Run the tests with `node --test test/*/*.test.js`.

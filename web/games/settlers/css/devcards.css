@@ -8,7 +8,7 @@
   box-shadow: inset 0 0 0 1px #fffaf0, 0 calc(var(--w) * .04) calc(var(--w) * .1) #0007;
 }
 .dc-in { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; overflow: hidden; border: max(1.5px, calc(var(--w) * .009)) solid var(--tone); border-radius: calc(var(--w) * .045); }
-.dc-art { display: block; width: 100%; height: 54%; flex: none; }
+.dc-art { display: block; width: 100%; height: 54%; flex: none; object-fit: cover; }
 .dc-name { flex: none; background: var(--tone); color: #fff6e0; font: 400 calc(var(--w) * .088)/1 Bungee, Rubik, sans-serif; padding: calc(var(--w) * .035) 0 calc(var(--w) * .03); white-space: nowrap; }
 .dc-text { flex: 1; display: grid; align-content: center; gap: calc(var(--w) * .025); padding: 0 calc(var(--w) * .045); font: 600 calc(var(--w) * .088)/1.22 Rubik, system-ui, sans-serif; }
 .dc-text p { margin: 0; color: inherit; text-wrap: balance; }

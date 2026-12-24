@@ -1,0 +1,29 @@
+/* Settlers — the resource and commodity cards with their painted pictures (js/cardart.js puts
+   body.card-pics on once they're all here; without it the cards are flat, with an icon). The
+   cream edge is the development cards' own. */
+.card-pics .res-wood { --pic: var(--pic-wood); --deep: 18 51 15; }
+.card-pics .res-brick { --pic: var(--pic-brick); --deep: 74 26 12; }
+.card-pics .res-wool { --pic: var(--pic-wool); --deep: 33 68 12; }
+.card-pics .res-grain { --pic: var(--pic-grain); --deep: 85 53 4; }
+.card-pics .res-ore { --pic: var(--pic-ore); --deep: 29 39 53; }
+.card-pics .res-paper { --pic: var(--pic-paper); --deep: 53 36 14; }
+.card-pics .res-cloth { --pic: var(--pic-cloth); --deep: 69 16 42; }
+.card-pics .res-coin { --pic: var(--pic-coin); --deep: 72 36 6; }
+.card-pics :is(.card, .tt-card, .tt-want, .pick)[class*="res-"] {
+  /* the picture sits a little high, clear of what's written under it */
+  background: linear-gradient(#0000 40%, rgb(var(--deep) / .8) 72%, rgb(var(--deep)) 87%), var(--pic) 50% -13px / cover no-repeat, rgb(var(--deep));
+  box-shadow: inset 0 0 0 2.5px #f4ecd8, 0 6px 14px #0006;
+}
+.card-pics :is(.card, .tt-card, .tt-want, .pick)[class*="res-"] .ic { display: none; }
+
+/* the number and the name along the bottom, the picture above them */
+.card-pics .hand > .card { align-content: end; padding-bottom: 7px; }
+.card-pics .card[class*="res-"] b { text-shadow: 0 2px 0 rgb(var(--deep)), 0 0 8px rgb(var(--deep)); }
+.card-pics .card[class*="res-"] small { opacity: 1; text-shadow: 0 1px 3px rgb(var(--deep)), 0 0 6px rgb(var(--deep)); }
+.card-pics .tt-card[class*="res-"] { justify-content: flex-end; padding-bottom: 8px; }
+/* nothing written on these: the whole picture */
+.card-pics .tt-want[class*="res-"], .card-pics .tt-card[class*="res-"]:not(:has(b)) { background: var(--pic) 50% 38% / cover; }
+.card-pics .pick[class*="res-"] { min-height: 74px; align-content: end; padding-bottom: 6px; }
+
+/* the commodities are low and wide: the picture on the left, the words on the right */
+.card-pics .coms .card { justify-content: flex-end; padding-right: 12px; background: linear-gradient(90deg, #0000 20%, rgb(var(--deep)) 54%), var(--pic) 0 42% / 54% auto no-repeat, rgb(var(--deep)); }

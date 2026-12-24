@@ -3,8 +3,10 @@
 // their look. A card's size is one CSS variable, --w, so the same card works at any size.
 (function (root) {
   'use strict';
+  const PICS = root.CARDART || require('./cardart.js');
 
-  // ---- the pictures: flat, layered shapes like the game's shelf cover --------------------
+  // ---- the flat drawings, for Graphics quality: Low (High has the pictures of cardart.js) --
+  // layered shapes like the game's shelf cover
   // (no gradients or ids, so many copies can sit on one page)
   const pine = (x, y, s, a = '#2f6b34', b = '#3f8a45') => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M-2 0h4v6h-4z" fill="#5b3a1e"/><path d="M0-30 10-12H5L13 1H-13L-5-12h-5z" fill="${a}"/><path d="M0-30-10-12h5L-13 1H0z" fill="${b}"/></g>`;
   const house = (x, y, s, wall = '#f0dfbd', roof = '#c4472f') => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M-12-12H4V4h-16z" fill="${wall}"/><path d="M4-12 10-20 16-12V4H4z" fill="#d6bf95"/><path d="M-15-11-8-22H10L4-11z" fill="${roof}"/><path d="M10-22 19-10 16-9 10-17 4-9z" fill="#9c3423"/><path d="M-7-5h5v9h-5z" fill="#6b4423"/><path d="M8-6h4v5H8z" fill="#ffcf6b"/></g>`;
@@ -116,17 +118,18 @@
   const back = () => `<svg class="dc-back" viewBox="0 0 100 142" aria-hidden="true">${BACK}</svg>`;
 
   // a card's HTML from its parts, for this deck and for the progress cards (js/progresscards.js).
-  // text: a list of sentences. o: { full: the whole rules text, fresh: bought this turn, n: how many }
-  function face(cls, art, name, text, o = {}) {
+  // pic: its picture's name in cardart.js. text: a list of sentences. o: { full: the whole rules text, fresh: bought this turn, n: how many }
+  function face(cls, pic, art, name, text, o = {}) {
+    const url = PICS.url(pic);
     return `<span class="dc ${cls}${o.full ? ' dc-full' : ''}"><span class="dc-in">` +
-      `<svg class="dc-art" viewBox="0 0 200 140" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${art}</svg>` +
+      (url ? `<img class="dc-art" src="${url}" alt="" draggable="false">` : `<svg class="dc-art" viewBox="0 0 200 140" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${art}</svg>`) +
       `<span class="dc-name">${name}</span><span class="dc-text">${text.map((t) => `<p>${t}</p>`).join('')}</span></span>` +
       `${o.fresh ? '<span class="dc-new">New</span>' : ''}${o.n > 1 ? `<span class="dc-n">×${o.n}</span>` : ''}</span>`;
   }
   // one card's HTML. o: as above, and seafarers
   function html(card, o = {}) {
     const c = CARDS[card];
-    return face(`dc-${card}`, ART[card], c.name, o.full ? c.full(o) : [c.short(o)], o);
+    return face(`dc-${card}`, card, ART[card], c.name, o.full ? c.full(o) : [c.short(o)], o);
   }
 
   // a hand as stacks of the same card: the ones bought this turn first, since they can't be played yet

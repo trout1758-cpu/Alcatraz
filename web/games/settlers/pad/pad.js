@@ -12,7 +12,7 @@
   const ALL = RES.concat(COM);
   const ICON = { wood: '🌲', brick: '🧱', wool: '🐑', grain: '🌾', ore: '⛰️', paper: '📜', cloth: '🧵', coin: '💰' };
   const RES_NAME = { wood: 'Wood', brick: 'Brick', wool: 'Wool', grain: 'Grain', ore: 'Ore', paper: 'Paper', cloth: 'Cloth', coin: 'Coin' };
-  const DEV = window.DEVCARDS, PROG = window.PROGRESSCARDS, BUILDART = window.BUILDART;
+  const PICS = window.CARDART, DEV = window.DEVCARDS, PROG = window.PROGRESSCARDS, BUILDART = window.BUILDART;
   const PIECE = { road: 'road', settlement: 'settlement', city: 'city', robber: 'robber', ship: 'ship', bridge: 'bridge', camel: 'camel' };
   // what fish buy: name and what happens
   const FISH = {
@@ -93,6 +93,7 @@
     if (m.t === 'oops') { toast(m.why); if (thrown) resetDice(); return; }
     if (m.t === 'ask') { showAsk(m.choices || []); return; }
     if (m.t === 'watch') { show('watch'); return; }
+    if (m.t === 'lobby' || m.t === 'state') cardPics(m);
     if (m.t === 'lobby') { S.m = m; S.sheet = null; closeViewer(); drawLobby(); return; }
     if (m.t === 'snap') { buzz(8); return; }
     if (m.t === 'cine') { $('skip').classList.toggle('hidden', !m.on); return; }
@@ -252,6 +253,12 @@
       if (S.m && S.m.t === 'state') draw();
     }).catch(() => setTimeout(() => fetchPic(f, Math.min(wait * 1.5, 8000)), wait));
   }
+  // the cards' pictures, the same way (js/cardart.js): the tablet says whether to use them
+  function cardPics(msg) {
+    if (PICS.setFine(msg.fine !== false)) viewKey = null;
+    PICS.load('../cards/', PICS.GOODS.concat(msg.view && msg.view.cities ? PROG.ORDER : DEV.ORDER));
+  }
+  PICS.onChange((name) => { if (S.view && S.view.card === name) viewKey = null; if (S.m && S.m.t === 'state') draw(); });
   const m = () => S.m;
   // put HTML in a place only when it changed, so pictures don't blink and scrolling stays put
   function fill(el, html) { if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; } }

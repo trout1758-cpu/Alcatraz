@@ -6,6 +6,7 @@
 //
 // deps.tv(): is the game on a TV? Then phones aim the pieces themselves (view/remote.js) and
 // place() puts one down, with no tap on the board and no Confirm.
+// deps.fine(): is Graphics quality High? The phones then show the cards' pictures (cardart.js).
 //
 // Phones send { t: 'hb' | 'name' | 'claim' | 'want' | 'confirm' | 'cancel' | 'throw' | 'act' }.
 // A placement (a setup piece, a build, the robber) is "pending": its spots glow
@@ -67,6 +68,7 @@
 
     const now = () => deps.now();
     const onTv = () => !!(deps.tv && deps.tv());
+    const fine = () => !deps.fine || deps.fine();
     const entry = (seat) => SEATS.bySeat(T.seats, seat);
     // a phone can be on two connections for a moment (a new one before the old one drops)
     const padsOfSeat = (seat) => {
@@ -162,7 +164,7 @@
       return people.length ? people[0].seat : null;
     };
     function sendLobby(pad, seat) {
-      deps.send(pad, { t: 'lobby', you: you(seat), seats: names(), canStart: canStart(), host: seat === hostSeat(), least: MIN, most: most(), tv: onTv() });
+      deps.send(pad, { t: 'lobby', you: you(seat), seats: names(), canStart: canStart(), host: seat === hostSeat(), least: MIN, most: most(), tv: onTv(), fine: fine() });
     }
     const secondIsCity = () => T.state.phase === 'setup' && T.state.expansions.cities && T.state.setup.index >= T.state.seats.length;
     T.setupPiece = () => (secondIsCity() ? 'city' : 'settlement');
@@ -179,10 +181,10 @@
       }
       // while the dice are still tumbling on the tablet, phones keep the hand they had
       if (T.veil && T.veil.before.has(seat)) {
-        deps.send(pad, { t: 'state', view: T.veil.before.get(seat), you: you(seat), names: names(), pending: null, rolling: true, tv: onTv() });
+        deps.send(pad, { t: 'state', view: T.veil.before.get(seat), you: you(seat), names: names(), pending: null, rolling: true, tv: onTv(), fine: fine() });
         return;
       }
-      deps.send(pad, { t: 'state', view: RULES.view(T.state, seat), you: you(seat), names: names(), pending: p, tv: onTv() });
+      deps.send(pad, { t: 'state', view: RULES.view(T.state, seat), you: you(seat), names: names(), pending: p, tv: onTv(), fine: fine() });
     }
     function sendTo(pad) {
       const seat = seatOfPad(pad);

@@ -15,7 +15,7 @@ import { createCutscenes } from './view/cutscene.js';
 import { createRecap } from './view/recap.js';
 import { createSkies } from './view/skies.js';
 
-const { TABLE, RECAP, RULES, SEATS, PACK, BOARD, MUSIC, DEVCARDS, PROGRESSCARDS, CITIES } = window;
+const { TABLE, RECAP, RULES, SEATS, PACK, BOARD, MUSIC, CARDART, DEVCARDS, PROGRESSCARDS, CITIES } = window;
 const SAVE = 'settlers-save';
 const $ = (id) => document.getElementById(id);
 const sfx = createSfx();
@@ -47,6 +47,12 @@ const dice = createDice(world);
 const LOOKS = 'hpp-settlers-graphics';
 let fine = true;
 try { fine = localStorage.getItem(LOOKS) !== 'low'; } catch (e) { /* private mode */ }
+
+// the cards' pictures go with it, here and on the phones
+CARDART.setFine(fine);
+CARDART.onChange((name) => cards.repaint(name));
+const cardPics = () => CARDART.load('cards/', [...CARDART.GOODS, ...DEVCARDS.ORDER, ...PROGRESSCARDS.ORDER]);
+cardPics();
 
 // Settings > Day, night and weather: the light and the sky change as the turns go by
 const SKY = 'hpp-settlers-skies';
@@ -143,7 +149,7 @@ function send(pad, msg) {
   ws.send(out);
 }
 
-const deps = { send, emit, tv: () => tv, now: () => Date.now(), seed: (Math.random() * 2 ** 32) >>> 0 };
+const deps = { send, emit, tv: () => tv, fine: () => fine, now: () => Date.now(), seed: (Math.random() * 2 ** 32) >>> 0 };
 let T = TABLE.create(deps);
 
 function actor() {
@@ -856,6 +862,10 @@ PACK.bar(document.body, { music: true, rules: $('rules'), settings: { title: 'Se
   set(v) {
     fine = v === 'High';
     try { localStorage.setItem(LOOKS, fine ? 'high' : 'low'); } catch (e) { /* private mode */ }
+    CARDART.setFine(fine);
+    cardPics();
+    for (const g of CARDART.GOODS) cards.repaint(g);
+    T.refresh();
     relook();
   },
 }, {

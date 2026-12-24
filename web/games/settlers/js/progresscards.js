@@ -254,7 +254,7 @@
   // o: { full, n: how many, seafarers }
   function html(card, o = {}) {
     const c = CARDS[card];
-    return face(`dc-prog dc-${CITIES.TRACK_OF[card]}${c.name.length > 14 ? ' dc-long' : ''}`, ART[card], c.name, say(o.full ? c.full : c.short, o), o);
+    return face(`dc-prog dc-${CITIES.TRACK_OF[card]}${c.name.length > 14 ? ' dc-long' : ''}`, card, ART[card], c.name, say(o.full ? c.full : c.short, o), o);
   }
   // the back of a track's deck: its color and its mark
   const MARK = {

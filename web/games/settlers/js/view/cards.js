@@ -3,17 +3,24 @@
 import * as THREE from '../vendor/three.module.min.js';
 
 const ICON = { wood: '🌲', brick: '🧱', wool: '🐑', grain: '🌾', ore: '⛰️', paper: '📜', cloth: '🧵', coin: '💰' };
+const { CARDART } = window;
 const COLOR = { wood: '#2f6b34', brick: '#b5532d', wool: '#8fbf5a', grain: '#e2b93b', ore: '#7d8a97', paper: '#a08a55', cloth: '#a8385a', coin: '#c28a1c' };
 
-function cardTexture(res) {
-  const c = document.createElement('canvas');
-  c.width = 160; c.height = 224;
+// photo: the card's picture, or null for the flat one with an icon (Graphics quality: Low)
+function paint(c, res, photo) {
   const x = c.getContext('2d');
   // cream stock, a line engraved round it, and the picture on a lit panel
   x.fillStyle = '#f6ecd6';
   x.beginPath(); x.roundRect(0, 0, 160, 224, 22); x.fill();
   x.strokeStyle = '#8a6a44'; x.lineWidth = 3;
   x.beginPath(); x.roundRect(7, 7, 146, 210, 16); x.stroke();
+  if (photo) {
+    x.save();
+    x.beginPath(); x.roundRect(12, 12, 136, 200, 13); x.clip();
+    x.drawImage(photo, 0, photo.height * 0.02, photo.width, photo.width * 200 / 136, 12, 12, 136, 200);
+    x.restore();
+    return;
+  }
   const g = x.createRadialGradient(80, 90, 8, 80, 112, 130);
   g.addColorStop(0, '#fff3cf'); g.addColorStop(0.28, COLOR[res]); g.addColorStop(1, '#1c1a16');
   x.fillStyle = COLOR[res];
@@ -24,6 +31,13 @@ function cardTexture(res) {
   x.textBaseline = 'middle';
   x.shadowColor = '#0008'; x.shadowBlur = 10; x.shadowOffsetY = 5;
   x.fillText(ICON[res], 80, 116);
+  x.shadowColor = 'transparent';
+}
+
+function cardTexture(res) {
+  const c = document.createElement('canvas');
+  c.width = 160; c.height = 224;
+  paint(c, res, null);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
@@ -33,6 +47,16 @@ function cardTexture(res) {
 export function createCards(world, size = 40) {
   const mats = {};
   for (const r of Object.keys(ICON)) mats[r] = new THREE.MeshBasicMaterial({ map: cardTexture(r), transparent: true, depthTest: false, side: THREE.DoubleSide });
+  // a card's picture arrived, or Graphics quality changed
+  function repaint(res) {
+    if (!mats[res]) return;
+    const draw = (photo) => { const t = mats[res].map; t.image.getContext('2d').clearRect(0, 0, 160, 224); paint(t.image, res, photo); t.needsUpdate = true; };
+    const url = CARDART.url(res);
+    if (!url) { draw(null); return; }
+    const img = new Image();
+    img.onload = () => { if (CARDART.url(res)) draw(img); };
+    img.src = url;
+  }
   const geo = new THREE.PlaneGeometry(0.32, 0.45);
   const pool = [];
   for (let i = 0; i < size; i++) {
@@ -97,5 +121,5 @@ export function createCards(world, size = 40) {
     }
   });
 
-  return { fly };
+  return { fly, repaint };
 }
