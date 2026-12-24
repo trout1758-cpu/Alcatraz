@@ -45,7 +45,7 @@ export function createFx(world, size = 90) {
     if (!s) return;
     s.visible = true;
     s.position.copy(pos);
-    s.material.color.set(o.color || '#f2f0ea');
+    s.material.color.set(o.color || '#f2f0ea').multiply(world.dim);
     live.push({
       s, born: world.time, life: o.life || 2.4,
       vx: o.vx || 0, vy: o.vy === undefined ? 0.18 : o.vy, vz: o.vz || 0,

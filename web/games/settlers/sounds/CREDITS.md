@@ -23,6 +23,7 @@ changed and shared freely. None requires credit except FluidR3, whose license is
 - Board game pieces wobbling on a wooden table: Aidan_Walker, opengameart.org/content/boardgame-piece-wobbles
 - Cards, and dice shaken in the hand: Kenney, opengameart.org/content/54-casino-sound-effects-cards-dice-chips
 - Coins, a page flip and an axe chop: Kenney, opengameart.org/content/50-rpg-sound-effects
+- Rain: Ylmir, opengameart.org/content/rain-loopable
 
 **SFX Kit by Wyzowl, CC0 1.0** (github.com/wyzowl/sfx-kit): splash, air and a firework.
 
