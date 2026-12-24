@@ -13,7 +13,7 @@
   const ICON = { wood: '🌲', brick: '🧱', wool: '🐑', grain: '🌾', ore: '⛰️', paper: '📜', cloth: '🧵', coin: '💰' };
   const RES_NAME = { wood: 'Wood', brick: 'Brick', wool: 'Wool', grain: 'Grain', ore: 'Ore', paper: 'Paper', cloth: 'Cloth', coin: 'Coin' };
   const DEV = window.DEVCARDS, PROG = window.PROGRESSCARDS, BUILDART = window.BUILDART;
-  const PIECE = { road: 'road', settlement: 'settlement', city: 'city', robber: 'robber', ship: 'ship', bridge: 'bridge', camel: 'camel' };
+  const PIECE = { road: 'road', settlement: 'settlement', city: 'city', robber: 'robber', ship: 'ship', bridge: 'bridge', camel: 'camel', port: 'port', caravel: 'caravel' };
   // what fish buy: name and what happens
   const FISH = {
     robber: ['Send the robber home', 'He goes back to the desert or the lake.'],
@@ -29,7 +29,7 @@
   const S = {
     ws: null, lastMsg: 0, rejected: false, joined: false,
     m: null,          // the last lobby or state message
-    sheet: null,      // what the middle shows instead of the action tiles: 'build', 'cards', 'trade', 'fish', 'upgrades' or 'knights'
+    sheet: null,      // what the middle shows instead of the action tiles: 'build', 'cards', 'trade', 'fish', 'voyage', 'upgrades' or 'knights'
     view: null,       // the development card opened up to read (see openViewer)
     discard: zero(),
     gold: zero(),     // gold picks (Seafarers)
@@ -243,8 +243,8 @@
   const pics = {}; // file -> an address inside this page
   const asked = new Set();
   function preload(color) {
-    const more = !!(S.m && S.m.view && S.m.view.cities);
-    for (const f of BUILDART.files(color, more)) if (!asked.has(f)) { asked.add(f); fetchPic(f, 1000); }
+    const v = (S.m && S.m.view) || {};
+    for (const f of BUILDART.files(color, !!v.cities, !!v.explorers)) if (!asked.has(f)) { asked.add(f); fetchPic(f, 1000); }
   }
   function fetchPic(f, wait) {
     fetch(f).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then((b) => {
@@ -298,6 +298,7 @@
       end = `<button class="big" data-do="pass">${v.builtInWindow ? 'Done' : 'Skip'}</button>`;
     } else if (S.sheet === 'build') { shown = 'build'; fill(main, buildScreen(v)); }
     else if (S.sheet === 'cards') { shown = 'cards'; fill(main, v.cities ? CP.cardsScreen(v) : cardsScreen(v)); }
+    else if (S.sheet === 'voyage' && v.explorers) { shown = 'voyage'; fill(main, VP.screen(v)); }
     else if (S.sheet === 'upgrades' && v.cities) { shown = 'upgrades'; fill(main, CP.upgradesScreen(v)); }
     else if (S.sheet === 'knights' && v.cities) { shown = 'knights'; fill(main, CP.knightsScreen(v)); }
     else {
@@ -343,6 +344,8 @@
     chips: (cost, hand) => costChips(cost, hand), resourceRow: (...a) => resourceRow(...a), steppers: (...a) => steppers(...a), pips: (n) => pips(n),
   });
 
+  const VP = VOYAGEPAD.create({ nav: (t) => nav(t), art: (id) => BUILDART.html(id, m().you.color, pics), chips: (cost, hand) => (cost ? costChips(cost, hand) : '') });
+
   // ---- the action tiles --------------------------------------------------------------
   const busy = (v) => !!m().pending || !!m().rolling || !!v.owe || v.phase !== 'main' || !v.mine;
   // why nothing can be done with a tile right now
@@ -355,7 +358,8 @@
     const tiles = [
       { id: 'build', art: 'settlement', label: 'Build', on: true },
       { id: 'trade', art: 'trade', label: 'Trade', on: canTrade(v), n: TR.mode(v) === 'reply' ? 1 : TR.ready(v) },
-      { id: 'cards', art: v.cities ? 'progress' : 'dev', label: v.cities ? 'Cards' : 'Dev Cards', on: true, n: cards },
+      v.explorers && { id: 'voyage', art: 'caravel', label: 'Voyage', on: true },
+      (v.cities || !v.explorers) && { id: 'cards', art: v.cities ? 'progress' : 'dev', label: v.cities ? 'Cards' : 'Dev Cards', on: true, n: cards },
       v.cities && { id: 'upgrades', art: 'metropolis', label: 'Upgrades', on: true },
       v.cities && { id: 'knights', art: 'knight', label: 'Knights', on: true },
       v.expansions.fishermen && { id: 'fish', art: 'fish', label: 'Fish', on: !busy(v) && (v.options.fish.length > 0 || v.boot), n: v.fish },
@@ -375,10 +379,14 @@
       !between && piece('road', 'Road', 0),
       !between && v.seafarers && piece('ship', 'Ship', 0),
       piece('settlement', 'Settlement', 1),
-      piece('city', 'City', 2),
+      (x.cities || !x.explorers) && piece('city', 'City', 2),
+      !between && x.explorers && piece('port', 'Port', 2),
+      !between && x.explorers && piece('caravel', 'Caravel', 0),
+      !between && x.explorers && Object.assign(piece('settler', 'Settler', 0), { worth: 'Goes aboard' }),
+      !between && x.explorers && Object.assign(piece('crew', 'Crew', 0), { worth: 'Goes aboard' }),
       !between && x.rivers && piece('bridge', 'Bridge', 0),
       x.cities && !between && { id: 'wall', label: 'City wall', cost: CITY_COST.wall, worth: 'Hold 2 more', left: `${v.pieces.wall} left`, on: !v.cities.why.wall, why: v.cities.why.wall },
-      !x.cities && { id: 'dev', label: 'Dev Card', cost: COST.dev, worth: '0 or 1 point', left: `${v.devLeft} left`, on: o.buyDev, why: devWhy },
+      !x.cities && !x.explorers && { id: 'dev', label: 'Dev Card', cost: COST.dev, worth: '0 or 1 point', left: `${v.devLeft} left`, on: o.buyDev, why: devWhy },
       !between && v.seafarers && { id: 'moveShip', label: 'Move ship', cost: null, worth: 'Once a turn', left: '', on: o.moveShip && !busy(v), why: o.moveWhy },
       !between && x.raids && { id: 'fight', label: 'Fight raiders', cost: FIGHT, worth: `${RAID.trophies} for 1 point`, left: `${v.trophies} won`, on: o.fight && !busy(v), why: o.fightWhy },
     ].filter(Boolean);
@@ -400,7 +408,7 @@
   }
 
   $('body').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-look], [data-open], [data-build], [data-card], [data-do], [data-play], [data-read], [data-improve], [data-man]');
+    const b = e.target.closest('[data-look], [data-open], [data-build], [data-card], [data-do], [data-play], [data-read], [data-improve], [data-man], [data-sea]');
     if (!b) return;
     const v = S.m.view, d = b.dataset;
     if (d.look) { S.looking = true; draw(); return; }
@@ -422,6 +430,10 @@
     } else if (d.improve) {
       const t = v.cities.tracks.find((x) => x.track === d.improve);
       if (t.on) { act({ t: 'improve', track: t.track }); buzz(20); } else toast(t.why || notNow(v));
+    } else if (d.sea) {
+      const why = v.explorers.why[d.sea];
+      if (why || busy(v)) toast(why || notNow(v));
+      else if (d.sea === 'wind') { act({ t: 'wind' }); buzz(20); } else send({ t: 'want', piece: d.sea });
     } else if (d.man) {
       if (v.cities.why[d.man]) toast(v.cities.why[d.man]); else send({ t: 'want', piece: d.man });
     } else if (d.card) openViewer(d.card, !!d.fresh, false, b.querySelector('.dc'));
@@ -452,10 +464,10 @@
       return;
     }
     const second = pend.nth === 2;
-    const title = pend.piece === 'setup' ? (second ? 'Place a road beside it' : `Place a ${pend.city ? 'city' : 'settlement'}`) : placeTitle(v, pend);
+    const title = pend.piece === 'setup' ? (second ? 'Place a road beside it' : `Place a ${pend.first || 'settlement'}`) : placeTitle(v, pend);
     fill($('touch-head'), `<h3>${title}</h3>${two ? `<div class="touch-mode" role="group"><button data-touch="piece" aria-pressed="${!view}">Move piece</button><button data-touch="view" aria-pressed="${view}">Look around</button></div>` : ''}`);
-    const id = pend.piece === 'setup' ? (second ? 'road' : pend.city ? 'city' : 'settlement') : pend.piece;
-    fill($('touch-art'), view ? EYE : BUILDART.PICTURE[id] || BUILDART.CITIES[id] ? BUILDART.html(id, m().you.color, pics) : ARROWS);
+    const id = pend.piece === 'setup' ? (second ? 'road' : pend.first || 'settlement') : pend.piece;
+    fill($('touch-art'), view ? EYE : BUILDART.known(id) ? BUILDART.html(id, m().you.color, pics) : ARROWS);
     // pieces that must be placed can only go back a step; the second of two can be left out for some
     const btn = (id2, cls, text) => `<button class="${cls}" data-touch="${id2}">${text}</button>`;
     const free = v.phase === 'roadBuilding', other = pend.piece === 'ship' ? 'road' : 'ship';
@@ -480,7 +492,7 @@
   });
   $('skip').addEventListener('click', () => { send({ t: 'skip' }); $('skip').classList.add('hidden'); });
 
-  const placeTitle = (v, pend) => CP.PLACE[pend.piece] || { setup: `Place a ${pend.city ? 'city' : 'settlement'} and a road`, robber: v.seafarers ? 'Move the robber or the pirate' : 'Move the robber', moveShip: 'Move a ship', fight: 'Fight the raiders' }[pend.piece] || `Place a ${PIECE[pend.piece]}`;
+  const placeTitle = (v, pend) => CP.PLACE[pend.piece] || VP.PLACE[pend.piece] || { setup: `Place a ${pend.first || 'settlement'} and a road`, robber: v.explorers ? 'Move the pirate' : v.seafarers ? 'Move the robber or the pirate' : 'Move the robber', moveShip: 'Move a ship', fight: 'Fight the raiders' }[pend.piece] || `Place a ${PIECE[pend.piece]}`;
   const mustPlace = (v, pend) => v.phase === 'setup' || pend.piece === 'robber' || pend.piece === 'camel' || v.phase === 'roadBuilding' || BOARD_TASKS.includes(pend.piece);
 
   // placing a piece: tapped on the board, then Confirm here
@@ -488,7 +500,7 @@
     const box = document.createElement('div');
     box.className = 'box place';
     const title = placeTitle(v, pend);
-    const art = pend.piece === 'setup' ? (pend.city ? 'city' : 'settlement') : BUILDART.PICTURE[pend.piece] ? pend.piece : null;
+    const art = pend.piece === 'setup' ? pend.first || 'settlement' : BUILDART.PICTURE[pend.piece] || BUILDART.VOYAGE[pend.piece] ? pend.piece : null;
     box.innerHTML = `${art ? BUILDART.html(art, m().you.color, pics) : ''}<h3>${title}</h3>` +
       '<div class="row"><button class="big" id="p-confirm">Confirm</button><button class="big quiet" id="p-cancel">Cancel</button></div>';
     const ok = box.querySelector('#p-confirm');
@@ -656,7 +668,8 @@
       for (const x of v.options.fishFrom) button(`<span>${who(x.seat)} <small>${x.cards} card${x.cards === 1 ? '' : 's'}</small></span>`, true, () => spend({ use: 'steal', victim: x.seat }));
     } else {
       for (const u of Object.keys(FISH)) {
-        const says = u === 'dev' && v.cities ? ['A progress card', 'From the deck you pick.'] : FISH[u];
+        if (u === 'dev' && v.explorers && !v.cities) continue; // (no development cards there)
+        const says = u === 'dev' && v.cities ? ['A progress card', 'From the deck you pick.'] : u === 'robber' && v.explorers ? ['Send the pirate away', 'He leaves the board until the next 7.'] : FISH[u];
         button(`<b>${FISH_COST[u]} 🐟  ${says[0]}</b><small>${says[1]}</small>`, v.options.fish.includes(u), () => {
           if (u === 'steal' || u === 'bank' || (u === 'dev' && v.cities)) { S.fishUse = u === 'dev' ? 'deck' : u; draw(); } else spend({ use: u });
         });
@@ -696,7 +709,7 @@
     const x = v.expansions, goods = [];
     const good = (text, says) => goods.push(`<span class="good" aria-label="${says}">${text}</span>`);
     if (v.cities) goods.push(CP.strip(v));
-    if (x.rivers) good(`🪙 ${v.coins}`, `${v.coins} coins`);
+    if (x.rivers || x.explorers) good(`🪙 ${v.coins}`, `${v.coins} coins`);
     if (x.raids) good(`🪓 ${v.trophies}`, `${v.trophies} raiders captured`);
     if (v.boot) good('🥾 Old boot', 'You have the old boot: 1 more point to win');
     if (v.win !== 10 && !v.cities) good(`🏆 ${v.win} to win`, `${v.win} points to win`);

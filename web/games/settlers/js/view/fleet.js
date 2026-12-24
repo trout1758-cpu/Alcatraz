@@ -9,16 +9,16 @@ import * as THREE from '../vendor/three.module.min.js';
 import { woodMaterial, grained } from './grain.js';
 
 const v2 = (list) => list.map(([x, y]) => new THREE.Vector2(x, y));
-// a slanting sail on its long yard, bellied by the wind; band: only the stripe across it
-function lateen(w, h, band) {
+// a slanting sail on its long yard, bellied by the wind: the part of it from v0 to v1 (0 at the
+// yard, 1 at the loose corner), so that a stripe can be its own cloth
+function lateen(w, h, v0, v1) {
   const N = 7, pos = [], idx = [];
   const at = (u, v) => {
     // u along the yard from its low front end, v down from the yard to the sail's loose corner
     const x = -0.62 * w + u * w, y = u * h, X = x + (0.42 * w - x) * v, Y = y + (0.02 * h - y) * v;
     return [0.05 * Math.sin(Math.PI * u) * Math.sin(Math.PI * Math.min(1, v * 1.1 + 0.05)), Y, -X];
   };
-  const [v0, v1] = band ? [0.3, 0.56] : [0, 1];
-  for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) { const p = at(i / N, v0 + ((v1 - v0) * j) / N); pos.push(p[0] + (band ? 0.0015 : 0), p[1], p[2]); }
+  for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) { const p = at(i / N, v0 + ((v1 - v0) * j) / N); pos.push(...p); }
   for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const a = i * (N + 1) + j, b = a + N + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -42,9 +42,10 @@ function hull() {
   return f;
 }
 function deck() {
-  const s = new THREE.Shape(v2([[-0.082, -0.235], [0.082, -0.235], [0.096, -0.1], [0.096, 0.02], [0.08, 0.13], [0, 0.245], [-0.08, 0.13], [-0.096, 0.02], [-0.096, -0.1]]));
+  const s = new THREE.Shape(v2([[-0.06, -0.225], [0.06, -0.225], [0.096, -0.1], [0.096, 0.02], [0.08, 0.13], [0, 0.245], [-0.08, 0.13], [-0.096, 0.02], [-0.096, -0.1]]));
   const g = new THREE.ShapeGeometry(s);
   g.rotateX(Math.PI / 2);
+  g.scale(0.84, 1, 0.94);
   return grained(g, 2);
 }
 const box = (w, h, d) => grained(new THREE.BoxGeometry(w, h, d));
@@ -66,7 +67,7 @@ const GEO = {
   castle: box(0.13, 0.055, 0.09),
   mast: grained(new THREE.CylinderGeometry(0.008, 0.012, 0.46, 8), 1),
   yard: grained(new THREE.CylinderGeometry(0.005, 0.0075, 1, 6), 1),
-  sail: lateen(0.36, 0.34), sailBand: lateen(0.36, 0.34, true),
+  sail: [[0, 0.3], [0.3, 0.56], [0.56, 0.98]].map(([a, b]) => lateen(0.36, 0.34, a, b)),
   flag: (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, -0.045, 0, 0, -0.022, -0.09], 3)); g.computeVertexNormals(); return g; })(),
   // settler
   bed: box(0.13, 0.045, 0.21),
@@ -89,7 +90,7 @@ const GEO = {
   tie: new THREE.TorusGeometry(0.0135, 0.0045, 5, 12).rotateX(Math.PI / 2),
 };
 const std = (color, roughness, more = {}) => new THREE.MeshStandardMaterial(Object.assign({ color, roughness }, more));
-const CANVAS = std('#f6edd6', 0.9, { side: THREE.DoubleSide }), DOOR = std('#3a2a1c', 0.8), SKIN = woodMaterial('#e8c79a'), PLANK = woodMaterial('#b98a55'), DARK = woodMaterial('#6e4a2c'), WHITE = woodMaterial('#f4ecda');
+const CANVAS = std('#f6edd6', 0.9, { side: THREE.DoubleSide }), DOOR = std('#3a2a1c', 0.8), SKIN = woodMaterial('#e8c79a'), PLANK = woodMaterial('#b98a55'), DECK = woodMaterial('#b98a55', { side: THREE.DoubleSide }), DARK = woodMaterial('#6e4a2c'), WHITE = woodMaterial('#f4ecda');
 const LIT = std('#ffe39a', 0.5, { emissive: '#ffb52e', emissiveIntensity: 0.9 }), STEEL = std('#dfe5ea', 0.3, { metalness: 0.5 }), GOLD = std('#f0bb3a', 0.32, { metalness: 0.5 }), SILVER = std('#a9c4d2', 0.35, { metalness: 0.3 }), JUTE = woodMaterial('#d8b984', { roughness: 0.85 }), SPICE = std('#d9561f', 0.95);
 const kept = new Map();
 const once = (key, make) => { if (!kept.has(key)) kept.set(key, make()); return kept.get(key); };
@@ -114,8 +115,10 @@ export function fleetShape(kind, color, ghost) {
     if (!ghost) { add(GEO.barrel, -0.03, 0.085, 0.095, DARK); add(GEO.barrel, -0.09, 0.085, 0.1, DARK); }
     g.userData.chimney = new THREE.Vector3(0.09, 0.34, -0.05);
   } else if (kind === 'caravel') {
-    add(GEO.hull, 0, 0, 0).material.side = THREE.DoubleSide;
-    add(GEO.deck, 0, 0.078, 0, PLANK);
+    const h = add(GEO.hull, 0, 0, 0);
+    h.material.side = THREE.DoubleSide;
+    h.receiveShadow = false; // (so thin that its shadow would fall through it)
+    add(GEO.deck, 0, 0.078, 0, DECK);
     add(GEO.castle, 0, 0.165, -0.2);
     const rig = (z, k) => {
       const m = add(GEO.mast, 0, 0.09 + 0.23 * k, z, DARK);
@@ -124,8 +127,7 @@ export function fleetShape(kind, color, ghost) {
       s.position.set(0.014, 0.17, z);
       s.scale.setScalar(k);
       g.add(s);
-      add(GEO.sail, 0, 0, 0, CANVAS, s);
-      if (!ghost) add(GEO.sailBand, 0, 0, 0, cloth, s);
+      GEO.sail.forEach((part, i) => add(part, 0, 0, 0, i === 1 ? cloth : CANVAS, s)); // striped
       const y = add(GEO.yard, 0, 0.17, 0.043, DARK, s);
       y.scale.y = 0.52;
       y.rotation.x = -Math.atan2(0.36, 0.34);
