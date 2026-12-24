@@ -14,7 +14,7 @@ import { createRemote } from './view/remote.js';
 import { createCutscenes } from './view/cutscene.js';
 import { createRecap } from './view/recap.js';
 
-const { TABLE, RECAP, RULES, SEATS, PACK, BOARD, MUSIC, DEVCARDS, PROGRESSCARDS, CITIES } = window;
+const { TABLE, RECAP, RULES, SEATS, PACK, BOARD, MUSIC, DEVCARDS, PROGRESSCARDS, CITIES, EXPLORERS } = window;
 const SAVE = 'settlers-save';
 const $ = (id) => document.getElementById(id);
 const sfx = createSfx();
@@ -55,7 +55,8 @@ function showIsland(board) {
   const g = BOARD.graph(board.size), base = BOARD.graph('base');
   const scale = Math.max(g.reach.x / base.reach.x, g.reach.y / base.reach.y);
   world.setScale(scale);
-  camera.setScale(scale);
+  // (the Explorers' sea is wide but no taller: from less far back it still fits, either way round)
+  camera.setScale(/voyage/.test(board.size) ? scale * 0.86 : scale);
   sealife.setIsland(board);
   pieces = createPieces(world, island, fx);
   instantSync = true;
@@ -220,9 +221,11 @@ function story(e) {
         if (text) overlay.float(+seat, `+ ${text}`);
       }
       for (const [seat, n] of Object.entries(e.fish || {})) overlay.float(+seat, `+ ${n} 🐟`);
+      for (const [seat, n] of Object.entries(e.coins || {})) overlay.float(+seat, `+ ${n} 🪙`);
       for (const [seat, n] of Object.entries(e.gold || {})) overlay.float(+seat, `${(e.aqueduct || []).includes(+seat) && n === 1 ? '+ 1 card of choice' : `+ ${n} gold`}`);
       if (e.dice && e.dice[0] + e.dice[1] === 7) {
-        overlay.banner(T.state && T.state.expansions && T.state.expansions.seafarers ? 'Seven! The robber or the pirate' : 'Seven! The robber wakes up', edgeOf(e.seat), '#ff8072');
+        const ex = (T.state && T.state.expansions) || {};
+        overlay.banner(ex.explorers ? 'Seven! The pirate sets sail' : ex.seafarers ? 'Seven! The robber or the pirate' : 'Seven! The robber wakes up', edgeOf(e.seat), '#ff8072');
         sfx.play('robber');
       } else if (Object.keys(e.gains || {}).length || Object.keys(e.gold || {}).length || Object.keys(e.fish || {}).length) sfx.play('gain');
       break;
@@ -231,6 +234,7 @@ function story(e) {
       payOut(e);
       for (const [seat, cards] of Object.entries(e.gains || {})) { const text = cardsText(cards); if (text) overlay.float(+seat, `+ ${text}`); }
       for (const [seat, n] of Object.entries(e.fish || {})) overlay.float(+seat, `+ ${n} 🐟`);
+      for (const [seat, n] of Object.entries(e.coins || {})) overlay.float(+seat, `+ ${n} 🪙`);
       if (Object.keys(e.gains || {}).length) sfx.play('gain');
       break;
     case 'ship': if (e.at < CITIES.SAIL) sfx.play(e.at >= CITIES.SAIL - 2 ? 'warhorn' : 'ship'); break;
@@ -267,7 +271,11 @@ function story(e) {
     case 'merchant': setTimeout(() => sfx.play('build'), 400); overlay.float(e.seat, '+1 point'); if (e.from !== null && e.from !== e.seat) overlay.float(e.from, '−1 point', 'loss'); break;
     case 'roadGone': overlay.float(e.seat, '− 1 road', 'loss'); sfx.play('steal'); break;
     case 'gold': overlay.float(e.seat, `+ ${cardsText(e.cards)}`); sfx.play('gain'); break;
-    case 'discover': cine.discover(e.seat, e.hex, e.terrain, e.token, e.gains); break;
+    // Explorers
+    case 'launch': case 'wind': case 'sail': case 'haul': case 'deliver': case 'shoal': case 'befriend': case 'raidLair': case 'capture': case 'driveOff': voyage(e); break;
+    case 'discover':
+      if (e.terrain === 'sea' || e.terrain === 'shoal') pieces.fleet.fogAhead(e.hex, cine.eta() + 1.7); // a caravel waits for the fog to lift
+      cine.discover(e.seat, e.hex, e.terrain, e.token, e.gains); break;
     case 'island':
       // the new settlement goes up first, then the bonus
       setTimeout(() => overlay.banner(`${nameOf(e.seat)} settles a new island  ·  +2 points`, edgeOf(e.seat), entry(e.seat) && entry(e.seat).color), Math.max(0, cine.eta() - 0.6) * 1000);
@@ -308,8 +316,9 @@ function story(e) {
       break;
     case 'build':
       // settlements and cities get built on screen (not the quick setup ones)
-      if (!e.setup && (e.piece === 'settlement' || e.piece === 'city')) cine.build(e.seat, e.piece, e.at);
-      else setTimeout(() => sfx.play(e.piece === 'ship' ? 'ship' : e.piece === 'road' || e.piece === 'bridge' ? 'road' : 'build'), 400); // when it lands
+      if (e.piece === 'settler' || e.piece === 'crew') { sfx.play('build'); break; }
+      if (!e.setup && ['settlement', 'city', 'port'].includes(e.piece)) cine.build(e.seat, e.piece, e.at);
+      else setTimeout(() => sfx.play(e.piece === 'ship' || e.piece === 'caravel' ? 'ship' : e.piece === 'road' || e.piece === 'bridge' ? 'road' : 'build'), 400); // when it lands
       break;
     case 'buyDev': overlay.float(e.seat, '+1 development card'); sfx.play('card'); break;
     case 'play': overlay.banner(`${nameOf(e.seat)} plays ${CARD[e.card] || 'a card'}`, edgeOf(e.seat), entry(e.seat) && entry(e.seat).color); overlay.played(e.seat, DEVCARDS.html(e.card, { seafarers: !!T.state.expansions.seafarers }), e.card === 'knight' || e.card === 'roadBuilding'); sfx.play('card'); break;
@@ -332,6 +341,31 @@ function story(e) {
       break;
     case 'offer': sfx.play('offer'); break;
     case 'removed': PACK.toast(`${nameOf(e.seat)} left the game`); break;
+    default:
+  }
+}
+// Explorers: what the caravels are up to
+function voyage(e) {
+  const at = (h = 0.1) => island.hexPos(e.hex, h);
+  switch (e.t) {
+    case 'launch': setTimeout(() => sfx.play('ship'), 700); break;
+    case 'wind': overlay.float(e.seat, `− 1 ${RES_ICON.wool}   + ${EXPLORERS.WIND} tiles a caravel`); sfx.play('whoosh'); break;
+    case 'sail': pieces.fleet.course(e.seat, e.path); sfx.play('ship'); break;
+    case 'haul': later(() => { overlay.float(e.seat, '🐟 aboard'); sfx.play('gain'); }); break;
+    case 'deliver': {
+      const n = T.state.seats[e.seat][e.what === 'haul' ? 'catches' : 'spices'];
+      setTimeout(() => {
+        overlay.float(e.seat, `+ ${e.points} point${e.points > 1 ? 's' : ''}`);
+        say(e.what === 'haul' ? `${nameOf(e.seat)} brings home a catch of fish  ·  +1 point` : `${nameOf(e.seat)} brings home ${n > 1 ? 'more ' : ''}spice  ·  +${e.points} points`, e.seat);
+        sfx.play('award');
+      }, 900);
+      break;
+    }
+    case 'shoal': fx.dust(at(), 8, '#ffffff'); break;
+    case 'befriend': say(`${nameOf(e.seat)} makes friends in a spice village`, e.seat); setTimeout(() => sfx.play('fanfare'), 400); break;
+    case 'raidLair': if (e.n < EXPLORERS.LAIR.crews) { say(`${nameOf(e.seat)} lands at a pirate lair  ·  ${e.n} of ${EXPLORERS.LAIR.crews} crews`, e.seat); setTimeout(() => sfx.play('drum'), 400); } break;
+    case 'capture': cine.capture(e.hex, e.seat, e.points, e.token); break;
+    case 'driveOff': fx.dust(at(), 16, '#ffffff'); say(`${nameOf(e.seat)} drives the pirate off`, e.seat); sfx.play('slam'); break;
     default:
   }
 }
@@ -376,7 +410,7 @@ function turnEdge() {
 function turnAngle() {
   const s = T.state;
   if (!tv || !tvTurn || !s) return 0;
-  const parts = /sea/.test(s.board.size) ? 4 : 6;
+  const parts = /sea|voyage/.test(s.board.size) ? 4 : 6;
   return (Math.round((T.viewer() * parts) / s.seats.length) * 2 * Math.PI) / parts;
 }
 
@@ -453,19 +487,21 @@ function draw() {
     glowKey = key;
     for (let k = 0; k < 6; k++) pieces.ghost(null, null, null, 2 + k);
     const KIND = { settlement: 'vertex', city: 'vertex', road: 'edge', bridge: 'edge', ship: 'edge', camel: 'edge', robber: 'hex', fight: 'hex' };
-    Object.assign(KIND, CITIES.TAP);
+    Object.assign(KIND, CITIES.TAP, EXPLORERS.TAP);
     const color = human ? entry(p.seat).color : null;
     if (!human) island.setGlow(null);
     // setup: corners glow until one is picked, then the roads next to it
     else if (p.kind === 'setup') island.setGlow(p.at === null ? 'vertex' : 'edge', p.at === null ? p.spots : p.roadSpots, p.at === null ? null : p.road);
     // moving a ship: the ships that can move glow, then where the picked one can sail
     else if (p.kind === 'moveShip') island.setGlow('edge', p.at === null ? p.spots : p.roadSpots.concat([p.at]), p.at === null ? null : p.road === null ? p.at : p.road);
+    // sailing: the caravels that can sail, then the tiles the picked one can reach
+    else if (p.kind === 'sail') island.setGlow('hex', p.at === null ? p.spots : p.roadSpots.concat([p.at]), p.at === null ? null : p.road === null ? p.at : p.road);
     // Cities & Knights' two-tap pieces: the first one picked, then what goes with it
     else if (CITIES.TWO.includes(p.kind) && p.at !== null) {
       // (a road the Diplomat lifts and one it lands on, or two knights, or two numbers)
       island.setGlow(KIND[p.kind], p.roadSpots.concat([p.at]), p.road === null ? p.at : [p.at, p.road], stands);
     } else island.setGlow(KIND[p.kind], p.spots, p.at, stands);
-    pieces.ghost(human && p.at !== null ? pieceFor(p, s, p.at) : null, human ? p.at : null, color, 0);
+    pieces.ghost(human && p.at !== null ? pieceFor(p, s, p.at) : null, human ? p.at : null, color, 0, human ? p.seat : null);
     const second = human && p.road !== null ? secondFor(p, s) : null;
     pieces.ghost(second, human ? p.road : null, color, 1);
   }
@@ -479,10 +515,13 @@ function draw() {
 // there is being picked, so there's nothing to show but its spot
 function pieceFor(p, s, at) {
   // (a sea tile picked on a 7 is the pirate's)
-  if (p.kind === 'robber') return s.board.terrain[at] === 'sea' ? 'pirate' : 'robber';
+  if (p.kind === 'robber') return BOARD.isLand(s.board.terrain[at]) ? 'robber' : 'pirate';
+  if (p.kind === 'sail') return null;
+  if (p.kind === 'found') return 'settlement';
+  if (p.kind === 'ashore') return 'crew';
   return p.kind === 'setup' ? T.setupPiece() : p.kind in CITIES.TAP ? ghostOf(p, s) : p.kind === 'moveShip' || p.kind === 'fight' ? null : p.kind;
 }
-const secondFor = (p, s) => (p.kind === 'setup' ? 'road' : p.kind === 'moveShip' ? 'ship' : p.kind === 'moveKnight' ? `man${s.men[p.at].level}r` : p.kind === 'diplomat' ? 'road' : null);
+const secondFor = (p, s) => (p.kind === 'setup' ? 'road' : p.kind === 'moveShip' ? 'ship' : p.kind === 'sail' ? 'caravel' : p.kind === 'moveKnight' ? `man${s.men[p.at].level}r` : p.kind === 'diplomat' ? 'road' : null);
 // a TV: every piece being steered from a phone, held up over its spot
 function drawHeld(s, p, wp) {
   for (let k = 0; k < 6; k++) {
@@ -541,7 +580,9 @@ function drawLobby() {
   $('goal').value = goal;
   $('goal-less').disabled = goal <= RULES.GOAL.min;
   $('goal-more').disabled = goal >= RULES.GOAL.max;
-  $('lobby').querySelector('.tag').textContent = T.opts.expansions.seafarers
+  $('lobby').querySelector('.tag').textContent = T.opts.expansions.explorers
+    ? `Sail into the unknown for new land, spices and pirate lairs, and race to ${goal} points.`
+    : T.opts.expansions.seafarers
     ? `Build roads and towns, sail into the fog to find new islands, and race to ${goal} points.`
     : `Build roads and towns on a little island, trade with the table, and race to ${goal} points.`;
   overlay.seats((tv ? SEATS.order(T.seats) : T.seats.list).map((e) => Object.assign({}, e)), { mode: 'lobby', tv });

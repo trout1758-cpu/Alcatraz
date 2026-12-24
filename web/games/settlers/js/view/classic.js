@@ -12,6 +12,8 @@ const PAINT = {
   desert: { base: '#e6a75a', spots: ['#f0bd72', '#d8924a'], n: 20, swirl: true },
   lake: { base: '#86b85c', spots: ['#94c667', '#76a850', '#c9b878'], n: 60 },
   gold: { base: '#9c7a45', spots: ['#b08a4e', '#8a6a3a', '#c9a45a'], n: 60, stream: true },
+  spice: { base: '#a99a4c', spots: ['#c08a48', '#8f9a42', '#c9925a'], n: 60 },
+  lair: { base: '#a8916b', spots: ['#8c7857', '#b8a37c', '#7a6a50'], n: 60 },
 };
 const paintCache = new Map();
 function groundTexture(kind) {
@@ -98,6 +100,9 @@ const GEO = {
   weed: new THREE.IcosahedronGeometry(0.045, 0),
   nugget: new THREE.IcosahedronGeometry(0.03, 0),
   boulder: new THREE.DodecahedronGeometry(0.1, 0),
+  hut: new THREE.CylinderGeometry(0.095, 0.1, 0.09, 10),
+  thatch: new THREE.ConeGeometry(0.14, 0.13, 10),
+  heap: new THREE.ConeGeometry(0.04, 0.05, 8),
   sluice: new THREE.BoxGeometry(0.34, 0.03, 0.08),
   pan: new THREE.CylinderGeometry(0.06, 0.045, 0.02, 12),
   reed: new THREE.CylinderGeometry(0.006, 0.008, 0.16, 4),
@@ -304,6 +309,28 @@ export function classicScenery(kind, rnd, top, movers, smoke) {
       const f = add(littleFish('#f0a04a'), Math.cos(a) * 0.43, Math.sin(a) * 0.43);
       movers.push({ kind: 'leap', o: f, base: top, high: 0.16, phase: rnd() * 5, turn: rnd() * 6 });
     }
+  } else if (kind === 'spice') {
+    // round huts about a green, with heaps of spice before them
+    const from = rnd() * 6;
+    for (let i = 0; i < 4; i++) {
+      const a = from + (i * Math.PI) / 2, x = Math.cos(a) * 0.55, z = Math.sin(a) * 0.55;
+      add(mesh(GEO.hut, mat('#d99a63')), x, z, 0.045);
+      add(mesh(GEO.thatch, mat('#d9b257')), x, z, 0.15);
+      const b = a + 0.75;
+      add(mesh(GEO.heap, mat(['#d9481c', '#f0a81a', '#8e2f1a', '#e8c65a'][i])), Math.cos(b) * 0.5, Math.sin(b) * 0.5, 0.025);
+    }
+    for (let i = 0; i < 10; i++) { const [x, z] = spot(rnd, 0.42, 0.7); add(mesh(GEO.tuft, mat('#7d9a45'), false), x, z, 0.02); }
+  } else if (kind === 'lair') {
+    // a palisade with a black flag over it, boulders and a gold-filled chest
+    const from = rnd() * 6, fx = Math.cos(from) * 0.52, fz = Math.sin(from) * 0.52;
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; add(mesh(GEO.post, mat(i % 2 ? '#4a382a' : '#5b4634')), fx + Math.cos(a) * 0.14, fz + Math.sin(a) * 0.14, 0.05); }
+    add(mesh(GEO.kiln, mat('#4a382a')), fx, fz, 0.06);
+    const pole = add(mesh(GEO.post, mat('#7a5634')), fx, fz, 0.25); pole.scale.y = 1.7;
+    const flag = add(mesh(GEO.mine, mat('#191a20')), fx + 0.07, fz, 0.35); flag.scale.set(1.1, 0.8, 0.12);
+    const cx = Math.cos(from + 2.4) * 0.5, cz = Math.sin(from + 2.4) * 0.5;
+    add(mesh(GEO.brick, mat('#8a4524')), cx, cz, 0.025).scale.set(1.4, 1.2, 1.4);
+    for (let i = 0; i < 5; i++) add(mesh(GEO.nugget, GOLD, false), cx + (rnd() - 0.5) * 0.08, cz + (rnd() - 0.5) * 0.05, 0.055).scale.setScalar(0.6);
+    for (let i = 0; i < 5; i++) { const a = from + 1 + i * 0.95; const b = add(mesh(GEO.boulder, mat(i % 2 ? '#8c8273' : '#6c645a')), Math.cos(a) * 0.6, Math.sin(a) * 0.6, 0.04); b.scale.setScalar(0.6 + rnd() * 0.4); }
   }
   return g;
 }

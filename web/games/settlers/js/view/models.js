@@ -11,8 +11,9 @@ import pasture from './models/pasture.js';
 import desert from './models/desert.js';
 import gold from './models/gold.js';
 import lake from './models/lake.js';
+import voyage from './models/voyage.js';
 
-const MODELS = { ...forest, ...mountains, ...hills, ...fields, ...pasture, ...desert, ...gold, ...lake };
+const MODELS = { ...forest, ...mountains, ...hills, ...fields, ...pasture, ...desert, ...gold, ...lake, ...voyage };
 
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
 
@@ -75,7 +76,7 @@ const LOOK = {
   wheat: { m: WHEAT, flat: true }, stubble: { m: WHEAT, flat: true },
 };
 // everything that doesn't bend in the wind
-for (const n of ['log', 'mushrooms', ...Object.keys(mountains), ...Object.keys(hills), ...Object.keys(fields), ...Object.keys(pasture), ...Object.keys(desert), ...Object.keys(gold), ...Object.keys(lake)]) LOOK[n] = LOOK[n] || { m: PAINTED };
+for (const n of ['log', 'mushrooms', ...Object.keys(mountains), ...Object.keys(hills), ...Object.keys(fields), ...Object.keys(pasture), ...Object.keys(desert), ...Object.keys(gold), ...Object.keys(lake), ...Object.keys(voyage)]) LOOK[n] = LOOK[n] || { m: PAINTED };
 
 // a stand-in for one copy: scenery() places it and rivers may move it, then plant() draws it
 export function sprout(name, tint) {

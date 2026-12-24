@@ -315,7 +315,7 @@ export function createCutscenes(deps) {
   // the borders between the tiles behind their banner, and hem the robber in
   function army(seat, from, knights) {
     const island = deps.island(), pieces = deps.pieces(), board = deps.board(), state = deps.state();
-    if (!island || !pieces || !state) return;
+    if (!island || !pieces || !state || board.robber === null) return;
     const g = window.BOARD.graph(board.size);
     const way = window.MARCH.route(g, board, { seat, buildings: state.buildings, roads: state.roads, n: clamp(knights || 3, 3, 8) });
     if (!way || !way.slots.length) return;
@@ -412,14 +412,14 @@ export function createCutscenes(deps) {
     if (!island || !pieces) { if (done) done(); return; }
     const edge = viewEdge(seat), color = deps.color(seat);
     const mine = pieces.ofSeat(seat), bases = new Map();
-    const homes = mine.filter((p) => p.kind === 'city' || p.kind === 'settlement');
-    const best = homes.find((p) => p.kind === 'city') || homes[0];
+    const homes = mine.filter((p) => p.kind === 'city' || p.kind === 'settlement' || p.kind === 'port');
+    const best = homes.find((p) => p.kind === 'city' || p.kind === 'port') || homes[0];
     const g = window.BOARD.graph(deps.board().size), size = Math.max(g.reach.x / 4.33, g.reach.y / 4);
     const town = best ? best.obj.position.clone() : new THREE.Vector3(0, TILE_H, 0);
     town.y += 0.2;
     const ang = edgeAngle(edge), len = 11.2;
     // a lamp in every window on the island, the winner's brightest
-    const lamps = [0, 1, 2, 3, 4, 5].flatMap((k) => pieces.ofSeat(k).filter((p) => p.kind === 'city' || p.kind === 'settlement').map((p) => {
+    const lamps = [0, 1, 2, 3, 4, 5].flatMap((k) => pieces.ofSeat(k).filter((p) => p.kind === 'city' || p.kind === 'settlement' || p.kind === 'port').map((p) => {
       const l = lamp('#ffa640', (p.kind === 'city' ? 0.62 : 0.46) * (k === seat ? 1.35 : 0.9), true);
       l.position.copy(p.obj.position); l.position.y += 0.12;
       return { l, much: k === seat ? 0.85 : 0.5, on: 0.5 + Math.random() * 0.9, phase: Math.random() * 9 };
@@ -491,9 +491,9 @@ export function createCutscenes(deps) {
   // settlement.
   function build(seat, kind, at) {
     const island = deps.island(), pieces = deps.pieces();
-    if (!island || !pieces || (kind !== 'settlement' && kind !== 'city')) return;
+    if (!island || !pieces || !['settlement', 'city', 'port'].includes(kind)) return;
     pieces.claim(kind, at);
-    const edge = viewEdge(seat), color = deps.color(seat), city = kind === 'city';
+    const edge = viewEdge(seat), color = deps.color(seat), city = kind !== 'settlement'; // (a port goes up in a settlement's place too)
     const spot = island.vertexPos(at, PIECE_Y);
     const look = spot.clone(); look.y += 0.13;
     const ang = edgeAngle(edge) + 0.4;
@@ -578,7 +578,7 @@ export function createCutscenes(deps) {
         if (!said && k >= end + 0.5) {
           said = true;
           sparks.glitter(look.clone().setY(look.y + 0.1), '#ffd86b', 16, { up: 1.1, wide: 0.6, size: 0.035 });
-          caption(city ? 'A new city' : 'A new settlement', `${deps.name(seat)}  ·  +1 point`, edge, color);
+          caption(`A new ${kind}`, `${deps.name(seat)}  ·  +1 point`, edge, color);
         }
       },
       finish: () => {
@@ -599,7 +599,7 @@ export function createCutscenes(deps) {
   // Seafarers: a road or ship reaches a fog tile. The camera drops to it, the clouds blow
   // away, and the tile rises out of the sea (or there's only open water)
   const ICON = { wood: '🌲', brick: '🧱', wool: '🐑', grain: '🌾', ore: '⛰️', paper: '📜', cloth: '🧵', coin: '💰' };
-  const FOUND = { forest: 'a forest', pasture: 'a pasture', fields: 'wheat fields', hills: 'clay hills', mountains: 'mountains', desert: 'a desert', gold: 'a gold field' };
+  const FOUND = { forest: 'a forest', pasture: 'a pasture', fields: 'wheat fields', hills: 'clay hills', mountains: 'mountains', desert: 'a desert', gold: 'a gold field', spice: 'a spice village', lair: 'a pirate lair' };
   function discover(seat, hex, terrain, token, gains) {
     const island = deps.island();
     if (!island) return;
@@ -607,7 +607,7 @@ export function createCutscenes(deps) {
     const color = deps.color(seat);
     const look = island.hexPos(hex, 0);
     const ang = edgeAngle(edge);
-    const land = terrain !== 'sea';
+    const land = window.BOARD.isLand(terrain);
     const CLEAR = 0.9, RISE0 = 1.5, RISE1 = 2.3;
     let tile = null, fog = null, said = false, splashed = false;
     const puffs = [];
@@ -625,9 +625,10 @@ export function createCutscenes(deps) {
       if (deps.revealed) deps.revealed();
     };
     const gain = gains ? Object.entries(gains).map(([r, n]) => `+${n} ${ICON[r]}`).join(' ') : '';
-    const say = !land ? ['Open sea', `${deps.name(seat)} finds only water`]
+    const say = terrain === 'shoal' ? ['Fish!', `${deps.name(seat)} finds a shoal${gain ? `  ·  ${gain}` : ''}`]
+      : !land ? ['Open sea', `${deps.name(seat)} finds only water`]
       : terrain === 'gold' ? ['Gold!', `${deps.name(seat)} finds a gold field  ·  pick 1 card`]
-        : ['Land ho!', `${deps.name(seat)} finds ${FOUND[terrain] || 'new land'}${gain ? `  ·  ${gain}` : ''}`];
+        : [terrain === 'lair' ? 'Pirates!' : 'Land ho!', `${deps.name(seat)} finds ${FOUND[terrain] || 'new land'}${gain ? `  ·  ${gain}` : ''}`];
     play({
       len: land ? 4.0 : 3.0, edge,
       shots: () => [
@@ -672,6 +673,66 @@ export function createCutscenes(deps) {
     });
   }
 
+  // Explorers: the third crew is ashore and the pirates' stockade falls. Behind it, gold.
+  function capture(hex, seat, points, token) {
+    const island = deps.island();
+    if (!island) return;
+    const edge = viewEdge(seat), color = deps.color(seat), ang = edgeAngle(edge), look = island.hexPos(hex, TILE_H);
+    const BOOM = 2.0, crews = [];
+    const band = Object.entries(points).map(([k, n]) => [+k, n]);
+    let old = null, won = false, said = false, hits = 0;
+    const turn = () => { if (!won) { won = true; island.reveal(hex, 'gold', token); } };
+    const words = band.sort((a, b) => b[1] - a[1]).map(([k, n]) => `${deps.name(k)} +${n}`).join('  ·  ');
+    play({
+      len: 5.0, edge, mood: 'gloom',
+      shots: () => [
+        { at: 0.9, pose: orbit(look, ang - 0.2, 54, 3.9) },
+        { at: BOOM, pose: orbit(look, ang, 57, 3.4) },
+        { at: 5.0, pose: orbit(look, ang + 0.4, 52, 3.9) },
+      ],
+      begin: () => {
+        sfx.play('drum');
+        old = island.tiles[hex];
+        for (let i = 0; i < 6; i++) {
+          const m = shape('crew', deps.color(band[i % band.length][0]), false), a = (i / 6) * Math.PI * 2;
+          m.position.set(look.x + Math.cos(a) * 0.2, look.y, look.z + Math.sin(a) * 0.2);
+          m.rotation.y = Math.PI / 2 - a;
+          world.scene.add(m);
+          crews.push({ m, a });
+        }
+      },
+      frame: (k) => {
+        // they charge outward, come back, and cheer
+        const run = bump(clamp((k - 0.7) / 1.6, 0, 1));
+        crews.forEach((q, i) => {
+          const r = 0.2 + run * 0.2;
+          q.m.position.set(look.x + Math.cos(q.a) * r, look.y + 0.01 + (k > 0.6 && k < 2.4 ? Math.abs(Math.sin(k * 11 + i)) * 0.06 : 0) + bump((k - BOOM - 0.9 - i * 0.07) / 0.4) * 0.2, look.z + Math.sin(q.a) * r);
+        });
+        if (k > 0.9 && k < BOOM && k >= hits) {
+          hits = k + 0.22;
+          const a = Math.random() * 6.28, at = look.clone().add(new THREE.Vector3(Math.cos(a) * 0.5, 0.12, Math.sin(a) * 0.5));
+          sfx.play('hammer'); sparks.strike(at); fx.dust(at, 5);
+          if (old) old.position.x = look.x + (Math.random() - 0.5) * 0.012;
+        }
+        if (k >= BOOM && !won) {
+          shake = 0.5;
+          sfx.play('slam');
+          for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.28; fx.dust(look.clone().add(new THREE.Vector3(Math.cos(a) * 0.45, 0.1, Math.sin(a) * 0.45)), 14, i % 2 ? '#8f8778' : '#d9cdb4'); }
+          chips.fly(look.clone().setY(look.y + 0.15), ['#4a382a', '#7a5f49', '#191a20', '#ffc21f'], 26, { size: 0.036, speed: 1.4, up: 2.1 });
+          turn();
+        }
+        if (!said && k >= BOOM + 0.6) {
+          said = true;
+          sfx.play('award');
+          mood.set('gold', 0.6);
+          sparks.glitter(look.clone().setY(look.y + 0.15), '#ffd84a', 22, { up: 1.4, wide: 0.7 });
+          caption('The pirate lair falls!', `${words}  ·  they were guarding gold`, edge, color);
+        }
+      },
+      finish: () => { shake = 0; turn(); for (const q of crews) world.scene.remove(q.m); },
+    });
+  }
+
   // Seafarers: the pirate sails to a sea tile; ships round it are stuck there
   function pirate(hex, seat) {
     const island = deps.island(), pieces = deps.pieces();
@@ -693,7 +754,7 @@ export function createCutscenes(deps) {
         if (!said && k >= 2.5) {
           said = true;
           sfx.play('slam');
-          caption('The pirate sets sail!', 'No ship may be built or moved beside him', edge, '#ff8072');
+          caption('The pirate sets sail!', (deps.state() || { expansions: {} }).expansions.explorers ? 'No caravel may sail onto his tile' : 'No ship may be built or moved beside him', edge, '#ff8072');
         }
       },
       finish: () => pieces.pirateStart(world.time),
@@ -849,5 +910,5 @@ export function createCutscenes(deps) {
     pose = null;
   }
 
-  return { attack, metropolis, robber, longest, army, win, build, discover, pirate, skip, reset, eta, get playing() { return !!scene; } };
+  return { attack, metropolis, robber, longest, army, win, build, discover, capture, pirate, skip, reset, eta, get playing() { return !!scene; } };
 }

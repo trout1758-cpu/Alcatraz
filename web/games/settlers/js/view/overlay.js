@@ -110,7 +110,8 @@ export function createOverlay(hud, on) {
         vp.appendChild(el('small', '', ' VP'));
         row.appendChild(vp);
         row.appendChild(el('span', 'stat', `🂠 ${e.cards}`)).title = 'Resource cards';
-        row.appendChild(el('span', 'stat', `✦ ${e.cities ? e.cities.prog : e.devs}`)).title = e.cities ? 'Progress cards' : 'Development cards';
+        // (Explorers has no development cards)
+        if (e.cities || !e.explorers) row.appendChild(el('span', 'stat', `✦ ${e.cities ? e.cities.prog : e.devs}`)).title = e.cities ? 'Progress cards' : 'Development cards';
         if (e.knights) row.appendChild(el('span', 'stat', `⚔ ${e.knights}`)).title = 'Knights played';
         if (e.islands) row.appendChild(el('span', 'stat', `🏝 ${e.islands}`)).title = 'New islands settled (2 points each)';
         if (e.longest) row.appendChild(el('span', 'mark', '🛤 Longest road'));
@@ -126,6 +127,12 @@ export function createOverlay(hud, on) {
         if (e.boot) add('mark boot', '🥾 Old boot', 'Needs 1 more point to win');
         if (e.coins !== null && e.coins !== undefined) add('stat', `🪙 ${e.coins}`, 'Coins');
         if (e.baron) add('mark', 'Richest', 'Most coins: 1 point');
+        if (e.explorers) {
+          const x = e.explorers;
+          if (x.catches) add('stat', `🎣 ${x.catches}`, 'Catches brought home: 1 point each');
+          if (x.spices) add('stat', `🌶️ ${x.spices}`, 'Spices brought home: 2 points each');
+          if (x.raids) add('stat', `☠️ ${x.raids}`, 'Points from pirate lairs');
+        }
         if (e.trophies) add('stat', `🪓 ${e.trophies}`, 'Raiders captured (3 are worth a point)');
         if (e.harbormaster) add('mark', '⚓ Harbormaster', 'Most harbor buildings: 2 points');
         if (more.children.length) t.appendChild(more);
