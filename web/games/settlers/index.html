@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="../../shared/pack.css">
 <link rel="stylesheet" href="css/tablet.css">
 <link rel="stylesheet" href="css/devcards.css">
+<link rel="stylesheet" href="css/recap.css">
 </head>
 <body>
 <canvas id="world"></canvas>
@@ -49,8 +50,20 @@
   <div class="pack-row"><button id="resume-yes" class="pack-big" data-first>Resume game</button><button id="resume-no" class="pack-big quiet">New game</button></div>
 </section>
 
+<section id="recap" class="card recap hidden">
+  <header><h2 id="win-title"></h2><button id="win-flip" class="rc-flip">Turn around</button></header>
+  <div class="rc-points"></div>
+  <div class="rc-low">
+    <div><h3>Numbers rolled <small><i class="rc-key"></i>what’s usual</small></h3><div class="rc-rolls"></div></div>
+    <div><h3>Stolen from <small>color shows the thief</small></h3><div class="rc-stolen"></div></div>
+    <div><h3>Awards</h3><div class="rc-awards"></div></div>
+  </div>
+  <div id="recap-buttons"></div>
+</section>
+
+<!-- the scores alone, for a game saved before there was a recap -->
 <section id="win" class="card small hidden">
-  <h2 id="win-title"></h2>
+  <h2 class="win-title"></h2>
   <ol id="win-list"></ol>
   <div id="win-buttons"></div>
 </section>
@@ -129,6 +142,7 @@
 <script src="js/rules.js"></script>
 <script src="js/cpu.js"></script>
 <script src="js/seats.js"></script>
+<script src="js/recap.js"></script>
 <script src="js/table.js"></script>
 <script src="js/rig.js"></script>
 <script src="js/aim.js"></script>

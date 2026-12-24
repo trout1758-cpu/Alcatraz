@@ -17,6 +17,7 @@
   const CPU = req('CPU', './cpu.js');
   const SEATS = req('SEATS', './seats.js');
   const BOARD = req('BOARD', './board.js');
+  const RECAP = req('RECAP', './recap.js');
   const { CK, CITIES } = RULES;
 
   const CPU_STEP = 2200;      // ms between CPU moves: slow enough to follow on the tablet
@@ -45,6 +46,9 @@
       opts: saved ? saved.opts : { layout: 'random', tokens: 'random', timer: 0 },
       state: saved ? saved.state : null,
       pending: null,
+      // what has happened so far, for the recap at the end (js/recap.js). A game saved before
+      // there was one has none.
+      log: (saved && saved.log) || null,
       seed: saved ? saved.seed : (deps.seed >>> 0) || 1,
     };
     // expansions are boxes ticked in the lobby (RULES.EXPANSIONS); a game saved before
@@ -211,6 +215,7 @@
     function run(seat, action) {
       const r = RULES.apply(T.state, seat, action);
       if (!r.ok) return r;
+      if (T.log) RECAP.note(T.log, T.state, r.events);
       deps.emit({ t: 'rules', events: r.events });
       news(r.events);
       if (T.state.phase === 'over') deps.emit({ t: 'over', seat: T.state.winner });
@@ -226,6 +231,7 @@
       const { buildings, men, ship, landed } = JSON.parse(JSON.stringify(T.state));
       const r = RULES.apply(T.state, seat, { t: 'roll' });
       if (!r.ok) return r;
+      if (T.log) RECAP.note(T.log, T.state, r.events);
       T.veil = { until: now() + DICE_HIDE, before, badges, raids, board: Object.assign({ buildings }, men ? { men, ship, landed } : {}) };
       deps.emit({ t: 'throw', seat, edge: entry(seat).edge, power, angle, dice: T.state.dice.slice(), event: T.state.event || null });
       deps.emit({ t: 'rules', events: r.events });
@@ -323,6 +329,7 @@
       const n = T.seats.list.length;
       SEATS.start(T.seats, deps.first ? deps.first(n) : (Math.imul(T.seed ^ 0x9e3779b9, 2654435761) >>> 0) % n);
       T.state = RULES.newGame({ seats: T.seats.list.length, layout: T.opts.layout, tokens: T.opts.tokens, seed: T.seed, expansions: Object.assign({}, T.opts.expansions), win: T.goal() });
+      T.log = RECAP.create(n);
       deps.emit({ t: 'start' });
       cpuAt = now() + CPU_STEP;
       changed();
@@ -337,6 +344,7 @@
       for (const k of Object.keys(offerSeen)) delete offerSeen[k];
       T.seats.started = false;
       T.state = null;
+      T.log = null;
       T.pending = null;
       T.wpend = {};
       windowKey = '';
@@ -655,7 +663,7 @@
       return Object.assign(b, { name: e.name, color: e.color, edge: e.edge, pos: e.pos, online: e.online, cpu: e.cpu, auto: e.auto });
     });
 
-    T.snapshot = () => JSON.stringify({ v: 1, seats: T.seats, opts: T.opts, state: T.state, seed: T.seed });
+    T.snapshot = () => JSON.stringify({ v: 1, seats: T.seats, opts: T.opts, state: T.state, log: T.log, seed: T.seed });
 
     if (saved) {
       // nobody's phone is connected yet after a reload

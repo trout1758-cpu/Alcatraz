@@ -83,8 +83,14 @@ Expansions stack: each one should work with the others ticked, the bigger island
   - **The robber** crouches, springs across the island with the camera after him, and slams down in the gloom, filmed from his own side of the tile so no mountain hides him.
   - **Longest road:** a spark runs the length of the road; each piece leaps and stays lit.
   - **Largest army:** the player's knights file out of one of their own buildings behind a banner, march along the borders between the tiles (`js/march.js` finds the way) and hem the robber in.
-  - **The win:** night falls, the windows light up and fireworks go off over the island, then the scores come up with everyone's secret victory point cards.
+  - **The win:** night falls, the windows light up and fireworks go off over the island, then the recap comes up.
   - The title faces the player whose turn it is. **Tap anywhere** to skip one. CPUs wait while a cutscene plays.
+
+## The recap
+
+After the fireworks one card shows the whole game: a line for each player's points turn by turn (secret victory point cards count from the turn they were bought, so the lines end on the final scores), how often each number was rolled against what fair dice would usually give, how many cards were stolen from each player and by whom, and four awards (six with 5 or 6 players), spread so that everyone gets one. On a tablet it faces the winner's side of the table if they sit across, and **Turn around** turns it. It is scaled to fit any screen.
+
+How it works: `T.log` in `js/table.js` is saved with the game, `js/recap.js` adds to it from the rules' events after every action (`note`) and turns it into what the card shows (`read`), `js/view/recap.js` draws it. To add an award, add a line to `contests` in `js/recap.js`. A game saved before the recap existed ends with the plain list of scores. Tests: `test/settlers/recap.test.js`.
 
 ## On a TV
 
@@ -117,6 +123,7 @@ web/games/settlers/
   js/rules.js, js/board.js     the rules and the islands, 3-4 and 5-6 players and Seafarers' sea (no DOM; tested in test/settlers)
   js/cpu.js, js/seats.js       the CPU player and who sits where
   js/aim.js, js/view/remote.js   aiming pieces and moving the view from phones, on a TV
+  js/recap.js, js/view/recap.js, css/recap.css   the recap after the win
   js/rig.js, js/edges.js, js/dicepath.js   camera, edge layout and dice paths (tested)
   js/cities.js                 Cities & Knights' rules, added to rules.js by install()
   js/progresscards.js          the progress cards' art and words

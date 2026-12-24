@@ -12,8 +12,9 @@ import { createSealife } from './view/sealife.js';
 import { createCards } from './view/cards.js';
 import { createRemote } from './view/remote.js';
 import { createCutscenes } from './view/cutscene.js';
+import { createRecap } from './view/recap.js';
 
-const { TABLE, RULES, SEATS, PACK, BOARD, MUSIC, DEVCARDS, PROGRESSCARDS, CITIES } = window;
+const { TABLE, RECAP, RULES, SEATS, PACK, BOARD, MUSIC, DEVCARDS, PROGRESSCARDS, CITIES } = window;
 const SAVE = 'settlers-save';
 const $ = (id) => document.getElementById(id);
 const sfx = createSfx();
@@ -619,8 +620,18 @@ function showWin() {
   if (!s || s.phase !== 'over') return;
   const list = T.badges().filter((b) => !b.removed).sort((a, b) => b.vp - a.vp);
   const w = entry(s.winner);
-  $('win-title').textContent = `${w.name} wins!`;
-  $('win-title').style.color = w.color;
+  if (T.log) {
+    $('win-title').textContent = `${w.name} wins!`;
+    recap.show(RECAP.read(T.log, s));
+    // on a tablet it faces the winner, if they sit across from its bottom edge
+    turnRecap(edgeOf(s.winner) === 2);
+    $('recap').classList.remove('hidden');
+    document.body.classList.add('recap');
+    return;
+  }
+  const title = document.querySelector('.win-title');
+  title.textContent = `${w.name} wins!`;
+  title.style.color = w.color;
   const ol = $('win-list');
   ol.innerHTML = '';
   for (const b of list) {
@@ -645,15 +656,28 @@ function showWin() {
   }
   $('win').classList.remove('hidden');
 }
-PACK.endButtons($('win-buttons'), {
-  again: () => { cine.reset(); $('win').classList.add('hidden'); T.again(); T.start(); },
-  lobby: () => { cine.reset(); $('win').classList.add('hidden'); T.again(); },
-});
+const recap = createRecap($('recap'), { sfx, name: nameOf, color: (seat) => entry(seat).color, cards: vpCards });
+let turned = false;
+function turnRecap(on) { turned = on; $('recap').style.setProperty('--turn', on ? '180deg' : '0deg'); }
+$('win-flip').addEventListener('click', () => turnRecap(!turned));
+// the card is laid out at one size and scaled to whatever room the screen has under the top bar
+function fitRecap() { $('recap').style.setProperty('--fit', Math.min(2.4, (window.innerWidth - 40) / 1180, (window.innerHeight - 72) / 690)); }
+window.addEventListener('resize', fitRecap);
+fitRecap();
+function endGame() {
+  cine.reset();
+  recap.hide();
+  document.body.classList.remove('recap');
+  $('recap').classList.add('hidden');
+  $('win').classList.add('hidden');
+  T.again();
+}
+for (const id of ['recap-buttons', 'win-buttons']) PACK.endButtons($(id), { again: () => { endGame(); T.start(); }, lobby: endGame });
 
 // Back: in a game a second press ends it and returns to the lobby
 PACK.gameBack({
   where: () => (!T.state ? 'lobby' : T.state.phase === 'over' ? 'end' : 'game'),
-  end: () => { cine.reset(); $('win').classList.add('hidden'); T.again(); },
+  end: endGame,
 });
 
 // ---- saving, so a reload (or a crash) picks the game back up ----------------------------------
