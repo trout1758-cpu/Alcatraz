@@ -91,6 +91,8 @@
   function show(name) {
     for (const s of ['join', 'wait', 'ask', 'watch', 'msg', 'game']) $(s).classList.toggle('hidden', s !== name);
     if (name !== 'game') { $('skip').classList.add('hidden'); $('touch').classList.add('hidden'); $('body').classList.remove('touching'); S.looking = false; $('tray').classList.add('hidden'); closeViewer(); }
+    S.screen = name;
+    if (name !== 'game') BK.draw();
   }
   function showMsg(title, text) {
     $('msg-title').textContent = title;
@@ -217,6 +219,7 @@
     drawHand(v);
     drawMiddle(v);
     drawViewer(v);
+    BK.draw();
   }
   // the pieces' pictures: fetched once, as soon as this phone has a color, and kept in the page.
   // From then on they show even while the shared screen is away; one that fails is tried again until it comes.
@@ -228,7 +231,7 @@
   function fetchPic(f, wait) {
     fetch(f).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then((b) => {
       pics[f] = URL.createObjectURL(b);
-      if (S.m && S.m.t === 'state') draw();
+      if (S.m && S.m.t === 'state') draw(); else BK.draw();
     }).catch(() => setTimeout(() => fetchPic(f, Math.min(wait * 1.5, 8000)), wait));
   }
   const m = () => S.m;
@@ -298,6 +301,14 @@
   $('hand').addEventListener('click', (e) => {
     const b = e.target.closest('[data-res]');
     if (b && trading(S.m.view)) TR.tapHand(S.m.view, b.dataset.res);
+  });
+
+  // ---- the playbook and the tutorial: book.js draws them ----------------------------------------
+  const BK = BOOK.create({
+    message: () => (['wait', 'game'].includes(S.screen) ? S.m : null), fill, nav: (t) => nav(t), chips: (cost) => `<span class="cost">${costChips(cost, cost)}</span>`,
+    sheet: () => (S.view ? 'card' : trading(S.m.view) ? 'trade' : S.sheet),
+    offer: (v) => { const o = TRADE.incoming(v); return !!o && !o.answers[v.seat]; },
+    art: (id) => BUILDART.html(id, S.m && S.m.you ? S.m.you.color : '#2f6fd6', pics),
   });
 
   // ---- the action tiles --------------------------------------------------------------
@@ -574,12 +585,19 @@
     S.view = { card, fresh, pick: null, reveal: !!reveal };
     viewKey = footKey = null;
     drawViewer(S.m.view);
+    BK.draw();
     const el = $('viewer-card').firstElementChild;
     if (!from || !el || !el.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const a = from.getBoundingClientRect(), b = el.getBoundingClientRect();
     el.animate([{ transform: `translate(${a.left + a.width / 2 - b.left - b.width / 2}px, ${a.top + a.height / 2 - b.top - b.height / 2}px) scale(${a.width / b.width})` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2, .8, .3, 1)' });
   }
-  function closeViewer() { S.view = null; viewKey = footKey = null; $('viewer').classList.add('hidden'); }
+  function closeViewer() {
+    if (!S.view) return;
+    S.view = null;
+    viewKey = footKey = null;
+    $('viewer').classList.add('hidden');
+    BK.draw();
+  }
 
   function drawViewer(v) {
     if (!S.view) return;

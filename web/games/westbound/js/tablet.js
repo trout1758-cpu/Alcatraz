@@ -12,7 +12,7 @@ import { createCards } from './view/cards.js';
 import { createRemote } from './view/remote.js';
 import { createCutscenes } from './view/cutscene.js';
 
-const { TABLE, RULES, SEATS, PACK, BOARD, MUSIC, RAILCARDS } = window;
+const { TABLE, RULES, SEATS, PACK, BOARD, MUSIC, RAILCARDS, PLAYBOOK } = window;
 const SAVE = 'westbound-save';
 const $ = (id) => document.getElementById(id);
 const sfx = createSfx();
@@ -23,6 +23,11 @@ const recall = (k) => { try { return localStorage.getItem(k); } catch (e) { retu
 const remember = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } };
 const SCREEN = 'hpp-westbound-screen', LOOKS = 'hpp-westbound-graphics';
 let tv = recall(SCREEN) === 'tv';
+// Settings > Westbound tutorial: the parts of the play-along tutorial switched on for the phones.
+// Each player can still switch their own on or off (js/tutor.js).
+const TUTOR = 'hpp-westbound-tutorial';
+let tutor = {};
+try { tutor = JSON.parse(recall(TUTOR)) || {}; } catch (e) { /* nothing kept yet */ }
 let fine = recall(LOOKS) !== 'low'; // Settings > Graphics quality
 
 // ---- the 3D world ---------------------------------------------------------------------
@@ -104,7 +109,7 @@ function send(pad, msg) {
   ws.send(out);
 }
 
-const deps = { send, emit, tv: () => tv, now: () => Date.now(), seed: (Math.random() * 2 ** 32) >>> 0 };
+const deps = { send, emit, tv: () => tv, tutor: () => tutor, now: () => Date.now(), seed: (Math.random() * 2 ** 32) >>> 0 };
 let T = TABLE.create(deps);
 
 function actor() {
@@ -542,7 +547,7 @@ function setTv(on, again) {
 }
 setTv(tv, false);
 
-PACK.bar(document.body, { music: true, rules: $('rules'), settings: { title: 'Westbound', toggles: [{
+PACK.bar(document.body, { music: true, rules: $('rules'), settings: [{ title: 'Westbound', toggles: [{
   label: 'Playing on',
   choices: ['Tablet', 'TV'],
   value: tv ? 'TV' : 'Tablet',
@@ -556,7 +561,17 @@ PACK.bar(document.body, { music: true, rules: $('rules'), settings: { title: 'We
     remember(LOOKS, v.toLowerCase());
     relook();
   },
-}] } });
+}] }, {
+  title: 'Westbound tutorial',
+  note: 'Shows players what to do on their own phones, step by step, as each part comes up. Pick the parts to explain. Players can change it for themselves behind the ? on their phone.',
+  columns: true,
+  all: 'Everything',
+  toggles: PLAYBOOK.parts.map((p) => ({
+    label: p.name,
+    on: !!tutor[p.id],
+    set(on) { tutor = Object.assign({}, tutor, { [p.id]: on }); remember(TUTOR, JSON.stringify(tutor)); T.refresh(); },
+  })),
+}] });
 MUSIC.play('lobby');
 drawLobby();
 offerResume();

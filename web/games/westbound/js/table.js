@@ -46,6 +46,7 @@
 
     const now = () => deps.now();
     const onTv = () => !!(deps.tv && deps.tv());
+    const tutor = () => (deps.tutor ? deps.tutor() : {}); // the tutorial's parts switched on in Settings (js/tutor.js)
     const entry = (seat) => SEATS.bySeat(T.seats, seat);
     const nameOf = (seat) => (entry(seat) ? entry(seat).name : 'Someone');
     // a phone can be on two connections for a moment (a new one before the old one drops)
@@ -106,11 +107,11 @@
       return people.length ? people[0].seat : null;
     };
     function sendLobby(pad, seat) {
-      deps.send(pad, { t: 'lobby', you: you(seat), seats: names(), canStart: canStart(), host: seat === hostSeat(), least: MIN, most: SEATS.MAX, tv: onTv() });
+      deps.send(pad, { t: 'lobby', you: you(seat), seats: names(), canStart: canStart(), host: seat === hostSeat(), least: MIN, most: SEATS.MAX, tv: onTv(), tutor: tutor(), goods: RULES.GOODS[T.opts.goods](Math.max(MIN, T.seats.list.length)) });
     }
     function sendState(pad, seat) {
       // while the dice are still tumbling, phones keep the hand they had
-      const base = { t: 'state', you: you(seat), names: names(), tv: onTv() };
+      const base = { t: 'state', you: you(seat), names: names(), tv: onTv(), tutor: tutor() };
       if (T.veil && T.veil.before.has(seat)) { deps.send(pad, Object.assign(base, { view: T.veil.before.get(seat), pending: null, rolling: true })); return; }
       const q = T.pending;
       let p = null;
@@ -226,6 +227,7 @@
       if (T.state || !Object.prototype.hasOwnProperty.call(may, key) || !may[key].includes(value)) return false;
       T.opts[key] = value;
       deps.emit({ t: 'seats' });
+      broadcast();
       return true;
     };
     T.start = () => {
