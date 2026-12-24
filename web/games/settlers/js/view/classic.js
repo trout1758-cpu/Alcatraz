@@ -1,7 +1,7 @@
 // Settlers — the island's old looks: simple low-poly scenery made of plain shapes. Shown when
 // Settings > Graphics quality is Low; the new looks are in island.js and models.js.
 import * as THREE from '../vendor/three.module.min.js';
-import { rand, mat, mesh, spot } from './kit.js';
+import { rand, mat, mesh, spot, snowy } from './kit.js';
 
 const PAINT = {
   forest: { base: '#4e7f34', spots: ['#5d8f3c', '#40702c', '#7a8a3e', '#6b5a35'], n: 90 },
@@ -67,7 +67,7 @@ function groundTexture(kind) {
 }
 const groundMats = new Map();
 export function classicGround(kind) {
-  if (!groundMats.has(kind)) groundMats.set(kind, new THREE.MeshStandardMaterial({ map: groundTexture(kind), roughness: 0.95 }));
+  if (!groundMats.has(kind)) groundMats.set(kind, snowy(new THREE.MeshStandardMaterial({ map: groundTexture(kind), roughness: 0.95 }), 0.2));
   return groundMats.get(kind);
 }
 
