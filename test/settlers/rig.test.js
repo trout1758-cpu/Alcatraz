@@ -118,8 +118,18 @@ test('zoom keeps to each view\'s limits and holds the spot between the fingers',
   t.zoom(1.4, a[0], a[1], LATER);
   const b = px(t.view(LATER), p);
   near(a[0], b[0], 1e-6); near(a[1], b[1], 1e-6);
-  t.zoom(100, 700, 400, LATER); near(t.view(LATER).dist, 3.6);
+  t.zoom(100, 700, 400, LATER); near(t.view(LATER).dist, 1.8);
   t.zoom(0.01, 700, 400, LATER); near(t.view(LATER).dist, 9.5);
+});
+
+test('close in, the lowest view stays above the mountains, and zooming out gives the lean back', () => {
+  const r = rig(EAST, true), high = (v) => RIG.place(v).pos[1];
+  for (let i = 0; i < 40; i++) r.orbit(50, 0, 700, 400);
+  for (let i = 0; i < 80; i++) r.orbit(-50, 0, 700, 400);
+  near(tiltOf(r.view(LATER)), 75);
+  r.zoom(100, W / 2, H / 2, LATER);
+  assert.ok(high(r.view(LATER)) > 0.92 && tiltOf(r.view(LATER)) > 50);
+  r.zoom(0.01, W / 2, H / 2, LATER); near(tiltOf(r.view(LATER)), 75);
 });
 
 test('a double tap keeps the middle, and the zoom where both views have it', () => {

@@ -12,9 +12,10 @@ import pasture from './models/pasture.js';
 import desert from './models/desert.js';
 import gold from './models/gold.js';
 import lake from './models/lake.js';
+import seagull from './models/seagull.js';
 import voyage from './models/voyage.js';
 
-const MODELS = { ...forest, ...mountains, ...hills, ...fields, ...pasture, ...desert, ...gold, ...lake, ...voyage };
+const MODELS = { ...forest, ...mountains, ...hills, ...fields, ...pasture, ...desert, ...gold, ...lake, ...seagull, ...voyage };
 
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
 

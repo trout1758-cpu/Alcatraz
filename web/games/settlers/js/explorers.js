@@ -5,8 +5,11 @@
 //
 //   The sea     the home island lies between two stretches of fog (BOARD.graph('voyage') or
 //               'bigvoyage'). There is no robber, there are no cities (unless Cities & Knights
-//               brings them) and no development cards. A 7 moves the pirate, from sea tile to
-//               sea tile.
+//               brings them) and no development cards.
+//   Pirates     s.pirates: seat -> sea tile. Everyone has a pirate ship of their own, off the
+//               board until they roll a 7 and send it to a sea tile. It robs someone there,
+//               and from then on anybody else's caravel pays its owner TOLL coins to sail
+//               on to that tile. A crew beside it drives it off the board again.
 //   Ports       a settlement on the coast can grow into a port (2 points; it earns like a
 //               settlement). Everyone starts with one, and a caravel beside it with a settler
 //               aboard. Caravels are built, and settlers and crews go aboard, beside a port.
@@ -24,6 +27,8 @@
 //               makes that seat's caravels a tile faster for good. Once each.
 //   Shoals      s.shoals: hex -> is there a catch waiting? One is there when it is found, and
 //               again whenever its number is rolled. A caravel there with room takes it.
+//   Missions    fish, spice and lairs each have a leader, s.leads: mission -> seat: the first
+//               to get LEADS[mission] of them, until someone has more. Worth LEAD points.
 //   Deliveries  a catch (1 point) or spice (2 points) comes off beside any port of your own.
 //   Coins       the same purse as Rivers' coins. A roll that pays you no card pays a coin.
 (function (root) {
@@ -34,7 +39,11 @@
   const SPEED = 3, WIND = 2, HOLD = 2;
   const LAIR = { crews: 3, most: 2, rest: 1, coins: 2 };
   const WORTH = { haul: 1, spice: 2 };
-  const CHASE = 2;    // coins for driving the pirate off
+  const CHASE = 2;    // coins for driving a pirate off
+  const TOLL = 1;     // coins to sail past someone's pirate
+  const LEAD = 1;     // points for leading a mission
+  // each mission: what is counted in a seat, and how much of it makes a leader
+  const LEADS = { fish: { of: 'catches', min: 3 }, spice: { of: 'spices', min: 2 }, lairs: { of: 'raidPoints', min: 3 } };
   const STUCK = 99;   // sailed as far as it can this turn
   // what is tapped for each thing done on the board
   const TAP = { port: 'vertex', caravel: 'hex', settler: 'hex', crew: 'hex', sail: 'hex', found: 'vertex', ashore: 'hex' };
@@ -44,11 +53,13 @@
   const room = (c) => HOLD - c.cargo.reduce((n, x) => n + size(x), 0);
 
   function install(core) {
-    const { H, G, on, land, water, move, isTurn, afford, roomFor, reveal, startGold, newIsland, cityBuilt, earnCoins, baronChanged } = core;
+    const { H, G, on, land, water, move, isTurn, afford, roomFor, reveal, startGold, newIsland, cityBuilt, earnCoins, baronChanged, holder } = core;
     const ex = (s) => on(s, 'explorers');
     const fleet = (s, seat) => (s.caravels || []).filter((c) => c.seat === seat);
     const at = (s, seat, hex) => fleet(s, seat).find((c) => c.hex === hex) || null;
-    const open = (s, h) => water(s, h) && h !== s.board.pirate; // may be sailed into
+    // whose pirate lies on a tile, or null; and is it one that this seat would have to pay?
+    const pirateAt = (s, h) => { for (const [k, x] of Object.entries(s.pirates || {})) if (x === h) return +k; return null; };
+    const foeAt = (s, seat, h) => { const k = pirateAt(s, h); return k !== null && k !== seat; };
     const byWater = (s, v) => G(s).vertices[v].hexes.some((h) => water(s, h));
     // the sea tiles beside a seat's ports
     const quay = (s, seat, h) => water(s, h) && G(s).hexes[h].vertices.some((v) => { const b = s.buildings[v]; return b && b.seat === seat && b.kind === 'port'; });
@@ -63,14 +74,25 @@
         if (!on(s, 'cities')) p.pieces.city = 0;
         Object.assign(p, { catches: 0, spices: 0, raidPoints: 0 });
       }
-      Object.assign(s, { caravels: [], lairs: {}, friends: {}, shoals: {}, wind: false });
+      Object.assign(s, { caravels: [], lairs: {}, friends: {}, shoals: {}, wind: false, pirates: {}, leads: { fish: null, spice: null, lairs: null } });
     }
     function newTurn(s) {
       if (!ex(s)) return;
       s.wind = false;
       for (const c of s.caravels) c.gone = 0;
     }
-    const points = (s, seat) => { const p = s.seats[seat]; return ex(s) ? p.catches * WORTH.haul + p.spices * WORTH.spice + p.raidPoints : 0; };
+    const points = (s, seat) => { const p = s.seats[seat]; return ex(s) ? p.catches * WORTH.haul + p.spices * WORTH.spice + p.raidPoints + LEAD * leading(s, seat).length : 0; };
+    const leading = (s, seat) => Object.keys(LEADS).filter((m) => s.leads[m] === seat);
+    // who leads each mission now
+    function leadsChanged(s) {
+      const out = [];
+      for (const [m, { of, min }] of Object.entries(LEADS)) {
+        const was = s.leads[m];
+        s.leads[m] = holder(was, s.seats.map((p) => (p.removed ? 0 : p[of])), min);
+        if (s.leads[m] !== was) out.push({ t: 'lead', mission: m, seat: s.leads[m], from: was });
+      }
+      return out;
+    }
     function pay(s, seat, n) {
       s.seats[seat].coins += n;
       return [{ t: 'coins', seat, n }].concat(baronChanged(s));
@@ -87,18 +109,24 @@
     }
 
     // ---- sailing -----------------------------------------------------------------------------
-    // everywhere a caravel can get to now: hex -> { d: how far, from: the tile before it }.
-    // Fog is only ever the last tile.
+    // everywhere a caravel can get to now: hex -> { hex, d: how far, toll: coins to pay on the
+    // way, from: the step before it, or null }. It keeps clear of other seats' pirates when
+    // there is a way round, however long. Fog is only ever the last tile.
     function reach(s, c, far = speed(s, c.seat) - c.gone) {
-      const out = new Map([[c.hex, { d: 0, from: null }]]), queue = [c.hex];
+      const start = { hex: c.hex, d: 0, toll: 0, from: null }, out = new Map([[c.hex, start]]), queue = [start];
       const free = (h) => h === c.hex || !at(s, c.seat, h);
       while (queue.length) {
-        const h = queue.shift(), { d } = out.get(h);
-        if (d >= far) continue;
-        for (const n of G(s).hexes[h].neighbors) {
-          if (out.has(n)) continue;
+        const here = queue.shift();
+        if (here.d >= far) continue;
+        for (const n of G(s).hexes[here.hex].neighbors) {
+          const fog = s.board.terrain[n] === 'fog';
           // (if the fog hides land the caravel stays where it is, so it must have that tile to itself)
-          if (s.board.terrain[n] === 'fog') { if (free(h)) out.set(n, { d: d + 1, from: h }); } else if (open(s, n)) { out.set(n, { d: d + 1, from: h }); queue.push(n); }
+          if (fog ? !free(here.hex) : !water(s, n)) continue;
+          const toll = here.toll + (!fog && foeAt(s, c.seat, n) ? TOLL : 0);
+          if (toll > s.seats[c.seat].coins || (out.has(n) && out.get(n).toll <= toll)) continue;
+          const step = { hex: n, d: here.d + 1, toll, from: here };
+          out.set(n, step);
+          if (!fog) queue.push(step);
         }
       }
       return out;
@@ -116,6 +144,7 @@
           out.push({ t: 'deliver', seat: c.seat, what, hex: c.hex, points: WORTH[what] });
         }
         c.cargo = c.cargo.filter((x) => !WORTH[x]);
+        if (out.length) out.push(...leadsChanged(s));
       }
       if (s.shoals[c.hex] && room(c) > 0) {
         s.shoals[c.hex] = false;
@@ -134,15 +163,23 @@
       const c = at(s, seat, a.hex);
       if (!c) return 'You have no caravel there';
       if (!targets(s, seat, a.hex).includes(a.to)) return "The caravel can't sail there";
-      const map = reach(s, c), path = [];
-      for (let h = a.to; h !== null; h = map.get(h).from) path.unshift(h);
-      const out = [];
+      const way = reach(s, c).get(a.to), path = [];
+      for (let x = way; x; x = x.from) path.unshift(x.hex);
+      const out = [], p = s.seats[seat];
+      for (const h of path.slice(1)) {
+        if (!foeAt(s, seat, h)) continue;
+        const to = pirateAt(s, h);
+        p.coins -= TOLL;
+        s.seats[to].coins += TOLL;
+        out.push({ t: 'toll', seat, to, hex: h, n: TOLL });
+      }
+      if (out.length) out.push(...baronChanged(s));
       if (s.board.terrain[a.to] === 'fog') {
         const found = reveal(s, seat, a.to);
         if (!water(s, a.to)) path.pop();
         c.gone = STUCK;
         out.push(...found);
-      } else c.gone += map.get(a.to).d;
+      } else c.gone += way.d;
       c.hex = path[path.length - 1];
       out.unshift({ t: 'sail', seat, from: a.hex, to: c.hex, path });
       out.push(...dock(s, c));
@@ -183,10 +220,11 @@
       if (!where(s, seat, 'ashore').includes(a.hex)) return "Your crew can't land there";
       const c = carrying(s, seat, 'crew', beside(s, a.hex)), p = s.seats[seat];
       unload(c, 'crew');
-      if (a.hex === s.board.pirate) {
-        s.board.pirate = null;
+      if (foeAt(s, seat, a.hex)) {
+        const owner = pirateAt(s, a.hex);
+        delete s.pirates[owner];
         p.pieces.crew++;
-        return [{ t: 'driveOff', seat, hex: a.hex }].concat(pay(s, seat, CHASE));
+        return [{ t: 'driveOff', seat, owner, hex: a.hex }].concat(pay(s, seat, CHASE));
       }
       if (s.board.terrain[a.hex] === 'spice') {
         s.friends[a.hex] = (s.friends[a.hex] || []).concat([seat]);
@@ -198,6 +236,14 @@
       const out = [{ t: 'raidLair', seat, hex: a.hex, n: total(band) }];
       return total(band) < LAIR.crews ? out : out.concat(capture(s, a.hex, seat));
     };
+    // Cities & Knights: a knight chases off the pirates round its corner; the seat's own sails next
+    function chase(s, seat, v) {
+      return !ex(s) ? [] : G(s).vertices[v].hexes.filter((h) => foeAt(s, seat, h)).map((h) => {
+        const owner = pirateAt(s, h);
+        delete s.pirates[owner];
+        return { t: 'driveOff', seat, owner, hex: h };
+      });
+    }
     const total = (band) => Object.values(band).reduce((n, k) => n + k, 0);
     function capture(s, hex, last) {
       const band = s.lairs[hex], seats = Object.keys(band).map(Number);
@@ -214,6 +260,7 @@
       s.board.tokens[hex] = s.fog.tokens.pop() || 0;
       out.push({ t: 'capture', hex, seat: best, points: got, token: s.board.tokens[hex] });
       for (const k of seats) out.push(...pay(s, k, LAIR.coins * crews[k]));
+      out.push(...leadsChanged(s));
       return out;
     }
 
@@ -223,7 +270,7 @@
       const p = s.seats[seat], mine = fleet(s, seat);
       switch (kind) {
         case 'port': return Object.keys(s.buildings).map(Number).filter((v) => s.buildings[v].seat === seat && s.buildings[v].kind === 'settlement' && byWater(s, v));
-        case 'caravel': return G(s).hexes.map((h) => h.id).filter((h) => open(s, h) && quay(s, seat, h) && !at(s, seat, h));
+        case 'caravel': return G(s).hexes.map((h) => h.id).filter((h) => water(s, h) && !foeAt(s, seat, h) && quay(s, seat, h) && !at(s, seat, h));
         case 'settler': case 'crew':
           // (a settler needs a settlement to become)
           if (kind === 'settler' && p.pieces.settlement <= mine.filter((c) => c.cargo.includes('settler')).length) return [];
@@ -234,7 +281,7 @@
           return [...new Set(mine.filter((c) => c.cargo.includes('settler')).flatMap((c) => G(s).hexes[c.hex].vertices))].filter((v) => roomFor(s, v) && G(s).vertices[v].hexes.some((h) => land(s, h)));
         case 'ashore': {
           const near = new Set(mine.filter((c) => c.cargo.includes('crew')).flatMap((c) => G(s).hexes[c.hex].neighbors.concat([c.hex])));
-          return [...near].filter((h) => h === s.board.pirate || s.board.terrain[h] === 'lair' || (s.board.terrain[h] === 'spice' && !(s.friends[h] || []).includes(seat)));
+          return [...near].filter((h) => foeAt(s, seat, h) || s.board.terrain[h] === 'lair' || (s.board.terrain[h] === 'spice' && !(s.friends[h] || []).includes(seat)));
         }
         default: return [];
       }
@@ -279,6 +326,8 @@
       if (!ex(s)) return;
       s.caravels = s.caravels.filter((c) => c.seat !== k);
       for (const band of Object.values(s.lairs)) delete band[k];
+      delete s.pirates[k];
+      leadsChanged(s);
     }
 
     // ---- what a phone and the badges show ----------------------------------------------------------
@@ -292,15 +341,17 @@
         ships: mine.map((c) => ({ cargo: c.cargo.slice(), left: Math.max(0, speed(s, seat) - c.gone), quay: quay(s, seat, c.hex) })),
         speed: speed(s, seat), wind: !!s.wind && isTurn(s, seat),
         catches: p.catches, spices: p.spices, raids: p.raidPoints, friends: friends(s, seat), villages: Object.keys(s.friends).length, lairs: Object.keys(s.lairs).length,
+        // the missions this seat leads, and those someone else does
+        leads: leading(s, seat), led: Object.keys(LEADS).filter((m) => s.leads[m] !== null && s.leads[m] !== seat),
         why: {
           sail: wait || none || any('sail', 'Your caravels have sailed as far as they can this turn.'),
           found: wait || (mine.some((c) => c.cargo.includes('settler')) ? any('found', p.pieces.settlement > 0 ? 'No free corner here. Sail the settler beside open land.' : 'You have no settlements left.') : 'You have no settler aboard.'),
-          ashore: wait || (mine.some((c) => c.cargo.includes('crew')) ? any('ashore', 'Sail the crew beside a pirate lair, a spice village you have not befriended, or the pirate.') : 'You have no crew aboard.'),
+          ashore: wait || (mine.some((c) => c.cargo.includes('crew')) ? any('ashore', 'Sail the crew beside a pirate lair, a spice village you have not befriended, or another player’s pirate.') : 'You have no crew aboard.'),
           wind: wait || none || (s.wind ? 'Your caravels already have the wind.' : '') || (p.hand.wool ? '' : 'You need 1 wool.'),
         },
       };
     }
-    const badge = (s, k) => (ex(s) ? { catches: s.seats[k].catches, spices: s.seats[k].spices, raids: s.seats[k].raidPoints } : null);
+    const badge = (s, k) => (ex(s) ? { catches: s.seats[k].catches, spices: s.seats[k].spices, raids: s.seats[k].raidPoints, leads: leading(s, k) } : null);
     const NOSPOT = {
       port: 'A port replaces one of your settlements on the coast.',
       caravel: 'A caravel needs a free sea tile beside one of your ports.',
@@ -308,10 +359,10 @@
       crew: 'A crew needs a caravel with room beside one of your ports.',
     };
 
-    return { start, newTurn, points, firstPort, fleet, at, quay, speed, reach, targets, dockAll, where, buy, action, rolled, found, leave, view, badge, byWater, friends, NOSPOT };
+    return { start, newTurn, points, firstPort, fleet, at, quay, speed, reach, targets, pirateAt, foeAt, chase, dockAll, where, buy, action, rolled, found, leave, view, badge, byWater, friends, NOSPOT };
   }
 
-  const EXPLORERS = { COST, PIECES, WIN, SPEED, WIND, HOLD, LAIR, WORTH, TAP, BUILD, DO, size, room, install };
+  const EXPLORERS = { TOLL, LEAD, LEADS, COST, PIECES, WIN, SPEED, WIND, HOLD, LAIR, WORTH, TAP, BUILD, DO, size, room, install };
   if (typeof module === 'object' && module.exports) module.exports = EXPLORERS;
   else root.EXPLORERS = EXPLORERS;
 })(this);

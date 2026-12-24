@@ -201,7 +201,7 @@
 
   // ---- Explorers -------------------------------------------------------------------
   const isFog = (s, h) => s.board.terrain[h] === 'fog';
-  const sails = (s, h) => BOARD.isWater(s.board.terrain[h]) && h !== s.board.pirate;
+  const sails = (s, h) => BOARD.isWater(s.board.terrain[h]);
   const landing = (s, seat, v) => (open(s, v) ? cornerValue(s, seat, v) : 0);
   const GOOD_LANDING = 4;
   // the places worth sailing to with what a caravel carries: tile -> how much it is worth
@@ -233,7 +233,7 @@
     const dest = best([...far.keys()].filter((h) => worth.has(h)), (h) => worth.get(h) / (far.get(h).d + 3));
     if (dest === null || dest === c.hex) return null;
     // as far along the way there as it gets this turn
-    for (let h = dest; h !== null && h !== c.hex; h = far.get(h).from) if (near.has(h) && !EX.at(s, seat, h)) return { t: 'sail', hex: c.hex, to: h };
+    for (let x = far.get(dest); x && x.hex !== c.hex; x = x.from) { const h = x.hex; if (near.has(h) && !EX.at(s, seat, h)) return { t: 'sail', hex: c.hex, to: h }; }
     return null;
   }
   const portSpot = (s, seat) => best(RULES.spots(s, seat, 'port'), (v) => G(s).vertices[v].hexes.filter((h) => land(s, h)).length + (G(s).home[G(s).vertices[v].hexes[0]] ? 0 : 1));
@@ -264,7 +264,7 @@
   // what the caravels do, and what to load on them
   function voyageMove(s, seat, o) {
     const spots = (k) => RULES.spots(s, seat, k), p = s.seats[seat];
-    const shore = best(spots('ashore'), (h) => (h === s.board.pirate ? 1 : 2));
+    const shore = best(spots('ashore'), (h) => (EX.pirateAt(s, h) !== null ? 1 : 2));
     if (shore !== null) return { t: 'ashore', hex: shore };
     const corner = best(spots('found'), (v) => cornerValue(s, seat, v));
     if (corner !== null && cornerValue(s, seat, corner) >= GOOD_LANDING) return { t: 'found', v: corner };
@@ -275,7 +275,7 @@
     if (o.buildable.caravel && (goal(s, seat) === 'caravel' || (total(p.hand) > 7 && p.pieces.caravel > 0))) return { t: 'build', piece: 'caravel', at: spots('caravel')[0] };
     return null;
   }
-  // the pirate: beside whoever is doing well, never where he is in this seat's own way
+  // this seat's pirate: beside whoever is doing well, never to rob itself
   function pirateMove(s, seat) {
     return { t: 'moveRobber', hex: best(RULES.robberSpots(s), (h) => {
       const near = new Set(G(s).hexes[h].vertices.map((v) => s.buildings[v]).filter((b) => b && b.kind === 'port').map((b) => b.seat).concat(s.caravels.filter((c) => c.hex === h).map((c) => c.seat)));
@@ -335,7 +335,7 @@
   }
 
   function robberMove(s, seat) {
-    // the robber on land (the pirate is left to people)
+    // the robber on land (Seafarers' pirate is left to people)
     if (on(s, 'explorers')) return pirateMove(s, seat);
     const hexes = RULES.robberSpots(s).filter((h) => land(s, h));
     const hex = best(hexes, (h) => {

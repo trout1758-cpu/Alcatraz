@@ -218,9 +218,11 @@
   const riverHex = (s, h) => !!s.board.rivers && s.board.rivers.some((r) => r.hexes.includes(h));
   // a ship needs water on one side (the board's outer rim counts as water), and the
   // pirate blocks the six edges round his tile
+  // (Explorers: anybody's pirate but that of whoever's turn it is)
+  const pirateIn = (s, hx) => hx.some((h) => h === s.board.pirate || (on(s, 'explorers') && EX.foeAt(s, s.turn, h)));
   function shipOk(s, e) {
     const hx = G(s).edges[e].hexes;
-    if (s.board.pirate !== null && s.board.pirate !== undefined && hx.includes(s.board.pirate)) return false;
+    if (pirateIn(s, hx)) return false;
     return hx.length < 2 || hx.some((h) => !land(s, h));
   }
   const taken = (s, e) => s.roads[e] !== undefined || shipsOf(s)[e] !== undefined;
@@ -522,12 +524,12 @@
     return out.sort((x, y) => x - y);
   }
 
-  // where the robber may go (with Explorers there is only the pirate): any other land tile; with Seafarers the pirate may go to any
+  // where the robber may go (with Explorers there are only the pirates, and the seat moves its own): any other land tile; with Seafarers the pirate may go to any
   // other sea tile instead (never under the fog)
   function robberSpots(s) {
     const all = G(s).hexes.map((h) => h.id).filter((h) => {
       const t = s.board.terrain[h];
-      if (on(s, 'explorers')) return BOARD.isWater(t) && h !== s.board.pirate;
+      if (on(s, 'explorers')) return BOARD.isWater(t) && EX.pirateAt(s, h) === null;
       if (t === 'sea') return isSea(s) && !s.bishop && h !== s.board.pirate;
       return BOARD.isLand(t) && h !== s.board.robber;
     });
@@ -550,11 +552,11 @@
     if (!Number.isInteger(a.hex) || a.hex < 0 || a.hex >= G(s).hexes.length) return 'No such hex';
     if (!robberSpots(s).includes(a.hex)) return a.hex === s.board.robber || a.hex === s.board.pirate ? 'The robber has to move to a different hex' : "The robber can't go there";
     const pirate = !land(s, a.hex);
-    if (pirate) s.board.pirate = a.hex; else s.board.robber = a.hex;
+    if (on(s, 'explorers')) s.pirates[seat] = a.hex; else if (pirate) s.board.pirate = a.hex; else s.board.robber = a.hex;
     s.robbed = s.robbed || {};
     for (const k of beside(s, a.hex)) if (k !== seat) s.robbed[k] = (s.robbed[k] || 0) + 1;
     s.victims = victimsAt(s, a.hex, seat);
-    const out = [{ t: pirate ? 'pirate' : 'robber', hex: a.hex }];
+    const out = [{ t: pirate ? 'pirate' : 'robber', seat, hex: a.hex }];
     if (s.bishop) {
       // the Bishop takes a card from everyone there at once
       s.bishop = false;
@@ -682,7 +684,7 @@
   // its ends is open: no building of its owner there and no other ship of theirs
   function movable(s, seat, e) {
     if (shipsOf(s)[e] !== seat || s.newShips.includes(e)) return false;
-    if (s.board.pirate !== null && s.board.pirate !== undefined && G(s).edges[e].hexes.includes(s.board.pirate)) return false;
+    if (pirateIn(s, G(s).edges[e].hexes)) return false;
     return G(s).edges[e].v.some((v) => {
       const b = buildingAt(s, v);
       if (b && b.seat === seat) return false;
@@ -739,7 +741,7 @@
     return out;
   }
   // where fish send the robber: a plain desert if there is one, or else the lake
-  // (with Explorers the pirate goes, off the board)
+  // (with Explorers it's everyone else's pirates that go, off the board)
   function robberHome(s) {
     if (on(s, 'explorers')) return null;
     const d = s.board.terrain.indexOf('desert');
@@ -749,7 +751,7 @@
   function fishUses(s, seat) {
     if (!on(s, 'fishermen') || s.phase !== 'main' || s.turn !== seat) return [];
     const can = {
-      robber: on(s, 'explorers') ? s.board.pirate !== null : s.board.robber !== robberHome(s),
+      robber: on(s, 'explorers') ? Object.keys(s.pirates).some((k) => +k !== seat) : s.board.robber !== robberHome(s),
       steal: s.seats.some((p, k) => k !== seat && !p.removed && count(p.hand) > 0),
       bank: goldLeft(s) > 0,
       road: freeSpots(s, seat),
@@ -768,7 +770,7 @@
     if (!fishUses(s, seat).includes(a.use)) return "That wouldn't do anything now";
     const ev = { t: 'fish', seat, use: a.use, cost };
     const out = [ev];
-    if (a.use === 'robber') { s.board.robber = robberHome(s); ev.hex = s.board.robber; if (on(s, 'explorers')) s.board.pirate = null; }
+    if (a.use === 'robber') { s.board.robber = robberHome(s); ev.hex = s.board.robber; if (on(s, 'explorers')) for (const k of Object.keys(s.pirates)) if (+k !== seat) delete s.pirates[k]; }
     else if (a.use === 'steal') {
       if (!live(s, a.victim) || a.victim === seat || !count(s.seats[a.victim].hand)) return 'Pick someone with cards';
       const hand = s.seats[a.victim].hand;
@@ -1500,13 +1502,14 @@
 
   // ---- Cities & Knights (cities.js) works with the helpers above -------------------
   const CK = CITIES.install({
+    foePirate: (s, seat, h) => EX.foeAt(s, seat, h), chasePirate: (s, seat, v) => EX.chase(s, seat, v),
     H, RES, G, on, land, onLand, count, afford, move, rint, rshuffle, clean, cardsOk, isTurn, live, builder, taken, spots, score, settle,
     roadsChanged, harborsChanged, cityBuilt, discover, startGold, freeSpots, randomCards, RESOURCE_OF: BOARD.RESOURCE_OF,
   });
 
   // ---- Explorers (explorers.js), the same way ---------------------------------------
   const EX = EXPLORERS.install({
-    H, G, on, land, water, move, isTurn, afford, roomFor, reveal, startGold, newIsland, cityBuilt, earnCoins, baronChanged, roadsChanged,
+    H, G, on, land, water, move, isTurn, afford, roomFor, reveal, startGold, newIsland, cityBuilt, earnCoins, holder, baronChanged, roadsChanged,
   });
 
   // ---- applying an action ---------------------------------------------------------

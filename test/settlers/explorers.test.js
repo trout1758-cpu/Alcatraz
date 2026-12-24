@@ -217,7 +217,7 @@ test('pirate lairs: the third crew takes one; the most crews get the most', () =
   assert.equal(has(ok(y.s, 0, { t: 'ashore', hex: l }).events, 'capture').seat, 0);
 });
 
-test('a 7 moves the pirate: he robs caravels and ports, bars the way, and a crew drives him off', () => {
+test('a 7 moves your own pirate: he robs caravels and ports, takes a toll, and a crew drives him off', () => {
   const x = bare(), { s, g } = x;
   s.turn = 1; s.phase = 'robber'; s.afterRobber = 'main';
   give(s, 0, { wood: 3 });
@@ -226,18 +226,56 @@ test('a 7 moves the pirate: he robs caravels and ports, bars the way, and a crew
   assert.deepEqual(s.victims, [0]);
   ok(s, 1, { t: 'steal', victim: 0, pick: 0 });
   assert.equal(s.seats[1].hand.wood, 1);
+  assert.deepEqual(s.pirates, { 1: x.hex });
   s.turn = 0;
   assert.ok(!RULES.spots(s, 0, 'caravel').includes(x.hex));
   // he lies across the way
   const by = g.hexes[x.hex].neighbors.find((h) => water(s, h));
-  s.board.pirate = by;
+  s.pirates = { 1: by };
+  s.seats[0].coins = 0;
   assert.ok(!EX.reach(s, x.c()).has(by));
+  s.seats[0].coins = 1;
+  assert.equal(EX.reach(s, x.c()).get(by).toll, 1);
+  // his owner sails past for nothing, and nobody else's pirate may share the tile
+  s.pirates = { 0: by };
+  assert.equal(EX.reach(s, x.c()).get(by).toll, 0);
+  s.phase = 'robber';
+  assert.ok(!RULES.robberSpots(s).includes(by));
+  s.phase = 'main';
+  s.pirates = { 1: by };
+  const paid = JSON.parse(JSON.stringify(s)), was = paid.seats[1].coins;
+  assert.deepEqual(has(ok(paid, 0, { t: 'sail', hex: x.hex, to: by }).events, 'toll'), { t: 'toll', seat: 0, to: 1, hex: by, n: 1 });
+  assert.equal(paid.seats[0].coins, 0);
+  assert.equal(paid.seats[1].coins, was + 1);
+  s.seats[0].coins = 0;
   x.c().cargo = ['crew'];
   s.seats[0].pieces.crew = 5;
   ok(s, 0, { t: 'ashore', hex: by });
-  assert.equal(s.board.pirate, null);
+  assert.deepEqual(s.pirates, {});
   assert.equal(s.seats[0].coins, 2);
   assert.equal(s.seats[0].pieces.crew, 6);
+});
+
+test('missions: the first to bring home enough leads, until someone has more', () => {
+  const x = bare(), { s } = x, L = EXPLORERS.LEADS;
+  s.seats[0].catches = L.fish.min - 1;
+  s.leads.fish = null;
+  x.c().cargo = ['haul'];
+  const before = RULES.score(s, 0);
+  assert.deepEqual(EX.dockAll(s, 0).filter((e) => e.t === 'lead'), [{ t: 'lead', mission: 'fish', seat: 0, from: null }]);
+  assert.equal(RULES.score(s, 0), before + 1 + EXPLORERS.LEAD);
+  // a tie changes nothing; one more does
+  s.seats[1].catches = L.fish.min;
+  x.c().cargo = ['spice'];
+  EX.dockAll(s, 0);
+  assert.equal(s.leads.fish, 0);
+  s.seats[1].catches++;
+  x.c().cargo = ['spice'];
+  EX.dockAll(s, 0);
+  assert.equal(s.leads.fish, 1);
+  assert.equal(s.leads.spice, 0);
+  assert.deepEqual(RULES.view(s, 0).explorers.leads, ['spice']);
+  assert.deepEqual(RULES.view(s, 0).explorers.led, ['fish']);
 });
 
 test('someone leaving takes their caravels and crews along', () => {
@@ -314,5 +352,5 @@ test('CPUs use everything: they explore, settle, raid, fish and trade in spices'
     }
     assert.equal(s.phase, 'over', `seed ${seed} never ended`);
   }
-  for (const t of ['discover', 'sail', 'haul', 'deliver', 'befriend', 'raidLair', 'capture', 'driveOff', 'pirate', 'coinTrade', 'shoal']) assert.ok(seen[t] > 0, `never saw ${t}`);
+  for (const t of ['discover', 'sail', 'haul', 'deliver', 'befriend', 'raidLair', 'capture', 'driveOff', 'pirate', 'coinTrade', 'shoal', 'toll', 'lead']) assert.ok(seen[t] > 0, `never saw ${t}`);
 });
