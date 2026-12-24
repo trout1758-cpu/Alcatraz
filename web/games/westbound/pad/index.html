@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#14324a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<title>Westbound</title>
+<link rel="stylesheet" href="../css/cards.css">
+<link rel="stylesheet" href="pad.css">
+<link rel="stylesheet" href="trade.css">
+<link rel="stylesheet" href="touch.css">
+</head>
+<body>
+
+<section id="join" class="screen">
+  <h1 class="logo">Westbound</h1>
+  <p class="lead">Your phone is your hand of cards.</p>
+  <form id="join-form">
+    <label for="name">Your name</label>
+    <input id="name" maxlength="16" autocomplete="nickname" placeholder="Name" required>
+    <button class="big" type="submit">Join</button>
+  </form>
+</section>
+
+<section id="wait" class="screen hidden">
+  <h1 class="logo">Westbound</h1>
+  <p class="you-line"><span id="you-dot" class="dot"></span><span>You're in as <b id="you-name"></b></span></p>
+  <form id="rename-form" class="rename">
+    <input id="rename" maxlength="16" aria-label="Change your name">
+    <button type="submit" class="small">Change name</button>
+  </form>
+  <ol id="wait-seats" class="seats"></ol>
+  <p id="wait-text" class="lead"></p>
+  <button id="wait-start" class="big hidden">Start</button>
+</section>
+
+<section id="ask" class="screen hidden">
+  <h1 class="logo">Westbound</h1>
+  <h2>Are you one of these?</h2>
+  <p class="lead">A game is going. If you were playing and your phone dropped out, tap your name to pick up your hand.</p>
+  <div id="ask-list" class="ask-list"></div>
+  <button id="ask-none" class="big quiet">None of these, just watch</button>
+</section>
+
+<section id="watch" class="screen hidden">
+  <h1 class="logo">Westbound</h1>
+  <h2>Watching</h2>
+  <p class="lead">This game is already going and all the seats are taken.</p>
+</section>
+
+<section id="msg" class="screen hidden">
+  <h1 class="logo">Westbound</h1>
+  <h2 id="msg-title"></h2>
+  <p id="msg-text" class="lead"></p>
+  <button id="msg-retry" class="big">Join again</button>
+</section>
+
+<section id="game" class="game hidden">
+  <header class="top">
+    <span id="me-dot" class="dot"></span><b id="me-name"></b>
+    <span id="status" class="status"></span>
+  </header>
+  <!-- the resource cards stay here whatever the middle of the screen shows -->
+  <div id="hand" class="hand"></div>
+  <div id="goods" class="goods"></div>
+  <div id="body" class="body">
+    <div id="mid" class="mid">
+      <div id="panel" class="panel"></div>
+      <div id="main" class="main"></div>
+    </div>
+    <div id="foot" class="foot"></div>
+    <div id="tray" class="tray hidden" aria-label="Dice: drag them, shake, and flick them up off the top">
+      <div class="tray-hint">Shake the dice, then flick them up</div>
+      <div id="die-a" class="die"></div><div id="die-b" class="die"></div>
+      <button id="tray-roll" class="small quiet">Or tap to roll</button>
+    </div>
+    <!-- when the board is on a TV: this phone moves the view and the pieces -->
+    <div id="touch" class="touch hidden">
+      <div id="touch-head" class="touch-head"></div>
+      <div id="touchpad" class="touchpad" aria-label="Touchpad: slide a finger to move, two fingers to zoom"><span id="touch-art" class="touch-art"></span></div>
+      <div id="touch-foot" class="touch-foot"></div>
+    </div>
+    <div id="viewer" class="viewer hidden" role="dialog" aria-label="Card">
+      <div id="viewer-card" class="viewer-card"></div>
+      <div id="viewer-foot" class="viewer-foot"></div>
+      <button class="x" aria-label="Close">✕</button>
+    </div>
+  </div>
+</section>
+
+<button id="skip" class="skip hidden">Skip</button>
+<div id="offline" class="offline hidden">Reconnecting…</div>
+<div id="toast" class="toast"></div>
+
+<script src="../../../shared/phone.js"></script>
+<script src="../js/usa.js"></script>
+<script src="../js/board.js"></script>
+<script src="../js/rules.js"></script>
+<script src="../js/railcards.js"></script>
+<script src="../js/buildart.js"></script>
+<script src="../js/rig.js"></script>
+<script src="touch.js"></script>
+<script src="trade.js"></script>
+<script src="pad.js"></script>
+</body>
+</html>

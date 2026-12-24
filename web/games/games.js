@@ -32,7 +32,7 @@ window.PACK_GAMES = [
     players: [2, 6],
     minutes: '60–90',
     tagline: 'Build roads and towns on a little island, trade with the table, and race to 10 points.',
-    about: 'Everyone builds on the same 3D island in the middle of the table. Your phone is your hand of cards. Roll by flicking the dice off your phone, trade with each other or the bank, and build your way across the island. First to 10 points wins. CPU players can fill empty seats.',
+    about: 'Everyone builds on the same 3D island in the middle of the table. Your phone is your hand of cards. Roll by flicking the dice off your phone, trade with each other or the bank, and build your way across the island. First to 10 points wins. Also in the box: Westbound, a railroad race across a map of America for 2 to 4 players. CPU players can fill empty seats.',
     cover: 'games/settlers/cover.svg',
     box: { bg: '#1d5f80', edge: '#14465f', ink: '#ffcf6b', font: 'Bungee, Rubik, sans-serif' },
   },

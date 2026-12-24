@@ -9,9 +9,10 @@ A tabletop island trading game for **2 to 4 players** (or **5 or 6** with the **
 1. Lay the tablet flat where everyone can reach it, open the pack and pick **Settlers**, then press **Play**.
 2. Phones scan the QR code in the lobby, type a name and tap **Join**. Each person's name tag appears on an edge of the tablet.
 3. **Drag each name tag to where that person is sitting.** The order around the table is the turn order, the dice fly in from your side, and your badge faces you.
-4. Choose the options: **Board** (random, or the beginner layout), **Numbers** (random, or laid in a spiral), **Expansions** (a dropdown of boxes to tick, see below) and **Turn timer** (off, 60, 90 or 120 seconds).
-5. **Add CPU** fills an empty seat (you need 2 to 4 players, or up to 6 with the Expansion). CPUs play their own turns and answer trade offers, but never make offers.
-6. Press **Start** on the tablet. The first person who joined (the host) can also start from their phone.
+4. **Game** picks what's played: **The island**, or [Westbound](westbound.md), a railroad race with its own board and rules. Phones that already joined follow along. The rest of this page is about the island.
+5. Choose the options: **Board** (random, or the beginner layout), **Numbers** (random, or laid in a spiral), **Expansions** (a dropdown of boxes to tick, see below) and **Turn timer** (off, 60, 90 or 120 seconds).
+6. **Add CPU** fills an empty seat (you need 2 to 4 players, or up to 6 with the Expansion). CPUs play their own turns and answer trade offers, but never make offers.
+7. Press **Start** on the tablet. The first person who joined (the host) can also start from their phone.
 
 ## Playing
 
