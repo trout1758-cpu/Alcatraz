@@ -161,14 +161,9 @@ body.my-turn .top .status { animation: glow 1.6s ease-in-out infinite; }
 .goods { flex: none; display: flex; gap: 6px; padding: 10px 12px 0; flex-wrap: wrap; }
 .goods:empty { display: none; }
 .good { flex: 1 0 auto; text-align: center; white-space: nowrap; background: #0b2131b0; padding: 6px 10px; border-radius: 10px; font-size: 14px; font-weight: 700; box-shadow: inset 0 0 0 2px #ffffff1f; }
-/* before the roll: a marshal can be played */
-.pre-roll { display: flex; gap: 12px; align-items: center; background: var(--paper); color: var(--paper-ink); border-radius: 16px; padding: 8px 12px 8px 10px; }
-.pre-roll p { margin: 0; font-size: 15px; line-height: 1.25; }
-.pre-roll .small { flex: none; margin: 0 0 0 auto; white-space: nowrap; }
-.peek { flex: none; border: 0; padding: 0; background: none; }
-.peek .dc { --w: 60px; height: 66px; }
-.peek .dc-art { height: 100%; flex: 1; min-height: 0; }
-.peek .dc-name, .peek .dc-text { display: none; }
+/* before the roll: a card can be played */
+.pre-roll { text-align: center; }
+.pre-roll .small { margin: 0; }
 
 /* placing a piece: what it is, and the two buttons */
 .box.place { text-align: center; background: none; color: var(--ink); box-shadow: none; padding: 10px 4px; }
@@ -186,7 +181,7 @@ body.my-turn .top .status { animation: glow 1.6s ease-in-out infinite; }
 .viewer-foot p { margin: 8px 0; }
 .viewer-foot .big { margin-top: 4px; }
 
-/* the dice tray: it fills the middle, under the marshal if there is one */
+/* the dice tray: it fills the middle, under the card button if there is one */
 .body.rolling .mid { flex: none; }
 .body.rolling .mid { padding-bottom: 10px; }
 .body.rolling .mid:not(:has(.pre-roll)) { padding: 0; }

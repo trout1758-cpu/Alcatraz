@@ -1,4 +1,4 @@
-/* Westbound — a Frontier card (js/railcards.js), on phones and on the shared screen.
+/* Westbound — a Development card (js/railcards.js), on phones and on the shared screen.
    Set --w to the card's width; everything on it scales with that. The cream frame with an
    engraved line is the one round the tiles. */
 .dc {
@@ -15,13 +15,13 @@
 .dc-full .dc-art { height: 45%; }
 .dc-full .dc-text { font-size: calc(var(--w) * .054); line-height: 1.32; font-weight: 400; }
 .dc-full .dc-text p:first-child { font-weight: 600; }
-.dc-marshal { --tone: #94262a; }
-.dc-trackCrew { --tone: #7d5228; }
-.dc-freePass { --tone: #1f4f86; }
-.dc-goldStrike { --tone: #96660f; }
+.dc-cavalry { --tone: #94262a; }
+.dc-engineer { --tone: #7d5228; }
+.dc-rightOfWay { --tone: #1f4f86; }
+.dc-mineralRights { --tone: #96660f; }
 .dc-cattleDrive { --tone: #8a4524; }
 .dc-scout { --tone: #2f6b34; }
-.dc-telegram { --tone: #4a3c62; }
+.dc-nativeSupport { --tone: #4a3c62; }
 .dc-new, .dc-n { position: absolute; font: 800 max(12px, calc(var(--w) * .085))/1 Rubik, sans-serif; padding: .35em .6em; border-radius: 999px; box-shadow: 0 2px 6px #0006; }
 .dc-new { left: calc(var(--w) * -.03); top: calc(var(--w) * -.03); background: #ffcf6b; color: #2a1a06; }
 .dc-n { right: calc(var(--w) * -.03); top: calc(var(--w) * -.03); background: #2c2215; color: #fff6e0; }

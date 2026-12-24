@@ -116,7 +116,7 @@ export function createOverlay(hud, on) {
         const add = (text, title) => { more.appendChild(el('span', 'stat', text)).title = title; };
         add(`🂠 ${e.cards}`, 'Resource cards');
         add(`🪙 ${e.gold}`, 'Gold');
-        add(`✦ ${e.devs}`, 'Frontier cards');
+        add(`✦ ${e.devs}`, 'Development cards');
         t.appendChild(more);
       } else {
         t.appendChild(el('div', 'stats', 'Left the game'));
@@ -203,7 +203,7 @@ export function createOverlay(hud, on) {
     setTimeout(() => f.remove(), 2600);
   }
 
-  // a Frontier card someone just played, laid down in front of them for the table to see
+  // a Development card someone just played, laid down in front of them for the table to see
   // brief: the board needs tapping next (the outlaw, free rails), so it gets out of the way sooner
   function played(seat, html, brief) {
     const a = anchors.get(seat);

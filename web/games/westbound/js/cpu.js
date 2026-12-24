@@ -90,6 +90,26 @@
     return { way, list: out.map((x) => (typeof x === 'string' ? COST[x] : x)), want: out };
   }
 
+  // the most wanted thing it can pay for, or null
+  function build(s, seat, plan) {
+    const can = RULES.view(s, seat).options.build;
+    for (const x of plan.want) {
+      if (x === 'rail' && can.rail) return { t: 'build', piece: 'rail', at: plan.way.edge };
+      if (x === 'train' && can.train) return { t: 'build', piece: 'train', at: RULES.spots(s, seat, 'train')[0] };
+      if (x === 'settler' && can.settler) {
+        const { dist } = spread(RULES.openSites(s), () => 1);
+        return { t: 'build', piece: 'settler', at: best(RULES.spots(s, seat, 'settler'), (v) => -dist.get(v)) };
+      }
+    }
+    return s.phase === 'extra' ? more(s, seat) : null;
+  }
+  // a second settler or a card with a full hand
+  function more(s, seat) {
+    const { build: can, why } = RULES.view(s, seat).options, hand = s.seats[seat].hand;
+    if (can.settler && RULES.count(hand) > 5) return { t: 'build', piece: 'settler', at: best(RULES.spots(s, seat, 'settler'), (v) => -G.vertices[v].x) };
+    return !why.dev && (RULES.count(hand) > 5 || (hand.cattle > 1 && hand.coal > 1)) ? { t: 'buyDev' } : null;
+  }
+
   function next(s, seat) {
     const p = s.seats[seat], hand = p.hand;
     if (s.phase === 'discard' && s.owed[seat]) {
@@ -100,9 +120,9 @@
     if (RULES.actor(s) !== seat) return null;
     if (s.phase === 'setup') {
       if (s.setup.step === 'city') return { t: 'placeCity', v: best(RULES.spots(s, seat, 'city'), (v) => siteValue(s, seat, v) - 0.4 * G.vertices[v].x) };
-      // toward the nearest other city
-      const at = s.setup.last, { dist, back } = spread([at], () => 1);
-      const near = best(Object.keys(SITES).map(Number).filter((v) => v !== at && SITES[v].start), (v) => -dist.get(v) - (s.cities[v] ? 0 : 0.5));
+      // from one of its cities toward the nearest one that isn't its own
+      const mine = Object.keys(s.cities).map(Number).filter((v) => s.cities[v].seat === seat), { dist, back } = spread(mine, () => 1);
+      const near = best(Object.keys(SITES).map(Number).filter((v) => !mine.includes(v) && SITES[v].start), (v) => -dist.get(v) - (s.cities[v] ? 0 : 0.5));
       let e = null;
       for (let x = back.get(near); x; x = back.get(x.v)) e = x.e;
       const ok = RULES.spots(s, seat, 'rail');
@@ -110,7 +130,7 @@
     }
     if (s.phase === 'roll') {
       const hurt = G.hexes[s.board.outlaw].vertices.some((v) => s.cities[v] && s.cities[v].seat === seat);
-      return hurt && RULES.view(s, seat).options.cards.marshal === '' ? { t: 'play', card: 'marshal' } : { t: 'roll' };
+      return hurt && RULES.view(s, seat).options.cards.cavalry === '' ? { t: 'play', card: 'cavalry' } : { t: 'roll' };
     }
     if (s.phase === 'outlaw') {
       const lead = (k) => (k === null || s.seats[k].removed ? 0 : 1 + s.seats[k].delivered * 0.5 - (s.robbed[k] || 0) * 0.3);
@@ -119,6 +139,7 @@
     if (s.phase === 'steal') return { t: 'steal', victim: best(s.victims, (k) => s.seats[k].delivered * 2 + RULES.count(s.seats[k].hand)) };
     const plan = plans(s, seat);
     if (s.phase === 'track') return plan.way && plan.way.edge !== null ? { t: 'build', piece: 'rail', at: plan.way.edge } : { t: 'endTrack' };
+    if (s.phase === 'extra') return build(s, seat, plan) || { t: 'passBuild' };
     if (s.phase !== 'main') return null;
 
     // deliver
@@ -136,25 +157,17 @@
     }
     // cards
     const cards = RULES.view(s, seat).options.cards;
-    if (cards.goldStrike === '') return { t: 'play', card: 'goldStrike' };
-    if (cards.trackCrew === '' && plan.way && plan.way.left >= 2) return { t: 'play', card: 'trackCrew' };
-    if (cards.scout === '') return { t: 'play', card: 'scout', unit: RULES.unitsOf(s, seat, 'settler')[0].id };
-    if (cards.freePass === '' && p.ready && plan.way && plan.way.edge === null) return { t: 'play', card: 'freePass' };
+    if (cards.mineralRights === '') return { t: 'play', card: 'mineralRights' };
+    if (cards.engineer === '' && plan.way && plan.way.left >= 2) return { t: 'play', card: 'engineer' };
+    if (cards.scout === '') return RULES.unitsOf(s, seat, 'settler').length ? { t: 'play', card: 'scout', unit: RULES.unitsOf(s, seat, 'settler')[0].id } : { t: 'play', card: 'scout', gold: true };
+    if (cards.rightOfWay === '' && p.ready && plan.way && plan.way.edge === null) return { t: 'play', card: 'rightOfWay' };
     const short = (cost) => RES.flatMap((r) => Array(Math.max(0, (cost[r] || 0) - hand[r])).fill(r));
     const lack = plan.list.map(short).find((x) => x.length) || [];
     if (cards.cattleDrive === '' && lack.length) { const [a, b] = [lack[0], lack[1] || lack[0]]; if (s.bank[a] > 1 && s.bank[b] > 1) return { t: 'play', card: 'cattleDrive', res: a, res2: b }; }
-    if (cards.telegram === '' && lack.length && s.seats.some((q, k) => k !== seat && q.hand[lack[0]] > 0)) return { t: 'play', card: 'telegram', res: lack[0] };
+    if (cards.nativeSupport === '' && lack.length && s.seats.some((q, k) => k !== seat && q.hand[lack[0]] > 0)) return { t: 'play', card: 'nativeSupport', res: lack[0] };
 
-    // build
-    const can = RULES.view(s, seat).options.build;
-    for (const x of plan.want) {
-      if (x === 'rail' && can.rail) return { t: 'build', piece: 'rail', at: plan.way.edge };
-      if (x === 'train' && can.train) return { t: 'build', piece: 'train', at: RULES.spots(s, seat, 'train')[0] };
-      if (x === 'settler' && can.settler) {
-        const { dist } = spread(RULES.openSites(s), () => 1);
-        return { t: 'build', piece: 'settler', at: best(RULES.spots(s, seat, 'settler'), (v) => -dist.get(v)) };
-      }
-    }
+    const made = build(s, seat, plan);
+    if (made) return made;
     // the bank, for what's missing: gold first, then three of what isn't needed
     for (const cost of plan.list) {
       const need = short(cost);
@@ -165,10 +178,7 @@
       const spare = best(RES.filter((x) => x !== r && hand[x] - (cost[x] || 0) >= 3), (x) => hand[x]);
       if (spare) return { t: 'bankTrade', give: spare, get: r };
     }
-    // a second settler or a card with a full hand
-    if (can.settler && RULES.count(hand) > 5) return { t: 'build', piece: 'settler', at: best(RULES.spots(s, seat, 'settler'), (v) => -G.vertices[v].x) };
-    if (!RULES.view(s, seat).options.why.dev && (RULES.count(hand) > 5 || !short({ cattle: 2, coal: 2 }).length)) return { t: 'buyDev' };
-    return { t: 'endTurn' };
+    return more(s, seat) || { t: 'endTurn' };
   }
 
   // a fair swap for something it is short of, never with someone about to win

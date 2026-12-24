@@ -22,7 +22,7 @@
   const DRAWN = {
     // two resource cards changing places
     trade: drawn('trade', '6 2 188 226', `${card(58, 70, -8, '#3f8a45', '#2a5f30', tree)}${card(142, 160, 8, '#55525c', '#2a282e', coal)}${arrow('')}${arrow('rotate(180 100 115)')}`),
-    // the top of the Frontier card deck, face down
+    // the top of the Development card deck, face down
     dev: drawn('dev', '83 4 142 194', `<rect x="93" y="13" width="126" height="179" rx="10" fill="#000" opacity=".25"/>${[6, 3].map((k) => `<rect x="${87 + k}" y="${9 + k}" width="126" height="179" rx="9.5" fill="#d9cda9" stroke="#a8977a"/>`).join('')}<svg x="87" y="9" width="126" height="179" viewBox="0 0 100 142">${BACK}</svg>`),
   };
 

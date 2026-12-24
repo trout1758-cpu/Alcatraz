@@ -19,7 +19,7 @@
     ws: null, lastMsg: 0, rejected: false, joined: false,
     m: null,          // the last lobby or state message
     sheet: null,      // what the middle shows instead of the action tiles: 'build', 'move', 'cards' or 'trade'
-    view: null,       // the Frontier card opened up to read (see openViewer)
+    view: null,       // the Development card opened up to read (see openViewer)
     discard: zero(),
     victim: null,     // steal: who
     looking: false,   // on a TV: the touchpad moves the view, not the piece
@@ -175,7 +175,8 @@
     if (v.phase !== 'steal') S.victim = null;
     // looking about ends with the turn, and with each piece put down
     if (!canLook(v) || (prev && JSON.stringify(prev.pending) !== JSON.stringify(m.pending))) S.looking = false;
-    if (prev && prev.view.mine !== v.mine && v.mine) { buzz([30, 60, 30]); S.sheet = null; }
+    if (prev && prev.view.mine !== v.mine && v.mine) { buzz([30, 60, 30]); S.sheet = v.options.passBuild ? 'build' : null; }
+    else if (prev && prev.view.options.passBuild && !v.options.passBuild) S.sheet = null; // done building
     if (prev && v.offers.some((o) => !prev.view.offers.some((p) => p.id === o.id) && o.from !== v.seat)) {
       buzz(25);
       if (!v.mine) { S.sheet = null; closeViewer(); } // someone is waiting for an answer
@@ -185,7 +186,7 @@
     if (S.view && busy(m) && !busy(prev)) closeViewer();
     draw();
     // a card you just bought turns over in front of you
-    if (prev && v.mine && v.phase === 'main' && v.newDevs.length > prev.view.newDevs.length) {
+    if (prev && v.mine && ['main', 'extra'].includes(v.phase) && v.newDevs.length > prev.view.newDevs.length) {
       const had = prev.view.newDevs.slice();
       const got = v.newDevs.find((c) => { const i = had.indexOf(c); if (i < 0) return true; had.splice(i, 1); return false; });
       if (got) openViewer(got, true, true);
@@ -199,6 +200,7 @@
   // whose turn it is, and nothing more
   function status(v) {
     if (v.phase === 'over') return v.winner === v.seat ? 'You win!' : `${nameOf(v.winner)} wins`;
+    if (v.phase === 'extra') return v.mine ? 'You may build' : `${nameOf(v.actor)} may build`;
     const seat = v.phase === 'setup' ? v.actor : v.turn;
     return seat === v.seat ? 'Your turn' : `${nameOf(seat)}’s turn`;
   }
@@ -238,7 +240,7 @@
   let middle = '';
   function drawMiddle(v) {
     const p = $('panel'), main = $('main'), foot = $('foot'), pend = m().pending;
-    const rolling = v.options.roll && !v.owe && !pend && !m().rolling;
+    const rolling = v.options.roll && !v.owe && !pend && !m().rolling && S.sheet !== 'cards';
     $('tray').classList.toggle('hidden', !rolling);
     $('body').classList.toggle('rolling', !!rolling);
     if (!rolling) resetDice();
@@ -251,7 +253,7 @@
     else if (v.mine && v.phase === 'steal') { shown = 'steal'; box = stealBox(v); }
     else if (rolling) {
       shown = 'roll';
-      if (v.devs.includes('marshal') && !v.options.cards.marshal) html = `<div class="pre-roll"><button class="peek" data-read="marshal" aria-label="Read the Marshal card">${CARDS.html('marshal')}</button><p>A Marshal may be played before rolling the dice.</p><button class="small" data-play="marshal">Play Marshal</button></div>`;
+      if (Object.values(v.options.cards).some((why) => !why)) html = '<div class="pre-roll"><button class="small" data-open="cards">Play a card first</button></div>';
     } else if (trading(v)) { shown = 'trade'; drawTrade(v); }
     drawTouch(v, shown === 'aim' ? pend : null, shown === 'look');
     if (shown !== 'trade') { tradeKey = null; if (box) fillWith(p, box); else fill(p, html); }
@@ -265,6 +267,7 @@
       fill(main, homeScreen(v));
       if (v.options.endTurn) end = '<button class="big" data-do="end">End turn</button>';
     }
+    if (v.options.passBuild && ['home', 'build', 'cards', 'move'].includes(shown)) end = '<button class="big" data-do="pass">Done building</button>';
     if (shown !== 'trade') fill(foot, end);
     $('mid').classList.toggle('home', shown === 'home');
     if (shown !== middle) { middle = shown; $('mid').scrollTop = 0; }
@@ -299,7 +302,7 @@
   // ---- the action tiles --------------------------------------------------------------
   const busy = (v) => !!m().pending || !!m().rolling || !!v.owe || v.phase !== 'main' || !v.mine;
   // why nothing can be done with a tile right now
-  const notNow = (v) => (m().rolling ? 'The dice are still rolling.' : !v.mine ? 'It’s not your turn.' : v.phase === 'roll' ? 'Roll the dice first.' : 'Finish what you are doing first.');
+  const notNow = (v) => (m().rolling ? 'The dice are still rolling.' : !v.mine ? 'It’s not your turn.' : v.phase === 'extra' ? 'You can only build and buy cards now.' : v.phase === 'roll' ? 'Roll the dice first.' : 'Finish what you are doing first.');
   const canTrade = (v) => !m().pending && !m().rolling && !v.owe && !!TR.mode(v);
   function homeScreen(v) {
     const wait = v.mine && v.phase === 'discard' ? 'Waiting for others to give back cards' : '';
@@ -322,7 +325,7 @@
       { id: 'rail', label: 'Rail', cost: COST.rail, left: `${v.rails} left`, on: on && build.rail, why: reason('rail') },
       { id: 'settler', label: 'Settler', cost: COST.settler, left: v.closed ? 'No open cities' : `${v.cities} cities to found`, on: on && build.settler, why: reason('settler') },
       { id: 'train', label: 'Train', cost: COST.train, left: `You have ${here('train')} of ${window.RULES.MOST}`, on: on && build.train, why: reason('train') },
-      { id: 'dev', label: 'Frontier Card', cost: COST.dev, left: `${v.devLeft} left`, on: on && buyDev, why: reason('dev') },
+      { id: 'dev', label: 'Development Card', cost: COST.dev, left: `${v.devLeft} left`, on: on && buyDev, why: reason('dev') },
     ];
   }
   // a cost as little resource cards; the ones you don't hold yet are hollow
@@ -349,7 +352,7 @@
     const list = CARDS.stacks(v.devs, v.newDevs);
     return `${nav('Cards')}${list.length ? `<div class="grid cards">${list.map((c) =>
       `<button class="dev" data-card="${c.card}" data-fresh="${c.fresh ? 1 : ''}" aria-label="${CARDS.CARDS[c.card].name}: read it">${CARDS.html(c.card, { n: c.n, fresh: c.fresh })}</button>`).join('')}</div>`
-      : `<div class="empty">${CARDS.back()}<p>You have no Frontier cards.</p></div>`}`;
+      : `<div class="empty">${CARDS.back()}<p>You have no Development cards.</p></div>`}`;
   }
 
   $('body').addEventListener('click', (e) => {
@@ -374,13 +377,13 @@
     } else if (d.card) openViewer(d.card, !!d.fresh, false, b.querySelector('.dc'));
     else if (d.play) act({ t: 'play', card: d.play });
     else if (d.read) openViewer(d.read, false, false, b.querySelector('.dc'));
-    else if (d.do) { S.sheet = null; act({ t: 'endTurn' }); }
+    else if (d.do) { S.sheet = null; act({ t: d.do === 'pass' ? 'passBuild' : 'endTurn' }); }
   });
 
   // ---- the board on a TV: a touchpad for the view and for the piece being placed ---------
   const pad = TOUCH.create({ el: $('touchpad'), piece: $('touch-art'), send });
   // the player whose turn it is may move the view
-  const canLook = (v) => !!m().tv && !m().rolling && v.phase !== 'over' && (v.phase === 'setup' ? v.actor === v.seat : v.mine || !!m().pending);
+  const canLook = (v) => !!m().tv && !m().rolling && v.phase !== 'over' && v.phase !== 'extra' && (v.phase === 'setup' ? v.actor === v.seat : v.mine || !!m().pending);
   let stepped = 0, stepKey = '';
   function drawTouch(v, pend, looking) {
     const on = !!pend || looking;
@@ -390,7 +393,7 @@
     const two = !!pend && canLook(v), view = looking || (two && S.looking);
     pad.aiming = !view;
     $('touchpad').classList.toggle('looking', view);
-    const key = pend ? `${v.actor} ${pend.piece} ${pend.nth}` : 'look';
+    const key = pend ? `${v.actor} ${pend.piece} ${v.cities} ${v.rails}` : 'look';
     if (key !== stepKey) { stepKey = key; stepped = performance.now(); }
     if (!pend) {
       fill($('touch-head'), nav('Look around'));
@@ -398,14 +401,13 @@
       fill($('touch-foot'), '<button class="big" data-touch="done">Done</button>');
       return;
     }
-    const second = pend.nth === 2;
-    const title = second ? 'Lay a rail beside it' : placeTitle(pend);
+    const title = placeTitle(pend);
     fill($('touch-head'), `<h3>${title}</h3>${two ? `<div class="touch-mode" role="group"><button data-touch="piece" aria-pressed="${!view}">Move piece</button><button data-touch="view" aria-pressed="${view}">Look around</button></div>` : ''}`);
-    const id = pend.piece === 'setup' ? (second ? 'rail' : 'city') : pend.piece === 'move' ? pend.what : pend.piece;
+    const id = pend.piece === 'move' ? pend.what : pend.piece;
     fill($('touch-art'), view ? EYE : BUILDART.PICTURE[id] ? BUILDART.html(id, m().you.color, pics) : ARROWS);
-    // pieces that must be placed can only go back a step
+    // pieces that must be placed have no Cancel
     const btn = (id2, cls, text) => `<button class="${cls}" data-touch="${id2}">${text}</button>`;
-    fill($('touch-foot'), `<div class="row">${second ? btn('back', 'big quiet', 'Back') : mustPlace(v, pend) ? '' : btn('cancel', 'big quiet', 'Cancel')}${btn('place', 'big', 'Place')}</div>${v.phase === 'track' ? `<div class="row">${btn('stop', 'small quiet', 'Stop laying free rails')}</div>` : ''}`);
+    fill($('touch-foot'), `<div class="row">${mustPlace(v, pend) ? '' : btn('cancel', 'big quiet', 'Cancel')}${btn('place', 'big', 'Place')}</div>${v.phase === 'track' ? `<div class="row">${btn('stop', 'small quiet', 'Stop laying free rails')}</div>` : ''}`);
   }
   const EYE = '<svg viewBox="0 0 100 60" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 30q44-46 88 0-44 46-88 0z"/><circle cx="50" cy="30" r="12"/></g></svg>';
   const ARROWS = '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 8v84M8 50h84M38 20l12-12 12 12M38 80l12 12 12-12M20 38 8 50l12 12M80 38l12 12-12 12" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -417,19 +419,19 @@
     if (d === 'done') { S.looking = false; draw(); } else if (d === 'piece' || d === 'view') { S.looking = d === 'view'; draw(); }
     else if (d === 'stop') act({ t: 'endTrack' });
     else if (!pend || performance.now() - stepped < 350) return; // a double press can't put down the next piece too
-    else if (d === 'place') { S.sheet = null; send({ t: 'place', piece: pend.piece, step: pend.nth }); buzz(15); }
-    else if (d === 'cancel' || d === 'back') send({ t: 'cancel' });
+    else if (d === 'place') { S.sheet = null; send({ t: 'place', piece: pend.piece }); buzz(15); }
+    else if (d === 'cancel') send({ t: 'cancel' });
   });
   $('skip').addEventListener('click', () => { send({ t: 'skip' }); $('skip').classList.add('hidden'); });
 
-  const placeTitle = (pend) => ({ setup: 'Place a city and a rail', rail: 'Lay a rail', settler: 'Place a settler', train: 'Place a train', outlaw: 'Move the outlaw', move: `Move the ${pend.what}` }[pend.piece]);
+  const placeTitle = (pend) => ({ city: 'Place a city', rail: 'Lay a rail', settler: 'Place a settler', train: 'Place a train', outlaw: 'Move the outlaw', move: `Move the ${pend.what}` }[pend.piece]);
   const mustPlace = (v, pend) => v.phase === 'setup' || pend.piece === 'outlaw' || v.phase === 'track';
 
   // placing a piece: tapped on the board, then Confirm here
   function placeBox(v, pend) {
     const box = document.createElement('div');
     box.className = 'box place';
-    const art = pend.piece === 'setup' ? 'city' : pend.piece === 'move' ? pend.what : pend.piece;
+    const art = pend.piece === 'move' ? pend.what : pend.piece;
     // what a move costs, once its end is picked
     const c = pend.cost, fare = !c ? '' : [c.fuel && `${c.fuel} ${ICON[FUEL[pend.what]]}`, c.gold && `${c.gold} 🪙`].filter(Boolean).join('  +  ') || 'Free';
     box.innerHTML = `${BUILDART.PICTURE[art] ? BUILDART.html(art, m().you.color, pics) : ''}<h3>${placeTitle(pend)}</h3>${pend.piece === 'move' ? `<p class="fare">${fare}</p>` : ''}` +
@@ -441,7 +443,7 @@
     const fixed = mustPlace(v, pend);
     // setup pieces, the outlaw and free rails must be placed: Cancel only clears the spot
     cancel.textContent = fixed ? 'Clear spot' : 'Cancel';
-    cancel.disabled = fixed && !pend.ready && pend.step !== 'rail';
+    cancel.disabled = fixed && !pend.ready;
     cancel.addEventListener('click', () => send({ t: 'cancel' }));
     if (v.phase === 'track') {
       const stop = document.createElement('button');
@@ -555,7 +557,7 @@
     fill($('goods'), `<span class="good">📦 ${v.delivered} of ${v.goods} delivered</span><span class="good">🚂 ${v.ready} ready to deliver</span>`);
   }
 
-  // ---- a Frontier card opened up: in the middle, big, with its Play button underneath -----
+  // ---- a Development card opened up: in the middle, big, with its Play button underneath -----
   // S.view: { card, fresh, pick: null or the resources chosen so far, reveal: just bought, so it turns over }
   let viewKey = null, footKey = null;
   // from: the card tapped, which the big one grows out of
@@ -607,19 +609,20 @@
     };
     const play = (a) => { act(Object.assign({ t: 'play', card }, a)); buzz(20); S.sheet = null; closeViewer(); draw(); };
     if (!can) { line(why); return; }
-    const settlers = v.units.filter((u) => u.kind === 'settler');
+    const movers = v.units.filter((u) => u.kind === (card === 'scout' ? 'settler' : 'train'));
     if (!pick) {
       button('Play', 'big', () => {
-        if (card === 'cattleDrive' || card === 'telegram' || (card === 'scout' && settlers.length > 1)) { S.view.pick = []; drawViewerFoot(S.m.view); } else play({});
+        if (card === 'cattleDrive' || card === 'nativeSupport' || (card === 'scout' && movers.length) || (card === 'rightOfWay' && movers.length > 1)) { S.view.pick = []; drawViewerFoot(S.m.view); } else play(card === 'scout' ? { gold: true } : {});
       });
       return;
     }
-    if (card === 'telegram') {
+    if (card === 'nativeSupport') {
       line('Pick 1 resource to collect from every other player.');
       foot.appendChild(resourceRow(() => true, (r) => play({ res: r })));
-    } else if (card === 'scout') {
-      line('Which settler?');
-      for (const u of settlers) button(`Settler ${u.where}`, 'big quiet', () => play({ unit: u.id }));
+    } else if (card === 'scout' || card === 'rightOfWay') {
+      line(card === 'scout' ? 'Move a settler, or take the gold?' : 'Which train?');
+      for (const u of movers) button(`${card === 'scout' ? 'Settler' : 'Train'} ${u.where}`, 'big quiet', () => play({ unit: u.id }));
+      if (card === 'scout') button(`Take ${window.RULES.CARD.scoutGold} gold`, 'big quiet', () => play({ gold: true }));
     } else {
       line(pick.length ? `First card: ${RES_NAME[pick[0]]} ${ICON[pick[0]]}. Pick the second card.` : 'Pick the first card.');
       foot.appendChild(resourceRow((r) => v.bank[r] > pick.filter((x) => x === r).length, (r) => {

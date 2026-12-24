@@ -1,4 +1,4 @@
-// Westbound — the Frontier cards as cards: art, name and rules text. The phone (your hand) and the
+// Westbound — the Development cards as cards: art, name and rules text. The phone (your hand) and the
 // shared screen (a card someone just played) both draw them from here; css/cards.css is their
 // look. A card's size is one CSS variable, --w, so the same card works at any size.
 (function (root) {
@@ -14,27 +14,28 @@
   const longhorn = (x, y, s, hide = '#a5542f', dark = '#7c3b1f') => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M-26-26h42q8 0 9 10l2 8-7 2-3 6v16h-6V4h-22v12h-6V2q-10-4-9-28z" fill="${hide}"/><path d="M-26-26q-6 2-5 18l-2 8" fill="none" stroke="${dark}" stroke-width="2.5"/><path d="M-8-26h14l-4 12-10-2z" fill="#f3e3c8"/><path d="M15-32h13l5 14-6 6h-8l-5-9z" fill="${dark}"/><path d="M23-16h9l-4 5h-5z" fill="#e8cfae"/><path d="M15-31Q4-34 2-44q8 7 15 8zm12 0q12-2 15-12-7 7-15 8z" fill="#f4ecd8"/><circle cx="25" cy="-24" r="1.6" fill="#1b1410"/></g>`;
 
   const ART = {
-    // a marshal at high noon, hat low, star on the vest
-    marshal: `<path d="M0 0h200v140H0z" fill="#f0a04b"/><path d="M0 0h200v40H0z" fill="#e2823d"/><circle cx="146" cy="38" r="24" fill="#ffe3a0"/>${mesas('#b4563a', '#8f3f30')}
-      <path d="M40 140q4-38 40-44h40q36 6 40 44z" fill="#4a3a30"/><path d="M100 96h20q36 6 40 44h-60z" fill="#382b24"/><path d="M84 94h32l-8 46H92z" fill="#f0e2c4"/>
-      <path d="M80 92q20 16 40 0l4 12q-24 18-48 0z" fill="#b8322f"/><path d="M96 106l-10 22 12-8 10 10-2-24z" fill="#94262a"/>
+    // a cavalry officer at high noon: blue coat, brass buttons, crossed sabres on the hat
+    cavalry: `<path d="M0 0h200v140H0z" fill="#f0a04b"/><path d="M0 0h200v40H0z" fill="#e2823d"/><circle cx="146" cy="38" r="24" fill="#ffe3a0"/>${mesas('#b4563a', '#8f3f30')}
+      <path d="M40 140q4-38 40-44h40q36 6 40 44z" fill="#2f4f86"/><path d="M100 96h20q36 6 40 44h-60z" fill="#243d69"/><path d="M84 94h32l-8 46H92z" fill="#2a4678"/>
+      <path d="M80 92q20 16 40 0l4 12q-24 18-48 0z" fill="#e3b341"/><path d="M96 106l-10 22 12-8 10 10-2-24z" fill="#c28a1c"/>
       <path d="M78 58h44v20q0 22-22 24-22-2-22-24z" fill="#d9a273"/><path d="M100 58h22v20q0 22-22 24z" fill="#c08a5c"/>
       <path d="M82 80q18-10 36 0-2 8-10 6-8-3-8-3t-8 3q-8 2-10-6z" fill="#5a3a22"/><path d="M84 66h10v4H84zm22 0h10v4h-10z" fill="#2c1c12"/>
-      <path d="M46 56q54 16 108 0-10 14-54 14T46 56z" fill="#3b2a20"/><path d="M70 60q2-36 16-38 14 8 28 0 14 2 16 38-30 8-60 0z" fill="#5a4130"/><path d="M100 26q8 0 14-4 14 2 16 38-14 4-30 4z" fill="#483325"/><path d="M71 52q29 8 58 0l1 8q-30 8-60 0z" fill="#e3b341"/>
-      ${star(66, 122, 14, '#ffcf6b')}${star(66, 122, 8, '#e3a93a')}`,
+      <path d="M46 56q54 16 108 0-10 14-54 14T46 56z" fill="#1f2a42"/><path d="M70 60q2-36 16-38 14 8 28 0 14 2 16 38-30 8-60 0z" fill="#33415c"/><path d="M100 26q8 0 14-4 14 2 16 38-14 4-30 4z" fill="#283450"/><path d="M71 52q29 8 58 0l1 8q-30 8-60 0z" fill="#e3b341"/>
+      <g fill="#ffcf6b"><circle cx="92" cy="116" r="3"/><circle cx="108" cy="116" r="3"/><circle cx="91" cy="130" r="3"/><circle cx="109" cy="130" r="3"/><path d="M50 108h22v6H50zM128 108h22v6h-22z"/></g>
+      <path d="M86 30q14 6 26 20M114 30q-14 6-26 20" fill="none" stroke="#ffcf6b" stroke-width="3" stroke-linecap="round"/>`,
     // hammers up, rails running to the hills
-    trackCrew: `<path d="M0 0h200v140H0z" fill="#9fd3e6"/><path d="M0 40q60-16 120-6t80-4v40H0z" fill="#c9e8ee"/><path d="M0 70 30 44l22 16 30-28 34 32 26-18 58 30v64H0z" fill="#7f97a6"/><path d="M82 32 96 45l-10-2-6 5-8-6z" fill="#f4f8fa"/>
+    engineer: `<path d="M0 0h200v140H0z" fill="#9fd3e6"/><path d="M0 40q60-16 120-6t80-4v40H0z" fill="#c9e8ee"/><path d="M0 70 30 44l22 16 30-28 34 32 26-18 58 30v64H0z" fill="#7f97a6"/><path d="M82 32 96 45l-10-2-6 5-8-6z" fill="#f4f8fa"/>
       <path d="M0 74q50-14 100-6t100-8v80H0z" fill="#c9a562"/><path d="M0 74q50-14 100-6t100-8v14q-50 6-100 4T0 90z" fill="#d9ba7c"/>
       <path d="M92 68h16l64 72H28z" fill="#a08050"/><g fill="#6a4a2c"><path d="M86 74h28l2 4H84zM80 84h40l3 5H77zM71 97h58l4 7H67zM58 114h84l6 9H52zM42 132h116l6 8H36z"/></g><path d="M94 68h3L56 140H44zM103 68h3l50 72h-12z" fill="#dfe6ea"/><path d="M97 68h1L60 140h-4zM102 68h1l41 72h-4z" fill="#8a97a0"/>
       <g><path d="M40 118q-2-26 8-34h12q10 8 8 34z" fill="#2f6fd6"/><path d="M54 84h6q10 8 8 34H54z" fill="#2558ac"/><circle cx="54" cy="74" r="9" fill="#c98f5f"/><path d="M42 70q12-14 24 0z" fill="#5a4130"/><path d="M58 90 76 66l5 4-18 26z" fill="#c98f5f"/><path d="M62 86 92 36l4 3-30 50z" fill="#8a5a2c"/><path d="M84 26l20 13-6 9-20-13z" fill="#4b515b"/><path d="M42 118h9v14h-9zm15 0h9v14h-9z" fill="#4a3a30"/></g>
       <g><path d="M136 120q-2-26 8-34h12q10 8 8 34z" fill="#d94a3d"/><path d="M150 86h6q10 8 8 34h-14z" fill="#ae362c"/><circle cx="150" cy="76" r="9" fill="#8a5a3a"/><path d="M138 72q12-14 24 0z" fill="#3b2a20"/><path d="M146 92 124 72l-4 5 20 24z" fill="#8a5a3a"/><path d="M130 82 106 34l-4 2 24 50z" fill="#8a5a2c"/><path d="M92 38l22-10 4 10-22 10z" fill="#3a3f48"/><path d="M138 120h9v14h-9zm15 0h9v14h-9z" fill="#4a3a30"/></g>`,
     // the express, steam streaming, a golden ticket in front
-    freePass: `<path d="M0 0h200v140H0z" fill="#3b5a86"/><path d="M0 34h200v60H0z" fill="#5f84ad"/><path d="M0 60h200v40H0z" fill="#f2b27a"/><circle cx="40" cy="72" r="20" fill="#ffe3a0"/><path d="M0 92q40-22 80-8t120-14v70H0z" fill="#3f6b4a"/>
+    rightOfWay: `<path d="M0 0h200v140H0z" fill="#3b5a86"/><path d="M0 34h200v60H0z" fill="#5f84ad"/><path d="M0 60h200v40H0z" fill="#f2b27a"/><circle cx="40" cy="72" r="20" fill="#ffe3a0"/><path d="M0 92q40-22 80-8t120-14v70H0z" fill="#3f6b4a"/>
       ${steam([[108, 34, 11, 1], [92, 27, 14, .95], [70, 24, 16, .85], [44, 24, 15, .65], [20, 28, 12, .45]])}
       <path d="M0 106h200v5H0z" fill="#aab2bb"/><path d="M0 111h200v29H0z" fill="#8a6a42"/><g fill="#5a4128">${Array.from({ length: 11 }, (_, i) => `<path d="M${i * 19 - 4} 111h9v5h-9z"/>`).join('')}</g>${engine(98, 97, 1.32)}
       <g transform="rotate(-9 142 112)"><path d="M100 96h84v10q-6 3 0 8v12h-84v-12q6-4 0-8z" fill="#ffcf6b"/><path d="M106 101h72v20h-72z" fill="none" stroke="#a87410" stroke-width="1.6"/>${star(118, 111, 7, '#a87410')}<path d="M131 105h41v4h-41zm0 7h30v3h-30z" fill="#a87410"/></g>`,
     // a pan of nuggets in a mountain stream
-    goldStrike: `<path d="M0 0h200v140H0z" fill="#a9d8e6"/><path d="M0 78 40 26l26 28 34-42 40 48 22-20 38 40v60H0z" fill="#7f8f9c"/><path d="M100 12l18 22-10-3-9 7-10-9zM40 26l12 13-9-2-9 5-5-1z" fill="#f4f8fa"/><path d="M100 12l40 48-20 26-20-30z" fill="#6c7b88"/>
+    mineralRights: `<path d="M0 0h200v140H0z" fill="#a9d8e6"/><path d="M0 78 40 26l26 28 34-42 40 48 22-20 38 40v60H0z" fill="#7f8f9c"/><path d="M100 12l18 22-10-3-9 7-10-9zM40 26l12 13-9-2-9 5-5-1z" fill="#f4f8fa"/><path d="M100 12l40 48-20 26-20-30z" fill="#6c7b88"/>
       <path d="M0 80q60-14 200-4v64H0z" fill="#5f8f4a"/><path d="M84 78q30 6 18 20t24 42H34q20-28 38-40t12-22z" fill="#4fa3c4"/><path d="M90 82q18 8 8 20t10 38H88q-6-26 2-36t0-22z" fill="#8fd0e2"/>
       <ellipse cx="104" cy="108" rx="56" ry="22" fill="#4b515b"/><ellipse cx="104" cy="104" rx="56" ry="21" fill="#7c8490"/><ellipse cx="104" cy="104" rx="46" ry="15" fill="#5a616c"/><path d="M62 108q42 22 84 0-8 12-42 12t-42-12z" fill="#b98f55"/>
       <g fill="#ffcf6b"><path d="M76 102l10-9 12 3 4 9-9 8-13-2z"/><path d="M104 98l12-8 13 6-1 11-12 6-11-5z"/><path d="M94 112l9-5 9 4-1 7-9 3-8-3z"/></g><g fill="#e09a28"><path d="M98 96l4 9-9 8-5-8zM129 96l-1 11-12 6 2-11zM112 111l-1 7-9 3 1-7z"/></g>
@@ -53,28 +54,25 @@
       <path d="M26 96V74q-8-2-7-16l6-8 28-2 12-14 12 5-2 8-9 2-7 12-1 13 3 22h-6l-4-20H37l-5 20z" fill="#3b2a20"/><path d="M34 50q0-22 9-26h6q9 5 7 26z" fill="#b8322f"/><path d="M46 24h3q9 5 7 26H46z" fill="#94262a"/>
       <circle cx="48" cy="17" r="7" fill="#c98f5f"/><path d="M34 13q14 6 28 0l-7-3-2-7H43l-2 7z" fill="#e3c07a"/><path d="M54 16l22-4v6l-22 3z" fill="#e3b341"/><path d="M52 28l12-8 3 4-13 10z" fill="#b8322f"/><path d="M36 48h20l2 7H35z" fill="#8a5a2c"/>
       ${cactus(12, 100, .7)}`,
-    // a hand on the telegraph key, wires singing across the plain
-    telegram: `<path d="M0 0h200v140H0z" fill="#37476b"/><path d="M0 30h200v60H0z" fill="#6a6f9c"/><path d="M0 56h200v40H0z" fill="#e79a72"/><path d="M0 84q60-14 200-2v58H0z" fill="#4a3c52"/>
-      <g fill="#2b2433"><path d="M24 20h5v68h-5zM12 26h29v4H12zM14 36h25v3H14zM98 34h4v48h-4zM90 38h20v3H90zM150 44h3v36h-3zM144 47h15v2h-15z"/></g>
-      <g fill="none" stroke="#2b2433" stroke-width="1.4"><path d="M0 22q8 6 14 4M39 26q28 20 52 12M110 38q18 14 35 9M159 47q20 10 41 6M39 37q26 18 50 12M110 45q18 12 36 8"/></g>
-      <path d="M58 24l-7 12h6l-4 12 13-16h-7l5-8z" fill="#ffcf6b"/>
-      <path d="M0 106h200v34H0z" fill="#8a5a2c"/><path d="M0 106h200v6H0z" fill="#a8743c"/>
-      <path d="M44 112h96v14H44z" fill="#5a3a1e"/><path d="M44 112h96v4H44z" fill="#74502c"/><path d="M58 100h8v12h-8zm46 0h12v12h-12z" fill="#e3b341"/><path d="M50 94h74l10 5-10 4H50z" fill="#ffcf6b"/><path d="M50 99h84l-10 4H50z" fill="#c28a1c"/><circle cx="62" cy="92" r="4" fill="#c28a1c"/>
-      <ellipse cx="124" cy="88" rx="13" ry="5" fill="#20242a"/><path d="M120 88h8v7h-8z" fill="#20242a"/>
-      <path d="M200 44v44q-22 8-42 2-16 0-32-6-6-4 0-7l20 2-24-6q-5-5 2-8l26 6-18-9q-2-6 6-6l26 9 14-22z" fill="#d9a273"/><path d="M200 66v22q-22 8-42 2 26-6 42-24z" fill="#c08a5c"/><path d="M178 36l22-6v62l-14 3z" fill="#f0e2c4"/><path d="M178 36l6-2 6 60-4 1z" fill="#d6c39b"/>
-      <g transform="rotate(-7 160 126)"><path d="M130 114h58v28h-58z" fill="#f4ecd8"/><path d="M135 119h30v3h-30zm0 7h46v2h-46zm0 5h40v2h-40z" fill="#8a6a44"/></g>`,
+    // a shared harvest: corn, squash and beans in a woven basket above a river valley
+    nativeSupport: `<path d="M0 0h200v140H0z" fill="#f2b27a"/><path d="M0 0h200v34H0z" fill="#e88f62"/><circle cx="158" cy="40" r="18" fill="#fff0c4"/>${mesas('#a8674f', '#7f8f4a')}
+      <path d="M118 88q30 6 14 18t26 34h-54q12-18 20-26t-6-26z" fill="#7cc0d6"/><path d="M0 110q80-18 200-2v32H0z" fill="#5f7f3c"/>
+      ${[[66, 84, -24], [86, 76, -8], [108, 76, 9], [128, 84, 24]].map(([x, y, a]) => `<g transform="translate(${x} ${y}) rotate(${a})"><path d="M0-40q11 6 11 28T0 20q-11-10-11-32T0-40z" fill="#ffcf6b"/><path d="M0-40q11 6 11 28T0 20z" fill="#e3a93a"/><path d="M-7-26H7M-10-16h20M-11-6h22" stroke="#c28a1c" stroke-width="1.6"/><path d="M-16-8Q-6 0-3 24h-9Q-18 8-16-8zm32 0Q6 0 3 24h9Q18 8 16-8z" fill="#6f9a3f"/></g>`).join('')}
+      <path d="M44 100h106q-4 32-22 38H66q-18-6-22-38z" fill="#b9854a"/><path d="M97 100h53q-4 32-22 38H97z" fill="#9c6c38"/><path d="M41 94h112v10H41z" fill="#d3a263"/><path d="M50 116l8-7 8 7 8-7 8 7 8-7 8 7 8-7 8 7 8-7 8 7 8-7 6 6" fill="none" stroke="#7a3427" stroke-width="3.5"/><path d="M56 128h84" stroke="#f0dcb4" stroke-width="3" stroke-dasharray="7 5"/>
+      <ellipse cx="34" cy="126" rx="19" ry="13" fill="#d9772f"/><path d="M34 113q-8 13 0 26M34 113q8 13 0 26" fill="none" stroke="#b05a1e" stroke-width="2"/><path d="M32 106h5v8h-5z" fill="#5f7f3c"/>
+      <ellipse cx="170" cy="129" rx="16" ry="10" fill="#e3b341"/><path d="M170 119q-7 10 0 20M170 119q7 10 0 20" fill="none" stroke="#b98a24" stroke-width="1.8"/><path d="M168 112h5v8h-5z" fill="#5f7f3c"/>`,
   };
 
   // short: on a card in your hand. full: the whole text, on the card's own screen
   const CARDS = {
-    marshal: { name: 'Marshal', short: 'Chase the outlaw off. Steal 1 card.',
-      full: ['Move the outlaw to another tile.', 'Then steal 1 card from a player with a city next to that tile.', 'You may play this card before you roll the dice.'] },
-    trackCrew: { name: 'Track crew', short: 'Lay 2 rails for free.', full: ['Lay 2 rails at no cost.', 'They follow the usual rules: each one continues your own track or starts at one of your cities.'] },
-    freePass: { name: 'Free pass', short: 'Trains go 3 spots further, no fares.', full: ['This turn each of your trains goes 3 spots without coal.', 'You pay no gold to use other players’ rails this turn.'] },
-    goldStrike: { name: 'Gold strike', short: 'Take 4 gold.', full: ['Take 4 gold from the bank.'] },
-    cattleDrive: { name: 'Cattle drive', short: 'Take any 2 resource cards.', full: ['Take any 2 resource cards from the bank.', 'They can be the same or different, and you can use them right away.'] },
-    scout: { name: 'Scout', short: 'A settler goes 6 spots for free.', full: ['Pick one of your settlers. It can go 6 spots this turn without grain.'] },
-    telegram: { name: 'Telegram', short: 'Name a resource. Each player sends you 1.', full: ['Name 1 resource.', 'Every other player who has it must give you 1 card of it.'] },
+    cavalry: { name: 'Cavalry', short: 'Take 2 gold. Move the outlaw and steal 1 card.',
+      full: ['Take 2 gold.', 'Move the outlaw to another tile with a number.', 'Then steal 1 card from a player with a city next to that tile.'] },
+    engineer: { name: 'Engineer', short: 'Lay 2 rails for free.', full: ['Lay 2 rails at no cost.', 'They follow the usual rules: each one continues your own track or starts at one of your cities.'] },
+    rightOfWay: { name: 'Right of Way', short: 'A train goes 5 spots for free.', full: ['One of your trains can go up to 5 spots this turn without coal.', 'You pay no gold for other players’ rails on the way.'] },
+    mineralRights: { name: 'Mineral Rights', short: 'Take 4 gold.', full: ['Take 4 gold from the bank.'] },
+    cattleDrive: { name: 'Cattle Drive', short: 'Take any 2 resource cards.', full: ['Take any 2 resource cards from the bank.', 'They can be the same or different, and you can use them right away.'] },
+    scout: { name: 'Scout', short: 'A settler goes 5 spots for free, or take 3 gold.', full: ['One of your settlers can go up to 5 spots this turn without grain.', 'Or take 3 gold.'] },
+    nativeSupport: { name: 'Native Support', short: 'Name a resource. Each player gives you 1.', full: ['Name 1 resource.', 'Every other player who has it gives you 1 card of it.'] },
   };
   const ORDER = Object.keys(CARDS);
 

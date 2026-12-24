@@ -20,14 +20,14 @@
   const CPU_ANSWER = 2000;     // a computer player "thinks" before answering an offer
   const DICE_HIDE = 2100;      // phones see the roll only once the dice have landed
   const AWAY_DISCARD = 30000;
+  const BUILD_MS = 30000;      // building between turns: this long doing nothing passes it on
   // what a phone may pass straight to the rules
-  const ACTS = ['discard', 'steal', 'buyDev', 'play', 'bankTrade', 'offer', 'answer', 'counter', 'confirmTrade', 'cancelOffer', 'endTurn', 'endTrack'];
+  const ACTS = ['discard', 'steal', 'buyDev', 'play', 'bankTrade', 'offer', 'answer', 'counter', 'confirmTrade', 'cancelOffer', 'endTurn', 'endTrack', 'passBuild'];
   const MIN = 2;               // fewest players a game starts with (computer players count)
   const TIMERS = [0, 60, 90, 120];
   // what a piece is placed on
-  const SHAPE = { setup: 'vertex', city: 'vertex', settler: 'vertex', train: 'vertex', move: 'vertex', rail: 'edge', outlaw: 'hex' };
-  const stepOf = (p) => (p.kind === 'setup' && p.at !== null ? 2 : 1);
-  const picked = (p) => p.at !== null && (p.kind !== 'setup' || p.rail !== null);
+  const SHAPE = { city: 'vertex', settler: 'vertex', train: 'vertex', move: 'vertex', rail: 'edge', outlaw: 'hex' };
+  const picked = (p) => p.at !== null;
 
   function create(deps, saved) {
     const T = {
@@ -71,7 +71,7 @@
     function spotsFor(p) {
       const s = T.state;
       if (p.kind === 'move') { const u = s.units.find((x) => x.id === p.unit && x.seat === p.seat); return u ? RULES.targets(s, p.seat, u) : []; }
-      return RULES.spots(s, p.seat, p.kind === 'setup' ? 'city' : p.kind);
+      return RULES.spots(s, p.seat, p.kind);
     }
     function refreshPending() {
       const s = T.state, old = T.pending;
@@ -79,11 +79,10 @@
       // nothing glows while the dice are still tumbling: an outlaw to move would give a seven away
       if (s && s.phase !== 'over' && !T.veil) {
         const seat = actor();
-        // the start: a city and its rail are chosen together, then confirmed once
-        if (s.phase === 'setup') next = { seat, kind: s.setup.step === 'city' ? 'setup' : 'rail', auto: true };
+        if (s.phase === 'setup') next = { seat, kind: s.setup.step, auto: true };
         else if (s.phase === 'outlaw') next = { seat, kind: 'outlaw', auto: true };
         else if (s.phase === 'track') next = { seat, kind: 'rail', auto: true };
-        else if (s.phase === 'main' && old && !old.auto && old.seat === seat) next = { seat, kind: old.kind, auto: false };
+        else if ((s.phase === 'main' || s.phase === 'extra') && old && !old.auto && old.seat === seat) next = { seat, kind: old.kind, auto: false };
       }
       if (next) {
         if (next.kind === 'move') {
@@ -93,10 +92,6 @@
         next.spots = spotsFor(next);
         const same = old && old.seat === next.seat && old.kind === next.kind && old.unit === next.unit;
         next.at = same && next.spots.includes(old.at) ? old.at : null;
-        if (next.kind === 'setup') {
-          next.railSpots = next.at === null ? [] : RULES.setupRails(s, next.at);
-          next.rail = same && next.at !== null && next.railSpots.includes(old.rail) ? old.rail : null;
-        }
         if (!next.spots.length) next = null;
       }
       const moved = JSON.stringify(old) !== JSON.stringify(next);
@@ -121,13 +116,11 @@
       let p = null;
       if (q && q.seat === seat) {
         p = { piece: q.kind, ready: picked(q), fixed: q.auto };
-        if (q.kind === 'setup') p.step = q.at === null ? 'city' : 'rail';
         if (q.kind === 'move') {
           p.what = q.what;
           // what getting there costs
           if (q.at !== null) { const w = RULES.reach(T.state, seat, T.state.units.find((u) => u.id === q.unit)).get(q.at); p.cost = { fuel: w.fuel, gold: w.gold }; }
         }
-        if (onTv()) p.nth = stepOf(q);
       }
       deps.send(pad, Object.assign(base, { view: RULES.view(T.state, seat), pending: p }));
     }
@@ -146,7 +139,7 @@
         if (e.t === 'steal') {
           tell(e.to, `You stole 1 ${RULES.NAME[e.res]} from ${nameOf(e.from)}.`);
           tell(e.from, `${nameOf(e.to)} stole 1 ${RULES.NAME[e.res]} from you.`);
-        } else if (e.t === 'play' && e.card === 'telegram') for (const k of e.from) tell(k, `${nameOf(e.seat)} received 1 ${RULES.NAME[e.res]} from you.`);
+        } else if (e.t === 'play' && e.card === 'nativeSupport') for (const k of e.from) tell(k, `${nameOf(e.seat)} received 1 ${RULES.NAME[e.res]} from you.`);
         else if (e.t === 'move') for (const k of e.tolls) tell(k, `${nameOf(e.seat)} paid you 1 gold to use your rails.`);
         else if (e.t === 'link') for (const [k, n] of Object.entries(e.gains)) tell(Number(k), `Your rails joined two cities: ${n} gold.`);
         else if (e.t === 'found' && e.gold) tell(e.seat, `You found ${e.gold} gold there.`);
@@ -230,7 +223,7 @@
       return true;
     };
     T.setOption = (key, value) => {
-      if (T.state || (key === 'goods' ? !RULES.GOODS[value] : key !== 'timer' || !TIMERS.includes(value))) return false;
+      if (T.state || (key === 'goods' ? !Object.prototype.hasOwnProperty.call(RULES.GOODS, value) : key !== 'timer' || !TIMERS.includes(value))) return false;
       T.opts[key] = value;
       deps.emit({ t: 'seats' });
       return true;
@@ -240,7 +233,7 @@
       // a random first player (from the game's seed, so a saved game replays the same)
       const n = T.seats.list.length;
       SEATS.start(T.seats, deps.first ? deps.first(n) : (Math.imul(T.seed ^ 0x9e3779b9, 2654435761) >>> 0) % n);
-      T.state = RULES.newGame({ seats: n, seed: T.seed, goods: RULES.GOODS[T.opts.goods] });
+      T.state = RULES.newGame({ seats: n, seed: T.seed, goods: RULES.GOODS[T.opts.goods](n) });
       deps.emit({ t: 'start' });
       cpuAt = now() + CPU_STEP;
       changed();
@@ -264,14 +257,8 @@
     T.tap = (shape, id) => {
       const p = T.pending;
       if (!p || robot(p.seat)) return false;
-      if (p.kind === 'setup' && shape === 'edge') {
-        if (p.at === null || !p.railSpots.includes(id)) return false;
-        p.rail = id;
-      } else {
-        if (SHAPE[p.kind] !== shape || !p.spots.includes(id)) return false;
-        p.at = id;
-        if (p.kind === 'setup') { p.railSpots = RULES.setupRails(T.state, id); p.rail = null; }
-      }
+      if (SHAPE[p.kind] !== shape || !p.spots.includes(id)) return false;
+      p.at = id;
       deps.emit({ t: 'pending' });
       for (const pad of padsOfSeat(p.seat)) sendTo(pad);
       return true;
@@ -280,31 +267,25 @@
     T.placements = () => {
       const p = T.pending;
       if (!p || robot(p.seat)) return [];
-      const two = stepOf(p) === 2, ids = two ? p.railSpots : p.spots;
-      return ids.length ? [{ seat: p.seat, kind: p.kind, what: p.what || null, unit: p.unit, step: stepOf(p), shape: two ? 'edge' : SHAPE[p.kind], ids, first: two ? p.at : p.kind === 'move' ? p.from : null, shape0: 'vertex' }] : [];
+      return p.spots.length ? [{ seat: p.seat, kind: p.kind, what: p.what || null, unit: p.unit, shape: SHAPE[p.kind], ids: p.spots, first: p.kind === 'move' ? p.from : null }] : [];
     };
-    // put this seat's piece down on a spot. The last spot it needs also confirms it.
+    // put this seat's piece down on a spot, with no Confirm
     T.place = (seat, id) => {
       const at = T.placements().find((x) => x.seat === seat);
       if (!at || !at.ids.includes(id) || !T.tap(at.shape, id)) return false;
-      if (picked(T.pending)) confirm(seat);
+      confirm(seat);
       return true;
     };
     T.seatOfPad = seatOfPad;
     T.padsOfSeat = padsOfSeat;
     T.refresh = broadcast;
-    // who steers the view: the player whose turn it is
-    T.viewer = () => actor();
+    // who steers the view: the player whose turn it is (nobody while others build after it)
+    T.viewer = () => (T.state && T.state.phase === 'extra' ? null : actor());
 
     function confirm(seat) {
       const p = T.pending;
       if (!p || p.seat !== seat || !picked(p)) return;
-      if (p.kind === 'setup') {
-        const { at, rail } = p;
-        if (run(seat, { t: 'placeCity', v: at }).ok) run(seat, { t: 'placeRail', e: rail });
-        return;
-      }
-      const a = T.state.phase === 'setup' ? { t: 'placeRail', e: p.at } : p.kind === 'outlaw' ? { t: 'moveOutlaw', hex: p.at }
+      const a = p.kind === 'city' ? { t: 'placeCity', v: p.at } : T.state.phase === 'setup' ? { t: 'placeRail', e: p.at } : p.kind === 'outlaw' ? { t: 'moveOutlaw', hex: p.at }
         : p.kind === 'move' ? { t: 'move', unit: p.unit, to: p.at } : { t: 'build', piece: p.kind, at: p.at };
       if (!p.auto) T.pending = null;
       const r = run(seat, a);
@@ -337,7 +318,7 @@
       if (!T.state || T.state.phase === 'over') return;
       switch (m.t) {
         case 'want': {
-          if (actor() !== seat || T.state.phase !== 'main' || T.veil) return;
+          if (actor() !== seat || !['main', 'extra'].includes(T.state.phase) || T.veil) return;
           const v = RULES.view(T.state, seat);
           if (m.piece === 'move') {
             const u = v.units.find((x) => x.id === m.unit);
@@ -356,7 +337,7 @@
         case 'cancel': {
           const q = T.pending;
           if (!q || q.seat !== seat) return;
-          if (q.auto) { q.at = null; if (q.kind === 'setup') { q.rail = null; q.railSpots = []; } } else T.pending = null;
+          if (q.auto) q.at = null; else T.pending = null;
           deps.emit({ t: 'pending' });
           changed();
           return;
@@ -407,7 +388,8 @@
       if (T.veil || !s || s.phase === 'over') return; // nothing moves on until the dice land
 
       // whose turn it is changed: restart the turn timer
-      const key = s.phase === 'setup' ? `s${s.setup.index}` : `t${s.turnNo}`;
+      const extra = s.phase === 'extra', p = T.pending;
+      const key = s.phase === 'setup' ? `s${s.setup.index}` : extra ? `x${s.turnNo} ${s.extra[0]} ${RULES.count(s.seats[s.extra[0]].hand)} ${p && `${p.kind} ${p.at}`}` : `t${s.turnNo}`;
       if (key !== turnKey) { turnKey = key; turnAt = t; }
 
       // computer players' answers to offers
@@ -424,7 +406,8 @@
       }
       // the turn timer
       const a = actor();
-      if (T.opts.timer > 0 && a !== null && !robot(a) && s.phase !== 'discard' && t - turnAt >= T.opts.timer * 1000) { run(-1, { t: 'skipTurn', seat: a }); return; }
+      if (extra && !robot(a) && t - turnAt >= BUILD_MS) { run(-1, { t: 'skipTurn', seat: a }); return; }
+      if (!extra && T.opts.timer > 0 && a !== null && !robot(a) && s.phase !== 'discard' && t - turnAt >= T.opts.timer * 1000) { run(-1, { t: 'skipTurn', seat: a }); return; }
 
       // computer moves, one at a time
       if (t < cpuAt) return;

@@ -2,36 +2,51 @@
 
 A railroad race on a 3D map of the United States, for 2 to 4 players (computer players can fill seats). Send settlers west to found real cities, connect them with track, and be the first to deliver all your goods by train. The screen lies on the table (or hangs on the wall as a TV) and each phone is a hand of cards.
 
-It is modeled on the board game *Settlers of America: Trails to Rails*, with its own name, cards, map and art. It uses the same board mechanics as [Settlers](settlers.md): painted-wood pieces dropped on glowing spots, dice flicked off the phone, the trading table, two camera views, and TV mode.
+It is modeled on the board game *Settlers of America: Trails to Rails*, with its own name, map and art. It uses the same board mechanics as [Settlers](settlers.md): painted-wood pieces dropped on glowing spots, dice flicked off the phone, the trading table, two camera views, and TV mode.
 
 ## Rules
 
-- **Goal.** Deliver all your goods: 5 (quick), 8 (standard) or 10 (long), chosen in the lobby.
-- **Start.** Three rounds, the middle one backwards. Each player places a city on one of the eastern spots, with one rail. The third city pays a card from each tile it touches and gives you your first train. Everyone has 3 gold. There are always 12 cities at the start; with 2 or 3 players the rest belong to nobody, and anyone can deliver there.
+- **Goal.** Deliver all your goods: 8 with four players, 10 with two or three. A quick game, picked in the lobby, is 5.
+- **Start.** Each player places a city on one of the eastern spots, in turn order, then backwards, then in turn order again. The third city pays a card from each tile it touches. Then, backwards, each player lays a rail beside one of their cities, and their first train starts there. Everyone has 3 gold. There are always 12 cities at the start; with 2 or 3 players the rest belong to nobody, and anyone can deliver there.
 - **Roll.** Each tile showing the number pays 1 card to each city on it. A roll that pays you nothing gives you 1 gold.
 - **Then trade, build and move**, in any order, as often as you can pay.
+- **Then everyone else builds.** Each other player in order may build and buy cards, but not trade, move, deliver or play cards. Someone who can't pay for anything is passed over, and someone who does nothing for 30 seconds too.
 
 | | Cost |
 | --- | --- |
 | Rail | lumber, ore |
 | Settler | cattle, grain, lumber |
 | Train | ore, lumber, coal |
-| Frontier card | cattle, coal |
+| Development card | cattle, coal |
 
 - **Settlers** go up to 3 corners on 1 grain. Stopping on an open city spot founds the city, frees 1 more good for you to deliver, and pays the gold shown on the spot.
 - **The numbers move west.** When a city is founded next to a tile with no number, a number token moves there from the East, and that eastern tile stops paying.
 - **Rails** continue your own track or start at one of your cities, one to a side. When rails first connect two cities, their owners earn 1 gold for each rail on the way.
-- **Trains** go up to 3 corners on 1 coal, on anyone's rails. Using another player's rails costs 1 gold to that player each move.
-- **Deliveries** happen by themselves: a train that reaches another player's city (or nobody's) leaves a good there if it has one. A city takes one good. Once every city you could go to has one, they take a second.
-- **When the last open spot is taken** everyone gets the rest of their goods, so a game always ends.
-- **A 7** pays nobody. Anyone with more than 7 cards gives back half (gold doesn't count), and the roller moves the outlaw and takes a card.
-- **The bank** takes 3 of a kind for 1 card, or 2 gold for 1 card twice a turn.
-- **24 Frontier cards:** 6 Marshal, 4 Track crew, 4 Free pass, 3 Gold strike, 3 Cattle drive, 2 Scout, 2 Telegram. One a turn, not on the turn it was bought. A Marshal may be played before the roll.
+- **Trains** go up to 3 corners on 1 coal, on anyone's rails. Each train pays 1 gold a turn to every other player whose rails it uses.
+- **Deliveries** happen by themselves: a train that reaches another player's city (or nobody's) leaves a good there if it has one. A city takes one good.
+- **A 7** pays nobody. Anyone with more than 7 cards gives back half (gold doesn't count), and the roller moves the outlaw to another tile with a number and takes a card.
+- **The bank** takes 3 of a kind for 1 card or 1 gold, or 2 gold for 1 card twice a turn. It has 19 cards of each resource.
+- **24 Development cards.** One a turn, before or after the roll, not on the turn it was bought. Used cards are shuffled into a new deck when it runs out.
 
-### What is different from the board game
+| Card | How many | What it does |
+| --- | --- | --- |
+| Cavalry | 6 | Take 2 gold, move the outlaw, steal 1 card |
+| Engineer | 4 | Lay 2 rails for free |
+| Right of Way | 4 | A train goes up to 5 corners for free and pays no gold to anyone |
+| Mineral Rights | 3 | Take 4 gold * |
+| Cattle Drive | 3 | Take any 2 resource cards * |
+| Scout | 2 | A settler goes up to 5 corners for free, or take 3 gold * |
+| Native Support | 2 | Name a resource; every other player who has it gives you 1 * |
 
-- No building between turns: settlers, trains and cards are bought on your own turn only.
-- The deck, the number of goods to choose from, and the last-spot rule are this game's own.
+### How sure the rules are
+
+The rules follow the [official rulebook](https://www.catan.com/sites/default/files/2021-06/catan_soa_rules_eng_180705_0.pdf), with the start from its appendix (its fixed start is only drawn on the printed board). The rulebook gives the cards' names and numbers but not what they do. Cavalry, Engineer and Right of Way come from [a player's description](https://boardgamegeek.com/thread/927342/development-cards). **The effects marked * are stand-ins**: the same post says only that Scout is like a card that moves a merchant up to 7 corners or gives 3 gold, but shorter, and nothing was found for the other three. They are in `CARD` in `js/rules.js` and the words in `js/railcards.js`.
+
+This game's own additions:
+
+- two players (the board game is for 3 or 4), and the quick game;
+- deliveries that happen by themselves;
+- when the last open spot is taken everyone gets the rest of their goods, and a player with all their goods may bring a second one to a city once every city has one, so a game always ends.
 
 ## The screen
 
@@ -53,7 +68,7 @@ web/games/westbound/
   js/rules.js, js/cpu.js       the rules and the computer player (no DOM)
   js/usa.js                    the map: tiles, city spots, coasts and borders. Made by tools/westbound/map.js
   js/board.js                  the map as a graph of tiles, corners and edges, and where the numbers go
-  js/railcards.js, css/cards.css   the Frontier cards' art, words and look
+  js/railcards.js, css/cards.css   the Development cards' art, words and look
   js/buildart.js               the pictures on the phone's tiles
   js/songs.js                  the music
   js/view/map.js               the painted country, the tiles, city names, number tokens, glowing spots

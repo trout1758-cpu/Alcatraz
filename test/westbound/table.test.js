@@ -15,8 +15,7 @@ function table(o = {}) {
     while (T.state.phase === 'setup') {
       const p = T.pending, pad = T.padsOfSeat(p.seat)[0];
       if (pad === undefined) { tick(3000); continue; }
-      assert.ok(T.tap('vertex', p.spots[0]));
-      assert.ok(T.tap('edge', T.pending.railSpots[0]));
+      assert.ok(T.tap(p.kind === 'city' ? 'vertex' : 'edge', p.spots[0]));
       T.message(pad, { t: 'confirm' });
     }
   }
@@ -64,7 +63,7 @@ test('moving a train: picked on the phone, its corner tapped, the price shown, t
   assert.equal(T.state.units.find((x) => x.id === u.id).at, to);
 });
 
-test('on a TV the city, then its rail, go down with Place alone', () => {
+test('on a TV a piece goes down with Place alone', () => {
   const { T } = table({ tv: true });
   join(T, 2);
   T.start();
@@ -72,10 +71,29 @@ test('on a TV the city, then its rail, go down with Place alone', () => {
   assert.equal(a.shape, 'vertex');
   assert.ok(!T.place(1, a.ids[0]));
   assert.ok(T.place(0, a.ids[0]));
-  const b = T.placements()[0];
-  assert.equal(b.shape, 'edge');
-  assert.ok(T.place(0, b.ids[0]));
-  assert.equal(Object.keys(T.state.rails).length, 1);
+  assert.equal(T.placements()[0].seat, 1);
+  assert.equal(Object.keys(T.state.cities).length, 1);
+});
+
+test('after a turn a phone may build, and one that does nothing is passed over', () => {
+  const { T, last, setup, tick } = table();
+  join(T, 2);
+  T.start();
+  setup();
+  T.state.phase = 'main';
+  Object.assign(T.state.seats[1].hand, { wood: 1, ore: 1 });
+  T.message(1, { t: 'act', a: { t: 'endTurn' } });
+  assert.equal(T.state.phase, 'extra');
+  assert.equal(T.viewer(), null);
+  assert.equal(last(2).view.options.build.rail, true);
+  T.message(2, { t: 'want', piece: 'rail' });
+  assert.equal(T.pending.seat, 1);
+  tick(100);
+  tick(29000);
+  assert.equal(T.state.phase, 'extra');
+  tick(2000);
+  assert.equal(T.state.phase, 'roll');
+  assert.equal(T.state.turn, 1);
 });
 
 test('a dropped phone gets its hand back, and a saved game carries on', () => {

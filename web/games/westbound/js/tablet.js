@@ -55,7 +55,7 @@ function relook() {
   schedule();
 }
 // before a game the country sits behind the lobby
-const sample = () => RULES.newGame({ seats: 4, seed: 3, goods: RULES.GOODS.standard }).board;
+const sample = () => RULES.newGame({ seats: 4, seed: 3, }).board;
 showMap(sample());
 
 // ---- the overlay ------------------------------------------------------------------------
@@ -215,10 +215,10 @@ function story(e, all) {
       sfx.play('chime', 6);
       break;
     case 'closed': break; // the scene of the last city says it
-    case 'buyDev': overlay.float(e.seat, '+ 1 Frontier card'); sfx.play('card'); break;
+    case 'buyDev': overlay.float(e.seat, '+ 1 Development card'); sfx.play('card'); break;
     case 'play':
       overlay.banner(`${nameOf(e.seat)} plays ${RAILCARDS.CARDS[e.card].name}`, edgeOf(e.seat), entry(e.seat) && entry(e.seat).color);
-      overlay.played(e.seat, RAILCARDS.html(e.card), ['marshal', 'trackCrew', 'freePass', 'scout'].includes(e.card));
+      overlay.played(e.seat, RAILCARDS.html(e.card), ['cavalry', 'engineer', 'rightOfWay', 'scout'].includes(e.card));
       if (e.gains) floatAll({ [e.seat]: e.gains });
       for (const k of e.from || []) { overlay.float(k, `− 1 ${RES_ICON[e.res]}`, 'loss'); }
       if (e.from && e.from.length) overlay.float(e.seat, `+ ${e.from.length} ${RES_ICON[e.res]}`);
@@ -287,12 +287,13 @@ function draw() {
   // the camera leans toward whoever's turn it is (during a cutscene it goes there once the
   // scene hands it back)
   if (s.phase !== 'over') camera.setEdge(turnEdge());
-  const a = actor();
-  if (a !== null && a !== lastActor) {
-    lastActor = a;
+  const a = actor(), extra = s.phase === 'extra';
+  if (a !== null && `${a} ${extra}` !== lastActor) {
+    lastActor = `${a} ${extra}`;
     const e = entry(a);
-    say(s.phase === 'setup' ? `${e.name}'s setup turn` : `${e.name}'s turn`, a);
-    sfx.play('turn');
+    if (!extra) say(s.phase === 'setup' ? `${e.name}'s setup turn` : `${e.name}'s turn`, a);
+    else if (!SEATS.robot(T.seats, a)) say(`${e.name} may build`, a);
+    if (!extra) sfx.play('turn');
   }
 
   // what glows, and the ghost piece waiting for Confirm
@@ -301,24 +302,21 @@ function draw() {
   // on a TV the piece is held over a spot from its player's phone (remote.js)
   remote.sync();
   const id = tv && p ? remote.at(p.seat) : null, place = tv && p ? T.placements()[0] : null;
-  if (id !== null && place) pieces.hold(place.step === 2 ? 'rail' : pieceFor(p), id, color, () => remote.pull(p.seat));
+  if (id !== null && place) pieces.hold(pieceFor(p), id, color, () => remote.pull(p.seat));
   else pieces.hold(null);
-  const key = JSON.stringify([tv, color, id, p && [p.kind, p.unit, p.spots, p.at, p.railSpots, p.rail]]);
+  const key = JSON.stringify([tv, color, id, p && [p.kind, p.unit, p.spots, p.at]]);
   if (key !== glowKey) {
     glowKey = key;
     if (!p) map.setGlow(null);
     else if (tv) { if (place) map.setGlow(place.shape, place.ids, id, null, color); else map.setGlow(null); }
-    // setup: city spots glow until one is picked, then the ways out of it
-    else if (p.kind === 'setup') map.setGlow(p.at === null ? 'vertex' : 'edge', p.at === null ? p.spots : p.railSpots, p.at === null ? null : p.rail, null, color);
     else map.setGlow({ rail: 'edge', outlaw: 'hex' }[p.kind] || 'vertex', p.spots, p.at, null, color);
     pieces.ghost(p && p.at !== null ? pieceFor(p) : null, p && p.at, color, 0);
-    pieces.ghost(p && !tv && p.kind === 'setup' && p.rail !== null ? 'rail' : null, p && p.rail, color, 1);
   }
 
   overlay.seats(T.badges(), { mode: 'game', active: a, tv });
   drawOffer(s);
 }
-const pieceFor = (p) => (p.kind === 'setup' ? 'city' : p.kind === 'move' ? p.what : p.kind);
+const pieceFor = (p) => (p.kind === 'move' ? p.what : p.kind);
 
 function drawOffer(s) {
   const o = s.offers && s.offers.length ? s.offers[s.offers.length - 1] : null;

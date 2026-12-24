@@ -25,7 +25,7 @@
     </div>
   </div>
   <div class="opts">
-    <div class="opt"><span>Goods to deliver</span><button data-opt="goods" data-val="quick">5 · quick</button><button data-opt="goods" data-val="standard">8 · standard</button><button data-opt="goods" data-val="long">10 · long</button></div>
+    <div class="opt"><span>Goods to deliver</span><button data-opt="goods" data-val="quick">5 · quick</button><button data-opt="goods" data-val="standard">8 or 10 · standard</button></div>
     <div class="opt"><span>Turn timer</span><button data-opt="timer" data-val="0">Off</button><button data-opt="timer" data-val="60">60 s</button><button data-opt="timer" data-val="90">90 s</button><button data-opt="timer" data-val="120">120 s</button></div>
   </div>
   <div class="go-row">
@@ -50,20 +50,21 @@
 
 <template id="rules">
   <h3>The goal</h3>
-  <p>Deliver all your goods by train to other players’ cities. The first to deliver the last one wins. The lobby sets how many: 5, 8 or 10.</p>
+  <p>Deliver all your goods by train to other players’ cities. The first to deliver the last one wins. That is 8 goods with four players and 10 with two or three, or 5 in a quick game.</p>
   <h3>Setting up</h3>
-  <p>In turn order, then in reverse, then in turn order again, each player places a city in the East with one rail. Your third city pays you a card from each tile it touches and gives you your first train. With fewer than four players some cities belong to nobody.</p>
+  <p>In turn order, then in reverse, then in turn order again, each player places a city in the East. Your third city pays you a card from each tile it touches. Then, in reverse order, each player lays a rail beside one of their cities, and their first train starts there. With fewer than four players some cities belong to nobody.</p>
   <h3>Your turn</h3>
   <ol>
     <li><b>Roll.</b> Pick up the dice on your phone, give them a shake and flick them up off the top of the screen. Every tile showing that number pays 1 card to each city on it. A roll that pays you nothing gives you 1 gold.</li>
     <li><b>Trade, build and move</b>, in any order and as often as you can pay for.</li>
+    <li><b>Everyone else builds.</b> After your turn, each other player in order may build and buy cards, but not trade, move or play cards.</li>
   </ol>
   <h3>Costs</h3>
   <ul>
     <li>Rail: 🌲 lumber, ⛏️ ore</li>
     <li>Settler: 🐄 cattle, 🌾 grain, 🌲 lumber</li>
     <li>Train: ⛏️ ore, 🌲 lumber, 🪨 coal</li>
-    <li>Frontier card: 🐄 cattle, 🪨 coal</li>
+    <li>Development card: 🐄 cattle, 🪨 coal</li>
   </ul>
   <h3>Settlers</h3>
   <p>A settler starts at one of your cities and walks from corner to corner. 🌾 1 grain takes it up to 3 corners. When it stops at an open city spot it founds that city: you get a good to deliver, and the gold if the spot shows any. As the West fills up, the number tokens move there from the East, and those eastern tiles stop paying.</p>
@@ -71,16 +72,16 @@
   <ul>
     <li>Each rail continues your own track or starts at one of your cities. Only one rail fits on each side of a tile.</li>
     <li>When rails first connect two cities, the owners of those rails earn 1 gold for each one.</li>
-    <li>🪨 1 coal takes a train up to 3 corners along rails. Using another player’s rails costs 1 gold to that player each move.</li>
-    <li>A train that reaches another player’s city, or a city that belongs to nobody, drops off a good if you have one ready. Each city takes 1 good. Once every city has one, they take a second.</li>
+    <li>🪨 1 coal takes a train up to 3 corners along rails. Using another player’s rails costs 1 gold to that player, once a turn for each train.</li>
+    <li>A train that reaches another player’s city, or a city that belongs to nobody, drops off a good if you have one ready. Each city takes 1 good.</li>
     <li>Each city you found gives you another good to deliver. When the last open spot is taken, everyone gets the rest of their goods.</li>
   </ul>
   <h3>The outlaw</h3>
-  <p>On a 7 nobody is paid. Anyone holding more than 7 cards gives back half; gold doesn’t count. The roller moves the outlaw to a new tile (it stops paying) and takes a card from someone next to it.</p>
+  <p>On a 7 nobody is paid. Anyone holding more than 7 cards gives back half; gold doesn’t count. The roller moves the outlaw to another tile with a number (it stops paying) and takes a card from someone next to it.</p>
   <h3>Trading</h3>
-  <p>Offer cards or gold to the table from your phone, or trade with the bank: 3 of a kind for 1, or 2 gold for 1 card twice a turn.</p>
-  <h3>Frontier cards</h3>
-  <p><b>Marshal:</b> move the outlaw and steal 1 card. <b>Track crew:</b> lay 2 rails for free. <b>Free pass:</b> your trains go 3 corners further and pay no gold this turn. <b>Gold strike:</b> take 4 gold. <b>Cattle drive:</b> take any 2 cards from the bank. <b>Scout:</b> a settler goes 6 corners for free. <b>Telegram:</b> name a resource; every other player gives you 1. You can play 1 card a turn, and not on the turn you bought it.</p>
+  <p>Offer cards or gold to the table from your phone, or trade with the bank: 3 of a kind for 1 card or 1 gold, or 2 gold for 1 card twice a turn.</p>
+  <h3>Development cards</h3>
+  <p><b>Cavalry:</b> take 2 gold, move the outlaw and steal 1 card. <b>Engineer:</b> lay 2 rails for free. <b>Right of Way:</b> a train goes up to 5 corners for free and pays no gold to anyone. <b>Mineral Rights:</b> take 4 gold. <b>Cattle Drive:</b> take any 2 cards from the bank. <b>Scout:</b> a settler goes up to 5 corners for free, or take 3 gold. <b>Native Support:</b> name a resource; every other player who has it gives you 1. You can play 1 card a turn, before or after the roll, and not on the turn you bought it.</p>
   <h3>The map</h3>
   <p>Double-tap the map to switch between the view from straight above and the tilted view. Drag to move it, and spread or pinch to zoom. The tilted view always faces the player whose turn it is. Tap a player’s name tag to skip their turn, hand them to the CPU, or remove them.</p>
 </template>

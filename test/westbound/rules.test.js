@@ -25,14 +25,14 @@ test('no two red numbers start side by side', () => {
   }
 });
 
-test('the start: 12 cities whoever is playing, 3 each with a rail and one train each', () => {
+test('the start: 12 cities whoever is playing, 3 each, one rail and one train', () => {
   for (const seats of [2, 3, 4]) {
     const s = play(RULES.newGame({ seats, seed: 5 }), (x) => x.phase !== 'setup');
     const c = Object.values(s.cities);
     assert.equal(c.length, 12);
     for (let k = 0; k < seats; k++) {
       assert.equal(c.filter((x) => x.seat === k).length, 3);
-      assert.equal(Object.values(s.rails).filter((x) => x === k).length, 3);
+      assert.equal(Object.values(s.rails).filter((x) => x === k).length, 1);
       assert.deepEqual(RULES.unitsOf(s, k).map((u) => u.kind), ['train']);
     }
   }
@@ -103,18 +103,77 @@ test('a roll that pays nothing gives a gold, and gold is safe from a 7', () => {
   }
 });
 
-test('a marshal may be played before the roll; other cards wait, and none the turn it was bought', () => {
+test('a card may be played before the roll, one a turn, and not the turn it was bought', () => {
   const s = main(), me = s.turn;
   s.phase = 'roll';
-  s.seats[me].devs = ['marshal', 'goldStrike'];
-  s.seats[me].newDevs = ['telegram'];
-  no(s, me, { t: 'play', card: 'goldStrike' }, /Roll/);
-  no(s, me, { t: 'play', card: 'telegram' }, /turn you buy/);
-  ok(s, me, { t: 'play', card: 'marshal' });
+  s.seats[me].devs = ['cavalry', 'mineralRights'];
+  s.seats[me].newDevs = ['nativeSupport'];
+  no(s, me, { t: 'play', card: 'nativeSupport' }, /turn you buy/);
+  ok(s, me, { t: 'play', card: 'cavalry' });
   assert.equal(s.phase, 'outlaw');
   ok(s, me, { t: 'moveOutlaw', hex: RULES.spots(s, me, 'outlaw')[0] });
   if (s.phase === 'steal') ok(s, me, { t: 'steal', victim: s.victims[0], pick: 0 });
   assert.equal(s.phase, 'roll');
+  no(s, me, { t: 'play', card: 'mineralRights' }, /one card/i);
+});
+
+test('after a turn everyone else may build in order, but not trade, move or play cards', () => {
+  const s = main(), me = s.turn, [a, b] = [(me + 1) % 3, (me + 2) % 3];
+  give(s, a, { wood: 1, ore: 1, coal: 1 });
+  give(s, b, { cattle: 1, coal: 1 });
+  s.seats[a].devs = ['mineralRights'];
+  ok(s, me, { t: 'endTurn' });
+  assert.equal(RULES.actor(s), a);
+  no(s, b, { t: 'buyDev' });
+  no(s, a, { t: 'play', card: 'mineralRights' });
+  no(s, a, { t: 'bankTrade', give: 'wood', get: 'ore' });
+  no(s, a, { t: 'move', unit: RULES.unitsOf(s, a, 'train')[0].id, to: 0 });
+  ok(s, a, { t: 'build', piece: 'rail', at: RULES.spots(s, a, 'rail')[0] });
+  assert.equal(RULES.actor(s), b); // nothing left to pay with: on to the next
+  ok(s, b, { t: 'buyDev' });
+  assert.equal(s.phase, 'roll');
+  assert.equal(s.turn, a);
+  assert.equal(s.seats[b].devs.length, 1); // to be played on their own turn
+});
+
+test('each train pays for the rails it uses, and a city takes one good', () => {
+  const s = main(), me = s.turn, you = (me + 1) % 3, u = RULES.unitsOf(s, me, 'train')[0], v = G.vertices[u.at], to = v.adj[0];
+  s.units.push({ id: 900, seat: me, kind: 'train', at: u.at, left: 0 });
+  s.rails = { [v.edges[0]]: you };
+  s.cities = { [to]: { seat: you, goods: 1 } };
+  s.seats[me].ready = 1;
+  give(s, me, { coal: 2, gold: 5 });
+  ok(s, me, { t: 'move', unit: u.id, to });
+  ok(s, me, { t: 'move', unit: 900, to });
+  assert.equal(s.seats[you].hand.gold, 2);
+  assert.equal(s.seats[me].delivered, 0);
+});
+
+test('Right of Way moves one train 5 corners with no coal and no gold; Scout is steps or gold; Cavalry brings 2 gold', () => {
+  const s = main(), me = s.turn, you = (me + 1) % 3, u = RULES.unitsOf(s, me, 'train')[0], v = G.vertices[u.at];
+  s.rails = { [v.edges[0]]: you };
+  s.seats[me].devs = ['rightOfWay', 'scout', 'cavalry'];
+  ok(s, me, { t: 'play', card: 'rightOfWay', unit: u.id });
+  const way = RULES.reach(s, me, RULES.unitsOf(s, me, 'train')[0]).get(v.adj[0]);
+  assert.deepEqual([way.fuel, way.gold], [0, 0]);
+  ok(s, me, { t: 'move', unit: u.id, to: v.adj[0] });
+  assert.equal(RULES.unitsOf(s, me, 'train')[0].free, 4);
+  s.devPlayed = false;
+  no(s, me, { t: 'play', card: 'scout' }, /settler/);
+  ok(s, me, { t: 'play', card: 'scout', gold: true });
+  assert.equal(s.seats[me].hand.gold, 3);
+  s.devPlayed = false;
+  ok(s, me, { t: 'play', card: 'cavalry' });
+  assert.equal(s.seats[me].hand.gold, 5);
+  assert.equal(s.phase, 'outlaw');
+});
+
+test('used cards make a new deck when the old one runs out', () => {
+  const s = main(), me = s.turn;
+  s.deck = []; s.played = ['cavalry'];
+  give(s, me, { cattle: 1, coal: 1 });
+  ok(s, me, { t: 'buyDev' });
+  assert.deepEqual(s.seats[me].newDevs, ['cavalry']);
 });
 
 test('an action nobody should send is refused and changes nothing', () => {
