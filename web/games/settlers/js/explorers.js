@@ -362,7 +362,7 @@
     return { start, newTurn, points, firstPort, fleet, at, quay, speed, reach, targets, pirateAt, foeAt, chase, dockAll, where, buy, action, rolled, found, leave, view, badge, byWater, friends, NOSPOT };
   }
 
-  const EXPLORERS = { TOLL, LEAD, LEADS, COST, PIECES, WIN, SPEED, WIND, HOLD, LAIR, WORTH, TAP, BUILD, DO, size, room, install };
+  const EXPLORERS = { TOLL, CHASE, LEAD, LEADS, COST, PIECES, WIN, SPEED, WIND, HOLD, LAIR, WORTH, TAP, BUILD, DO, size, room, install };
   if (typeof module === 'object' && module.exports) module.exports = EXPLORERS;
   else root.EXPLORERS = EXPLORERS;
 })(this);
