@@ -71,7 +71,7 @@
     if (PHONE.follow(m)) { S.rejected = true; return; }
     if (m.t === 'reject') {
       S.rejected = true;
-      try { sessionStorage.removeItem('westbound-joined'); } catch (e) { /* fine */ }
+      try { sessionStorage.removeItem('settlers-joined'); } catch (e) { /* fine */ }
       if (m.why === 'removed') showMsg(...PHONE.REMOVED);
       else showMsg('Can’t join', 'This phone wasn’t let in.');
       if (S.ws) S.ws.close();
@@ -119,7 +119,7 @@
   function join() {
     S.joined = true;
     S.rejected = false;
-    try { sessionStorage.setItem('westbound-joined', '1'); } catch (e) { /* fine */ }
+    try { sessionStorage.setItem('settlers-joined', '1'); } catch (e) { /* fine */ }
     if (S.ws) S.ws.close(); else connect();
   }
   $('msg-retry').addEventListener('click', join);
@@ -741,8 +741,9 @@
 
   // ---- start ----------------------------------------------------------------------
   let rejoin = false;
-  try { rejoin = sessionStorage.getItem('westbound-joined') === '1'; } catch (e) { /* fine */ }
-  // a phone that already joined this game (a reload, a dropped connection) goes straight back in
+  try { rejoin = sessionStorage.getItem('settlers-joined') === '1'; } catch (e) { /* fine */ }
+  // a phone that already joined (a reload, a dropped connection, or the lobby switching over from
+  // the island: the same key) goes straight back in
   if (rejoin && PHONE.name()) join();
   else show('join');
 })();

@@ -7,8 +7,7 @@ Open the app on the TV (or a computer, or an Android tablet), tap a game on the 
 | --- | --- | --- |
 | [Alcatraz](docs/games/alcatraz.md) | Co-op tunnel card game: seal every exit before the inmate escapes | 1 to 6 |
 | [Cut It Out!](docs/games/cutitout.md) | Word-tile party game: answer the prompt with a note made from the words you're dealt, then vote | 2 to 8 (plus an audience) |
-| [Settlers](docs/games/settlers.md) | Tabletop island trading game: a tablet lies flat with a 3D island, phones are your hands of cards | 2 to 6 (CPUs can fill seats) |
-| [Westbound](docs/games/westbound.md) | Railroad race on a 3D map of the United States: found real cities, lay track, deliver your goods by train | 2 to 4 (CPUs can fill seats) |
+| [Settlers](docs/games/settlers.md) | Tabletop island trading game: a tablet lies flat with a 3D island, phones are your hands of cards. Also in the box: [Westbound](docs/games/westbound.md), a railroad race across a map of the United States | 2 to 6 (CPUs can fill seats) |
 | [Ricochet Rumble](docs/games/ricochet.md) | Tank battles with bouncing shells: free-for-all, teams, survival and a co-op campaign. Phones, Wii Remotes, gamepads or keyboard | 1 to 4 (CPU tanks can fill spots) |
 | [Game of Farms](docs/games/farms.md) | Farm-year board game: roll through the year, bring in the harvests, buy land on a bank loan, grow the biggest farm | 2 to 6 (CPUs can fill seats) |
 
@@ -116,7 +115,7 @@ web/                     everything the TV and the phones load (what the app upd
   games/alcatraz/        Alcatraz (see docs/games/alcatraz.md)
   games/cutitout/        Cut It Out! (see docs/games/cutitout.md)
   games/settlers/        Settlers (see docs/games/settlers.md)
-  games/westbound/       Westbound (see docs/games/westbound.md)
+  games/westbound/       Westbound, the railroad game inside Settlers (see docs/games/westbound.md)
   games/ricochet/        Ricochet Rumble (see docs/games/ricochet.md)
 app/                     the Windows and Mac app (Electron): window, local server, updates
   lib/server.js          the local web server and phone relay

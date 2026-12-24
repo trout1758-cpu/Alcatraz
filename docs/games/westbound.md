@@ -1,5 +1,7 @@
 # Westbound
 
+*A game of its own inside [Settlers](settlers.md): open Settlers, and pick **Westbound** next to **Game** in the lobby.*
+
 A railroad race on a 3D map of the United States, for 2 to 4 players (computer players can fill seats). Send settlers west to found real cities, connect them with track, and be the first to deliver all your goods by train. The screen lies on the table (or hangs on the wall as a TV) and each phone is a hand of cards.
 
 It is modeled on the board game *Settlers of America: Trails to Rails*, with its own name, map and art. It uses the same board mechanics as [Settlers](settlers.md): painted-wood pieces dropped on glowing spots, dice flicked off the phone, the trading table, two camera views, and TV mode.
@@ -63,6 +65,8 @@ This game's own additions:
 - Leaving, coming back, computer takeover and resuming a saved game work as in Settlers.
 
 ## Files
+
+The game has its own folder and doesn't load the island's rules or board. The two lobbies share only `web/games/settlers/js/editions.js`, which draws the **Game** choice; the pack's shelf (`web/games/games.js`) lists Settlers alone.
 
 ```
 web/games/westbound/

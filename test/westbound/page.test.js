@@ -55,3 +55,12 @@ test('the bank’s prices on the trading table are the rules’ prices', () => {
   TRADE.pickBank(t, v);
   assert.match(TRADE.lay(t, 'gold', v), /no more gold/); // twice a turn
 });
+
+test('Westbound is inside Settlers: not on the shelf, offered in both lobbies, and joined phones carry over', () => {
+  const web = path.join(GAME, '../..'), at = (f) => fs.readFileSync(path.join(web, f), 'utf8');
+  assert.doesNotMatch(at('games/games.js'), /id: 'westbound'/);
+  assert.match(at('games/settlers/index.html'), /<script src="js\/editions\.js">/);
+  assert.match(read('index.html'), /<script src="\.\.\/settlers\/js\/editions\.js">/);
+  const key = /sessionStorage\.setItem\('([\w-]+)'/;
+  assert.equal(read('pad/pad.js').match(key)[1], at('games/settlers/pad/pad.js').match(key)[1]);
+});
