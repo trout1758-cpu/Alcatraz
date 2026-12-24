@@ -68,7 +68,7 @@ function showIsland(board) {
   const scale = Math.max(g.reach.x / base.reach.x, g.reach.y / base.reach.y);
   world.setScale(scale);
   camera.setScale(scale);
-  sealife.setIsland(board);
+  sealife.setIsland(board, fine);
   pieces = createPieces(world, island, fx);
   instantSync = true;
   glowKey = '';
@@ -119,7 +119,7 @@ const cine = createCutscenes({
   edge: (seat) => edgeOf(seat),
   turnEdge,
   sting: () => { if (MUSIC.on) MUSIC.sting('win'); else sfx.play('win'); }, // one jingle, not two
-  revealed: () => { if (island && T.state) sealife.setIsland(island.board); },
+  revealed: () => { if (island && T.state) sealife.setIsland(island.board, fine); },
   winLine: (seat) => {
     const b = T.badges().find((x) => x.seat === seat);
     const vpc = vpCards(seat);

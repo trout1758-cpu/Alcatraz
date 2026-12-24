@@ -8,7 +8,7 @@ const view = (f) => import(pathToFileURL(path.join(__dirname, '../../web/games/s
 
 test('the Blender models are whole, stand on the ground and stay light enough for the tablet', async () => {
   const models = {};
-  for (const f of ['forest', 'mountains', 'hills', 'fields', 'pasture', 'desert', 'gold', 'lake']) Object.assign(models, (await view(`models/${f}.js`)).default);
+  for (const f of ['forest', 'mountains', 'hills', 'fields', 'pasture', 'desert', 'gold', 'lake', 'seagull']) Object.assign(models, (await view(`models/${f}.js`)).default);
   const { sprout, plant } = await view('models.js');
   const THREE = await view('../vendor/three.module.min.js');
   for (const name of Object.keys(models)) {
@@ -23,7 +23,7 @@ test('the Blender models are whole, stand on the ground and stay light enough fo
     assert.ok(index.count / 3 <= 2100, `${name} has ${index.count / 3} triangles`);
     mesh.geometry.computeBoundingBox();
     const { min, max } = mesh.geometry.boundingBox;
-    if (name === 'carp' || name === 'sails' || name === 'sheepHead' || name === 'tumbleweed') { assert.ok(Math.abs(min.y + max.y) < 0.02 && max.y < 0.25, name); continue; } // turn about a hub, a neck or their middle
+    if (name === 'carp' || name === 'sails' || name === 'sheepHead' || name === 'tumbleweed' || name.startsWith('gull')) { assert.ok(Math.abs(min.y + max.y) < 0.02 && max.y < 0.25, name); continue; } // turn about a hub, a neck or their middle
     assert.ok(min.y > -0.05 && max.y > 0.01 && max.y < 0.65, name);
   }
 });
@@ -97,5 +97,28 @@ test('the lake and the gold creek keep clear of where the robber and raiders sta
       }
     }
     assert.ok(bank > 0.015 && bank < 0.06 && floor > 0.015 && floor < 0.06, `${bank} ${floor}`);
+  }
+});
+
+test('the sea knows how far it is to the nearest coast', async () => {
+  const { coastMap, offTile, ripples } = await view('ocean.js');
+  assert.ok(offTile(0, 0) < 0 && offTile(0.9, 0) < 0 && offTile(0, 1.05) < 0, 'on land');
+  assert.ok(Math.abs(offTile(0, 2.06) - 1) < 1e-6 && Math.abs(offTile(-1.06 * 0.8660254 - 0.5, 0) - 0.5) < 1e-6);
+  const map = coastMap([[0, 0], [1.732, 0]], 80);
+  const at = (x, z) => map.near[Math.floor((z / map.reach * 0.5 + 0.5) * 80) * 80 + Math.floor((x / map.reach * 0.5 + 0.5) * 80)];
+  assert.ok(at(0.86, 0) < 0 && at(1.7, 0) < 0, 'no water between neighbors');
+  assert.ok(Math.abs(at(-2.5, 0) - 1.58) < 0.15);
+  assert.equal(map.near[0], 3);
+  assert.equal(ripples(16).length, 16 * 16 * 4);
+});
+
+test('gulls stay over the board, clear of the peaks, and never jump', async () => {
+  const { gullPath } = await view('sealife.js');
+  for (let i = 0; i < 5; i++) {
+    for (let t = 0; t < 600; t += 0.5) {
+      const a = gullPath(i, t), b = gullPath(i, t + 0.5);
+      assert.ok(a[1] > 1.6 && a[1] < 3.6 && Math.hypot(a[0], a[2]) < 8);
+      assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.75);
+    }
   }
 });
