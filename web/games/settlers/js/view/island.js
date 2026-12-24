@@ -236,6 +236,14 @@ const riverTex = (() => {
   return t;
 })();
 const RIVER = new THREE.MeshStandardMaterial({ map: riverTex, roughness: 0.3, metalness: 0.1, side: THREE.DoubleSide });
+// where a river meets the detailed sea it melts into it
+const MOUTH = RIVER.clone();
+MOUTH.transparent = true;
+MOUTH.onBeforeCompile = (sh) => {
+  sh.vertexShader = 'varying float vHigh;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vHigh = (modelMatrix * vec4(transformed, 1.0)).y;');
+  sh.fragmentShader = 'varying float vHigh;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    diffuseColor.a *= smoothstep(${(SEA_Y + 0.02).toFixed(3)}, ${(SEA_Y + 0.1).toFixed(3)}, vHigh);`);
+};
 const BANK = new THREE.MeshStandardMaterial({ color: '#cdb27a', roughness: 0.95, side: THREE.DoubleSide });
 
 // where a river runs over one tile: points from where it comes in (or its spring) to where
@@ -946,7 +954,7 @@ export function buildIsland(world, board, fx = null, high = true) {
       pts.push(out(0.05, FRAME_H - 0.055, 1.1), out(0.13, SEA_Y + 0.06, 1.35), out(0.24, SEA_Y + 0.02, 1.6));
     }
     const bank = mesh(keep(ribbon(s.pts, 0.095, 0.004)), BANK, false);
-    const water = mesh(keep(ribbon(pts, 0.066, 0.009)), RIVER, false);
+    const water = mesh(keep(ribbon(pts, 0.066, 0.009)), high && s.mouth ? MOUTH : RIVER, false);
     tile.add(bank, water);
     if (s.spring) {
       for (const [gg, m, r, y] of [[GEO.pit, BANK, 0.75, 0.005], [GEO.pit, WATER, 0.55, 0.011]]) {
