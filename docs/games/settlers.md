@@ -66,7 +66,7 @@ Expansions are boxes to tick in the lobby's **Expansions** dropdown. So far ther
 
 Expansions stack: each one should work with the others ticked, the bigger island included (Seafarers picks its board from `BOARD.graph('sea')` or `'bigsea'`).
 
-**Adding an expansion:** add it to `RULES.EXPANSIONS` in `js/rules.js` (id, name, blurb); the lobby dropdown lists it, `T.opts.expansions[id]` holds the tick, and `RULES.newGame` gets it in `opts.expansions`. The game remembers its expansions in `state.expansions`. If it hands out points, add it to `RULES.winFor`. The last tests in `test/settlers/variants.test.js` play every combination with CPUs.
+**Adding an expansion:** add it to `RULES.EXPANSIONS` in `js/rules.js` (id, name, blurb); the lobby dropdown lists it, `T.opts.expansions[id]` holds the tick, and `RULES.newGame` gets it in `opts.expansions`. The game remembers its expansions in `state.expansions`. If it hands out points, add it to `RULES.winFor`. Give it a chapter and tutorial steps in `js/playbook/` (a test checks that every expansion has them). The last tests in `test/settlers/variants.test.js` play every combination with CPUs.
 
 ## The tablet
 
@@ -106,6 +106,13 @@ How it works: `T.log` in `js/table.js` is saved with the game, `js/recap.js` add
 - Names stand upright down both sides in turn order; drag one in the lobby (with a mouse) to change the order. A badge's menu opens with a mouse, the arrow keys or a TV remote.
 - How it works: `js/aim.js` decides which spot a piece holds onto, `js/view/remote.js` turns the phones' messages into camera moves and aiming, `T.placements()` and `T.place()` in `js/table.js` say what can go where and put it down, `pad/touch.js` is the touchpad. Tests: `test/settlers/tv.test.js`.
 
+## The tutorial and the playbook
+
+- **The ? button** is at the top right of every player's phone, in the lobby and all through the game. It opens the **playbook**: the rules by category, for the base game and for each expansion being played, with **About right now** for whatever that player is doing. The rest of the expansions can be read there too. The resource cards stay in sight, and if the game needs that player, a button at the bottom says so and goes back.
+- **The tutorial** plays along: a small box on the phone explains each thing the first time it matters to that player (the first settlement, the first roll, a 7, a first knight) and lights up the button it is about. A step ends when the player does it or presses **Got it**, and comes only once. **Read more** opens its page in the playbook.
+- **It's off until someone switches it on.** **Settings > Settlers tutorial** has a switch for the base game, one for each expansion, and **Everything**; these reach every phone and are remembered on this screen. Each player can also switch it on or off for themselves, in the lobby or behind the ? button. A player's own choice holds until the switch for that part is flipped in Settings. Switching a part on again starts it from the beginning.
+- How it works: `js/playbook.js` holds the pages and steps, and its header describes their format; `js/playbook/*.js` are the words; `js/tutor.js` decides which step a phone shows; `pad/book.js` draws both. Tests: `test/settlers/playbook.test.js`.
+
 ## Leaving, coming back, CPUs
 
 - A dropped phone never pauses the game: you're only needed on your own turn. When it comes back it picks up the same hand, and a half-placed piece is still waiting for **Confirm**.
@@ -125,6 +132,8 @@ web/games/settlers/
   js/rules.js, js/board.js     the rules and the islands, 3-4 and 5-6 players and Seafarers' sea (no DOM; tested in test/settlers)
   js/cpu.js, js/seats.js       the CPU player and who sits where
   js/aim.js, js/view/remote.js   aiming pieces and moving the view from phones, on a TV
+  js/playbook.js, js/playbook/   the playbook's pages and the tutorial's steps
+  js/tutor.js                  which tutorial step a phone shows (no DOM)
   js/recap.js, js/view/recap.js, css/recap.css   the recap after the win
   js/rig.js, js/edges.js, js/dicepath.js   camera, edge layout and dice paths (tested)
   js/cities.js                 Cities & Knights' rules, added to rules.js by install()
@@ -152,6 +161,7 @@ web/games/settlers/
   pad/                         the phone page
   pad/touch.js, touch.css      the phone as a touchpad, on a TV
   pad/trade.js, trade.css      the trading table on the phone (its rules are tested in tradepanel.test.js)
+  pad/book.js, book.css        the ? button, the playbook and the tutorial box on the phone
   pad/cities.js, cities.css    Cities & Knights on the phone: upgrades, knights, progress cards, choices
   pad/pieces/                  photographs of the 3D pieces on their own, in every player color, made by tools/settlers/piece-pictures.js
 ```
