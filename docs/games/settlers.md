@@ -33,7 +33,7 @@ A tabletop island trading game for **2 to 4 players** (or **5 or 6** with the **
 
 **Points to win** in the lobby starts at the usual number (10, plus whatever the ticked expansions add). Any number from 5 to 50 can be picked (`RULES.GOAL`): tap the number for a list, or use − and +. A picked number (`T.opts.goal`) stays put when expansions are ticked. High targets may never be reached: without expansions one player can hold 22 points at most.
 
-Expansions are boxes to tick in the lobby's **Expansions** dropdown. So far there are nine:
+Expansions are boxes to tick in the lobby's **Expansions** dropdown. So far there are ten:
 
 - **Expansion** (id `fiveSix`). For 2 to 6 players. Turns on by itself when a fifth player sits down (and can't be unticked while more than 4 are seated); it can also be ticked for 2 to 4 players who want the big island. The island has **30 tiles in rows of 3-4-5-6-5-4-3** with two deserts, 28 number tokens and **11 harbors**; the bank holds **24** of each card and there are **34** development cards (6 more knights, and one more road building, year of plenty and monopoly). After each turn there's a **building window** of about 10 seconds, but only if someone can use it: everyone except the player whose turn just ended who can afford a **settlement, a city or a development card** may build it, **all at the same time**. Roads and ships wait for your own turn, since building them could cut off someone's path. Pick on your phone as usual, tap the spot on the tablet (each person's see-through piece is in their own colour; a tap goes to whoever's piece can go there), then Confirm. The badges of those who may build glow and count down. Your phone offers **Skip, I don't want to build** (it becomes **Done building** once you've built something); the window closes the moment everyone in it has skipped or finished, or nobody is left who can build, or when the time runs out (a spot already picked keeps it open up to 10 more seconds for its Confirm). Nobody wins in the window: you win as soon as your own turn comes round. The badge's **Done building** takes an away player out of the window.
 
@@ -62,6 +62,14 @@ Expansions are boxes to tick in the lobby's **Expansions** dropdown. So far ther
   - **City walls** (2 brick, 3 per player) raise the hand limit on a 7 by 2 each.
   - Our simplifications: the Deserter takes the victim's weakest knight, Commercial Harbor asks opponents in seat order, and knights are only hired and moved on your own turn.
 
+- **Explorers** (id `explorers`). Our own take on exploring by ship; all its rules are in `js/explorers.js`, whose header lists them. The home island lies between two wide stretches of fog (73 tiles; 104 with the Expansion). 17 points win. Harbors and Longest road stay. There is no robber, there are no development cards, and cities only come with Cities & Knights.
+  - **Ports** (2 grain, 2 ore) replace a settlement on the coast: 2 points. Everyone starts with one, and a **caravel** beside it with a **settler** aboard.
+  - **Caravels** (wood, wool; 3 each) sail 3 tiles a turn; 1 wool gives the whole fleet 2 more that turn. Sailing into fog turns the tile over and ends that caravel's turn. Two places in the hold: a settler fills both, a crew, a catch or a sack of spice takes one.
+  - **Pirate lairs** fall to the third crew ashore: 2 points for the most crews, 1 for the others there, 2 coins a crew, and the tile becomes a gold field.
+  - **Spice villages** take one crew from each player, for a faster fleet and a sack of spice (2 points at a port of your own).
+  - **Fish shoals** have a catch when found and whenever their number comes up (1 point at a port of your own).
+  - A 7 moves the **pirate** from water to water. He robs a caravel or port next to him and blocks his tile; a crew beside him drives him off for 2 coins.
+  - A roll that pays you no card pays 1 **coin**; 2 coins buy a card, twice a turn (the same purse as Rivers).
 - **Friendly Robber** (id `friendly`). The robber and the pirate can't go beside a player who still has only their starting points (2, or 3 with Cities & Knights).
 
 Expansions stack: each one should work with the others ticked, the bigger island included (Seafarers picks its board from `BOARD.graph('sea')` or `'bigsea'`).
@@ -126,6 +134,7 @@ web/games/settlers/
   js/recap.js, js/view/recap.js, css/recap.css   the recap after the win
   js/rig.js, js/edges.js, js/dicepath.js   camera, edge layout and dice paths (tested)
   js/cities.js                 Cities & Knights' rules, added to rules.js by install()
+  js/explorers.js              Explorers' rules, added to rules.js by install()
   js/progresscards.js          the progress cards' art and words
   js/devcards.js, css/devcards.css   the development cards' art, words and look (phone and tablet)
   js/buildart.js               the pictures on the phone's action tiles and Build screen
@@ -139,6 +148,7 @@ web/games/settlers/
   js/view/grain.js             the painted-wood texture on every playing piece
   sounds/                      the sound effects, built by tools/settlers/sounds/build.py
   js/view/realm.js             Cities & Knights' pieces: knights, walls, metropolises, merchant, longship
+  js/view/fleet.js             Explorers' pieces: ports, caravels and what they carry
   js/view/cutscene.js          the cutscenes (incl. Seafarers' discovery and pirate): borrows the camera, holds the CPUs, tap to skip
   js/view/actors.js            what appears only in cutscenes: knights and banner, builders, scaffolding, chips
   js/view/sparks.js, mood.js   sparks and fireworks (one draw call); the light over the island
@@ -148,12 +158,13 @@ web/games/settlers/
   pad/touch.js, touch.css      the phone as a touchpad, on a TV
   pad/trade.js, trade.css      the trading table on the phone (its rules are tested in tradepanel.test.js)
   pad/cities.js, cities.css    Cities & Knights on the phone: upgrades, knights, progress cards, choices
+  pad/voyage.js, voyage.css    Explorers on the phone: the ships, sailing and going ashore
   pad/pieces/                  photographs of the 3D pieces on their own, in every player color, made by tools/settlers/piece-pictures.js
 ```
 
 After changing a piece's model, its texture or the player colors, run `node tools/settlers/piece-pictures.js` (needs Playwright) to take the pictures again.
 
-All the tiles' scenery is modelled by script in Blender. After changing `forest.py`, `mountains.py`, `hills.py`, `fields.py`, `pasture.py`, `desert.py`, `gold.py` or `lake.py` in `tools/settlers/scenery/`, run `pip install bpy` once and then that script with Python to rebuild its models. `kit.py` beside it holds the shared parts (shapes, painting with baked soft shadow, export) for the next tiles.
+All the tiles' scenery is modelled by script in Blender. After changing `forest.py`, `mountains.py`, `hills.py`, `fields.py`, `pasture.py`, `desert.py`, `gold.py`, `lake.py` or `voyage.py` (Explorers' lairs and villages) in `tools/settlers/scenery/`, run `pip install bpy` once and then that script with Python to rebuild its models. `kit.py` beside it holds the shared parts (shapes, painting with baked soft shadow, export) for the next tiles.
 
 Each kind of tile comes in four versions (`version` in `scenery()`, `island.js`): the pines, the leafy wood, the wood being felled and so on. A board deals them out so that no version comes up again before the others have, turns each tile its own way, and scatters its small things afresh.
 

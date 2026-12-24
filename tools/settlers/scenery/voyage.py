@@ -38,7 +38,7 @@ def tarred(p, n, s, i):
 def banner(m, x, y, z, w, h, turn):
     """A black flag streaming from a pole, a skull daubed on it (a bone-white disc and bar)."""
     c, s = math.cos(turn), math.sin(turn)
-    verts, faces, nx, ny = [], [], 9, 6
+    verts, faces, nx, ny = [], [], 7, 6
     for i in range(nx):
         for j in range(ny):
             u, v = i / (nx - 1), j / (ny - 1)
@@ -50,7 +50,7 @@ def banner(m, x, y, z, w, h, turn):
         for j in range(ny - 1):
             faces.append((i * ny + j, (i + 1) * ny + j, (i + 1) * ny + j + 1, i * ny + j + 1))
     o = obj('flag', verts, faces)
-    apply(o, 'SUBSURF', levels=2)
+    apply(o, 'SUBSURF', levels=1)
     apply(o, 'SOLIDIFY', thickness=0.0022, offset=0)
 
     def paint(p, n, sh, i):
@@ -64,22 +64,22 @@ def stockade():
     """A ring of sharpened logs, open in front, round a lean-to and a lookout with the flag."""
     rnd = random.Random(2)
     m = Model('stockade')
-    for k in range(26):
-        a = -math.pi / 2 + 0.55 + (TAU - 1.1) * k / 25
-        x, y, r = math.cos(a) * 0.165, math.sin(a) * 0.125, rnd.uniform(0.0105, 0.0135)
+    for k in range(22):
+        a = -math.pi / 2 + 0.55 + (TAU - 1.1) * k / 21
+        x, y, r = math.cos(a) * 0.165, math.sin(a) * 0.125, rnd.uniform(0.0125, 0.0155)
         h = rnd.uniform(0.078, 0.1)
         lean = (rnd.uniform(-0.006, 0.006), rnd.uniform(-0.006, 0.006))
-        m.add(tube('log', [(x, y, -0.01), (x + lean[0], y + lean[1], h), (x + lean[0], y + lean[1], h + 0.022)], [r, r * 0.95, 0.0012], 7),
+        m.add(tube('log', [(x, y, -0.01), (x + lean[0], y + lean[1], h), (x + lean[0], y + lean[1], h + 0.022)], [r, r * 0.95, 0.0012], 5),
               lambda p, n, s, i, h=h: mix(tarred(p, n, s, i), rgb('#c79b68') * (0.5 + 0.6 * s), (p.z - h - 0.001) * 80), smooth=40)
     for z in (0.034, 0.066):  # the rope round them
-        m.add(tube('rope', [(math.cos(a) * 0.178, math.sin(a) * 0.138, z + 0.003 * math.sin(a * 5)) for a in (-math.pi / 2 + 0.55 + (TAU - 1.1) * k / 40 for k in range(41))], [0.0032] * 41, 5), flat(rgb('#c9aa72')))
+        m.add(tube('rope', [(math.cos(a) * 0.178, math.sin(a) * 0.138, z + 0.003 * math.sin(a * 5)) for a in (-math.pi / 2 + 0.55 + (TAU - 1.1) * k / 14 for k in range(15))], [0.0036] * 15, 3), flat(rgb('#c9aa72')))
     # the lookout: four legs, a floor, a rail, a roof
     tx, ty, top = 0.07, 0.045, 0.2
     for sx in (-1, 1):
         for sy in (-1, 1):
-            m.add(tube('leg', [(tx + sx * 0.046, ty + sy * 0.046, -0.01), (tx + sx * 0.034, ty + sy * 0.034, top + 0.075)], [0.0068, 0.0058], 6), tarred, smooth=False)
-        m.add(tube('brace', [(tx + sx * 0.044, ty - 0.044, 0.03), (tx + sx * 0.036, ty + 0.036, top - 0.03)], [0.004, 0.004], 5), tarred, smooth=False)
-        m.add(tube('brace', [(tx - 0.044, ty + sx * 0.044, 0.09), (tx + 0.036, ty + sx * 0.036, top - 0.01)], [0.004, 0.004], 5), tarred, smooth=False)
+            m.add(tube('leg', [(tx + sx * 0.046, ty + sy * 0.046, -0.01), (tx + sx * 0.034, ty + sy * 0.034, top + 0.075)], [0.0068, 0.0058], 4), tarred, smooth=False)
+        m.add(tube('brace', [(tx + sx * 0.044, ty - 0.044, 0.03), (tx + sx * 0.036, ty + 0.036, top - 0.03)], [0.004, 0.004], 3), tarred, smooth=False)
+        m.add(tube('brace', [(tx - 0.044, ty + sx * 0.044, 0.09), (tx + 0.036, ty + sx * 0.036, top - 0.01)], [0.004, 0.004], 3), tarred, smooth=False)
     for k in range(6):
         block(m, (tx - 0.0425 + k * 0.017, ty, top), (0.0155, 0.1, 0.007), timber)
     for sx, sy, w, d in ((0, -1, 0.096, 0.005), (0, 1, 0.096, 0.005), (-1, 0, 0.005, 0.096), (1, 0, 0.005, 0.096)):
@@ -87,7 +87,7 @@ def stockade():
             block(m, (tx + sx * 0.044, ty + sy * 0.044, top + z), (w, d, 0.0075), timber)
     roof = [(tx + sx * 0.062, ty + sy * 0.062, top + 0.07) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     o = obj('roof', roof + [(tx, ty, top + 0.122)], [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4), (3, 2, 1, 0)])
-    apply(o, 'SUBSURF', levels=3, subdivision_type='SIMPLE')
+    apply(o, 'SUBSURF', levels=2, subdivision_type='SIMPLE')
     m.add(o, lambda p, n, s, i: straw(p, n, s, i) * 0.72, smooth=False)
     m.add(tube('pole', [(tx, ty, top + 0.1), (tx, ty, top + 0.225)], [0.0045, 0.003], 6), timber, smooth=False)
     banner(m, tx, ty, top + 0.222, 0.15, 0.092, 0.35)
@@ -98,7 +98,7 @@ def stockade():
     for k in range(7):
         block(m, (-0.129 + k * 0.018, 0.024, 0.082 + rnd.uniform(-0.0015, 0.0015)), (0.0168, 0.115, 0.006), timber, tilt=(0, 0.33))
     for x, y in ((-0.1, 0.03), (-0.058, 0.036), (0.02, -0.05)):  # barrels of rum
-        m.add(rings('barrel', [ring(x, y, r, z, 11) for z, r in ((0, 0.0125), (0.012, 0.0165), (0.024, 0.0165), (0.036, 0.0125))], True, True),
+        m.add(rings('barrel', [ring(x, y, r, z, 7) for z, r in ((0, 0.0125), (0.012, 0.0165), (0.024, 0.0165), (0.036, 0.0125))], True, True),
               lambda p, n, s, i: iron(p, n, s, i) if abs(p.z - 0.012) < 0.003 or abs(p.z - 0.024) < 0.003 else timber(p, n, s, i), smooth=40)
     return m
 
@@ -188,11 +188,11 @@ def round_hut():
         elif p.z < 0.016:
             c = mix(c, rgb('#7d2f1c'), 0.75)
         return c
-    n = 60
-    m.add(rings('wall', [ring(0, 0, R * k, z, n) for z, k in [(-0.005, 1.02)] + [(H * j / 12, 1.02 - 0.05 * j / 12) for j in range(13)]], False, True), wall, smooth=50)
+    n = 44
+    m.add(rings('wall', [ring(0, 0, R * k, z, n) for z, k in [(-0.005, 1.02)] + [(H * j / 10, 1.02 - 0.05 * j / 10) for j in range(11)]], False, True), wall, smooth=50)
     # thatch: overlapping skirts, each hem ragged
     for r0, r1, z0, z1 in ((0.112, 0.06, 0.056, 0.108), (0.083, 0.032, 0.088, 0.138), (0.052, 0.004, 0.12, 0.172)):
-        k = 40
+        k = 34
         hem = [(math.cos(TAU * i / k) * r0 * (1 + rnd.uniform(-0.035, 0.035)), math.sin(TAU * i / k) * r0 * (1 + rnd.uniform(-0.035, 0.035)), z0 + rnd.uniform(-0.005, 0.004)) for i in range(k)]
         under = [(x * 0.86, y * 0.86, z + 0.008) for x, y, z in hem]
         mid = [(math.cos(TAU * i / k) * (r0 + r1) / 2 * 1.03, math.sin(TAU * i / k) * (r0 + r1) / 2 * 1.03, (z0 + z1) / 2 + rnd.uniform(-0.002, 0.002)) for i in range(k)]
@@ -210,9 +210,9 @@ def round_hut():
 
 def heap(m, x, y, r, c, z=0.0, rnd=random.Random(3)):
     """A shallow basket with a cone of ground spice."""
-    m.add(rings('basket', [ring(x, y, r * 0.8, z, 12), ring(x, y, r * 1.02, z + r * 0.42, 12), ring(x, y, r * 1.12, z + r * 0.62, 12), ring(x, y, r * 0.96, z + r * 0.6, 12)], True, True),
+    m.add(rings('basket', [ring(x, y, r * 0.8, z, 10), ring(x, y, r * 1.02, z + r * 0.42, 10), ring(x, y, r * 1.12, z + r * 0.62, 10), ring(x, y, r * 0.96, z + r * 0.6, 10)], True, True),
           lambda p, n, s, i: straw(p, n, s, i) * (0.7 if int(p.z * 420) % 2 else 0.92), smooth=30)
-    m.add(rings('spice', [ring(x, y, r * 0.98, z + r * 0.55, 12, 0.1, x), ring(x, y, r * 0.6, z + r * 0.98, 12, 0.14, y), ring(x, y, r * 0.12, z + r * 1.38, 12)], False, True),
+    m.add(rings('spice', [ring(x, y, r * 0.98, z + r * 0.55, 10, 0.1, x), ring(x, y, r * 0.6, z + r * 0.98, 10, 0.14, y), ring(x, y, r * 0.12, z + r * 1.38, 10)], False, True),
           lambda p, n, s, i: c * (0.62 + 0.5 * s + noise.noise(p * 260) * 0.22), smooth=60)
 
 
@@ -223,7 +223,7 @@ def stall():
     for sx in (-1, 1):
         m.add(tube('post', [(sx * w, d, -0.008), (sx * w, d, 0.14)], [0.0048, 0.0042], 6), timber, smooth=False)
         m.add(tube('post', [(sx * w, -d, -0.008), (sx * w, -d, 0.112)], [0.0048, 0.0042], 6), timber, smooth=False)
-    nx, ny = 25, 9
+    nx, ny = 25, 6
     verts, faces = [], []
     for i in range(nx):
         for j in range(ny):

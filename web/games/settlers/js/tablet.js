@@ -628,6 +628,10 @@ function drawExpansions() {
 }
 function openExpansions(open) {
   $('exp-menu').classList.toggle('hidden', !open);
+  if (open) { // in the middle of the screen, wherever its button is
+    const m = $('exp-menu');
+    m.style.left = `${(innerWidth - m.offsetWidth) / 2 - m.offsetParent.getBoundingClientRect().left}px`;
+  }
   $('exp-btn').setAttribute('aria-expanded', String(open));
 }
 $('exp-btn').addEventListener('click', (e) => { e.stopPropagation(); openExpansions($('exp-menu').classList.contains('hidden')); });

@@ -87,7 +87,7 @@
     { id: 'raids', name: 'Barbarian raids', blurb: 'Raiders land on the coast and stop tiles paying. Capture them for points. 1 more point to win.' },
     { id: 'harbormaster', name: 'Harbormaster', blurb: '2 points for the most harbor buildings. 1 more point to win.' },
     { id: 'cities', name: 'Cities & Knights', blurb: 'Improve cities, raise knights and hold off the barbarians. Progress cards replace dev cards. 3 more points to win.' },
-    { id: 'explorers', name: 'Explorers', blurb: 'Send caravels into the fog with settlers and crews. Raid pirate lairs, bring home fish and spices. No robber, cities or dev cards. 7 more points to win.' },
+    { id: 'explorers', name: 'Explorers', blurb: 'Sail settlers and crews into the fog. Raid pirate lairs, bring home fish and spices. 7 more points to win.' },
     { id: 'friendly', name: 'Friendly Robber', blurb: 'The robber leaves players alone until they have more than their starting points.' },
   ];
   const FIVE_SIX = { bank: 24, deck: { knight: 6, roadBuilding: 1, yearOfPlenty: 1, monopoly: 1 } };

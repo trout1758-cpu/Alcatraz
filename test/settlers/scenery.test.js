@@ -8,7 +8,7 @@ const view = (f) => import(pathToFileURL(path.join(__dirname, '../../web/games/s
 
 test('the Blender models are whole, stand on the ground and stay light enough for the tablet', async () => {
   const models = {};
-  for (const f of ['forest', 'mountains', 'hills', 'fields', 'pasture', 'desert', 'gold', 'lake']) Object.assign(models, (await view(`models/${f}.js`)).default);
+  for (const f of ['forest', 'mountains', 'hills', 'fields', 'pasture', 'desert', 'gold', 'lake', 'voyage']) Object.assign(models, (await view(`models/${f}.js`)).default);
   const { sprout, plant } = await view('models.js');
   const THREE = await view('../vendor/three.module.min.js');
   for (const name of Object.keys(models)) {
