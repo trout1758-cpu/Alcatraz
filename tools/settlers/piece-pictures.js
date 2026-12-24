@@ -28,6 +28,11 @@ const SHOTS = {
   'knight-strong': { shape: 'man2a', turn: -22, down: 16 },
   chase: { turn: -8, down: 16 },
   metropolis: { turn: -28, down: 20 },
+  // Explorers
+  port: { turn: -28, down: 22 },
+  caravel: { turn: 62, down: 14 },
+  settler: { turn: -52, down: 20 },
+  crew: { turn: -20, down: 12 },
 };
 
 const PAGE = `<!DOCTYPE html><style>body{margin:0;background:none}</style><canvas id="c" width="${W}" height="${H}"></canvas>

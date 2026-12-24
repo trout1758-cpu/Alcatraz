@@ -7,6 +7,8 @@
 // deps.tv(): is the game on a TV? Then phones aim the pieces themselves (view/remote.js) and
 // place() puts one down, with no tap on the board and no Confirm.
 //
+// deps.tutor(): the parts of the tutorial switched on in Settings, for the phones (js/tutor.js).
+//
 // Phones send { t: 'hb' | 'name' | 'claim' | 'want' | 'confirm' | 'cancel' | 'throw' | 'act' }.
 // A placement (a setup piece, a build, the robber) is "pending": its spots glow
 // on the board, a tap picks one, and only the player whose piece it is can Confirm.
@@ -18,7 +20,7 @@
   const SEATS = req('SEATS', './seats.js');
   const BOARD = req('BOARD', './board.js');
   const RECAP = req('RECAP', './recap.js');
-  const { CK, CITIES } = RULES;
+  const { CK, CITIES, EX, EXPLORERS } = RULES;
 
   const CPU_STEP = 2200;      // ms between CPU moves: slow enough to follow on the tablet
   const CPU_AFTER_ROLL = 3600; // let the dice land and the cards fly first
@@ -29,13 +31,13 @@
   const DICE_HIDE = 2100;     // phones see the roll only once the dice have landed
   const AWAY_DISCARD = 30000;
   // what a phone may pass straight to the rules
-  const ACTS = ['discard', 'pickGold', 'steal', 'buyDev', 'play', 'bankTrade', 'offer', 'answer', 'counter', 'confirmTrade', 'cancelOffer', 'endTurn', 'endRoadBuilding', 'passBuild', 'fish', 'passBoot', 'coinTrade', 'improve', 'progress', 'task'];
+  const ACTS = ['discard', 'pickGold', 'steal', 'buyDev', 'play', 'bankTrade', 'offer', 'answer', 'counter', 'confirmTrade', 'cancelOffer', 'endTurn', 'endRoadBuilding', 'passBuild', 'fish', 'passBoot', 'coinTrade', 'improve', 'progress', 'task', 'wind'];
   const MIN = 2;      // fewest players a game starts with (CPUs count)
   const BASE_MAX = 4; // players without the 5-6 player expansion
-  const TAP_KIND = Object.assign({ settlement: 'vertex', city: 'vertex', road: 'edge', bridge: 'edge', ship: 'edge', camel: 'edge', robber: 'hex', fight: 'hex', moveShip: 'edge' }, CITIES.TAP);
+  const TAP_KIND = Object.assign({ settlement: 'vertex', city: 'vertex', road: 'edge', bridge: 'edge', ship: 'edge', camel: 'edge', robber: 'hex', fight: 'hex', moveShip: 'edge' }, CITIES.TAP, EXPLORERS.TAP);
   // pieces chosen in two taps: a settlement then its road (setup), a ship then where it sails
   // to, and the like for Cities & Knights (CITIES.TWO)
-  const TWO_STEP = Object.assign({ setup: true, moveShip: true }, ...CITIES.TWO.map((k) => ({ [k]: true })));
+  const TWO_STEP = Object.assign({ setup: true, moveShip: true, sail: true }, ...CITIES.TWO.map((k) => ({ [k]: true })));
   // is everything picked that has to be?
   const stepOf = (p) => (TWO_STEP[p.kind] && p.at !== null ? 2 : 1);
   const picked = (p) => p.at !== null && (!TWO_STEP[p.kind] || p.road !== null || CITIES.MAY_STOP.includes(p.kind));
@@ -67,6 +69,7 @@
 
     const now = () => deps.now();
     const onTv = () => !!(deps.tv && deps.tv());
+    const tutor = () => (deps.tutor ? deps.tutor() : {});
     const entry = (seat) => SEATS.bySeat(T.seats, seat);
     // a phone can be on two connections for a moment (a new one before the old one drops)
     const padsOfSeat = (seat) => {
@@ -153,7 +156,7 @@
 
     // the second tap of a two-step piece: the roads that could go with a setup settlement on
     // corner v, or where a ship lifted off edge v could sail to
-    const secondSpots = (kind, at, seat) => (CITIES.TWO.includes(kind) ? CK.second(T.state, seat, kind, at) : kind === 'setup' ? RULES.setupRoads(T.state, at) : RULES.moveTargets(T.state, seat, at));
+    const secondSpots = (kind, at, seat) => (CITIES.TWO.includes(kind) ? CK.second(T.state, seat, kind, at) : kind === 'setup' ? RULES.setupRoads(T.state, at) : kind === 'sail' ? EX.targets(T.state, seat, at) : RULES.moveTargets(T.state, seat, at));
 
     // ---- telling everyone ------------------------------------------------------------
     // the host: the first person (not a CPU) still in the lobby
@@ -162,10 +165,9 @@
       return people.length ? people[0].seat : null;
     };
     function sendLobby(pad, seat) {
-      deps.send(pad, { t: 'lobby', you: you(seat), seats: names(), canStart: canStart(), host: seat === hostSeat(), least: MIN, most: most(), tv: onTv() });
+      deps.send(pad, { t: 'lobby', you: you(seat), seats: names(), canStart: canStart(), host: seat === hostSeat(), least: MIN, most: most(), tv: onTv(), tutor: tutor(), expansions: T.opts.expansions, win: T.goal() });
     }
-    const secondIsCity = () => T.state.phase === 'setup' && T.state.expansions.cities && T.state.setup.index >= T.state.seats.length;
-    T.setupPiece = () => (secondIsCity() ? 'city' : 'settlement');
+    T.setupPiece = () => (T.state.phase === 'setup' ? RULES.setupPiece(T.state) : 'settlement');
     function sendState(pad, seat) {
       const q = T.wpend[seat] || T.pending;
       let p = null;
@@ -173,16 +175,16 @@
         p = TWO_STEP[q.kind]
           ? { piece: q.kind, ready: picked(q), step: q.kind === 'setup' ? (q.at === null ? 'settlement' : 'road') : (q.at === null ? 'ship' : 'target') }
           : { piece: q.kind, ready: q.at !== null };
-        // (with Cities & Knights the second building of the setup is a city)
-        if (q.kind === 'setup' && secondIsCity()) p.city = true;
+        // (with some expansions a building of the setup is a port or a city)
+        if (q.kind === 'setup' && T.setupPiece() !== 'settlement') p.first = T.setupPiece();
         if (onTv()) p.nth = stepOf(q);
       }
       // while the dice are still tumbling on the tablet, phones keep the hand they had
       if (T.veil && T.veil.before.has(seat)) {
-        deps.send(pad, { t: 'state', view: T.veil.before.get(seat), you: you(seat), names: names(), pending: null, rolling: true, tv: onTv() });
+        deps.send(pad, { t: 'state', view: T.veil.before.get(seat), you: you(seat), names: names(), pending: null, rolling: true, tv: onTv(), tutor: tutor() });
         return;
       }
-      deps.send(pad, { t: 'state', view: RULES.view(T.state, seat), you: you(seat), names: names(), pending: p, tv: onTv() });
+      deps.send(pad, { t: 'state', view: RULES.view(T.state, seat), you: you(seat), names: names(), pending: p, tv: onTv(), tutor: tutor() });
     }
     function sendTo(pad) {
       const seat = seatOfPad(pad);
@@ -310,6 +312,7 @@
       if (T.state || !Number.isInteger(points) || points < RULES.GOAL.min || points > RULES.GOAL.max) return false;
       T.opts.goal = points === RULES.winFor(T.opts.expansions) ? null : points;
       deps.emit({ t: 'seats' });
+      broadcast();
       return true;
     };
     // tick or untick an expansion in the lobby. 5-6 players can't come off while more
@@ -449,6 +452,7 @@
       else if (p.kind === 'fight') a = { t: 'fight', hex: p.at };
       else if (p.kind === 'moveShip') { if (p.road === null) return; a = { t: 'moveShip', from: p.at, to: p.road }; }
       else if (p.kind in CITIES.TAP) { if (!picked(p)) return; a = CK.action(p.kind, p.at, p.road); }
+      else if (EXPLORERS.DO.includes(p.kind)) { if (!picked(p)) return; a = EX.action(p.kind, p.at, p.road); }
       else a = { t: 'build', piece: p.kind, at: p.at };
       const r = run(seat, a);
       if (r.ok && !p.auto) { T.pending = null; changed(); }
@@ -501,6 +505,9 @@
             if (!v.options.moveShip) { deps.send(pad, { t: 'oops', why: "You can't move a ship now" }); return; }
           } else if (m.piece === 'fight') {
             if (!v.options.fight) { deps.send(pad, { t: 'oops', why: v.options.fightWhy || "You can't do that now" }); return; }
+          } else if (EXPLORERS.DO.includes(m.piece)) {
+            const why = v.explorers ? v.explorers.why[m.piece] : "You can't do that now";
+            if (why) { deps.send(pad, { t: 'oops', why }); return; }
           } else if (m.piece in CITIES.TAP) {
             // a wall, a knight or something one does, or a progress card played on the board
             const why = !v.cities || CITIES.BOARD_TASKS.includes(m.piece) ? "You can't do that now" : CITIES.BOARD_CARDS.includes(m.piece)

@@ -28,6 +28,7 @@
   // cards the robber kept from each seat when `total` was rolled
   function blocked(log, s, total) {
     const h = s.board.robber;
+    if (h === null) return; // (Explorers has no robber)
     if (s.board.tokens[h] !== total || !BOARD.RESOURCE_OF[s.board.terrain[h]]) return;
     for (const v of BOARD.graph(s.board.size).hexes[h].vertices) {
       const b = s.buildings[v];
@@ -97,6 +98,9 @@
       ['Born lucky', 12, (k) => n[k].earned, (x) => `${x} cards from the dice`, 0.8],
       ['Road to nowhere', 7, (k) => (s.longest === k ? 0 : roads(k)), (x) => `${x} roads, and not the longest`, 1.1],
       ['Trailblazer', 3, (k) => n[k].found, (x) => `Cleared the fog off ${many(x, 'tile')}`, 1],
+      ['Fish for dinner', 3, (k) => s.seats[k].catches || 0, (x) => `Brought home ${many(x, 'catch', 'catches')} of fish`, 1.2],
+      ['Pinch of spice', 2, (k) => s.seats[k].spices || 0, (x) => `Brought home ${many(x, 'sack')} of spice`, 1.2],
+      ['Terror of the lairs', 2, (k) => s.seats[k].raidPoints || 0, (x) => `${many(x, 'point')} from pirate lairs`, 1.3],
       ['Barbarian buffet', 1, (k) => n[k].pillaged, (x) => `Lost ${many(x, 'city', 'cities')} to the barbarians`, 1.4],
       ['If the boot fits', 1, (k) => (s.expansions.fishermen && s.boot === k ? 1 : 0), () => 'Ended up with the old boot', 1.3],
     ];

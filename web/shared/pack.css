@@ -45,6 +45,7 @@
 .pack-btn:focus-visible { outline: 4px solid var(--pk-lamp); outline-offset: 3px; }
 .pack-toggle { display: flex; align-items: center; gap: 12px; margin-top: 14px; color: var(--pk-ink); cursor: pointer; }
 .pack-toggle input { width: 24px; height: 24px; accent-color: var(--pk-lamp); }
+.pack-columns { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); column-gap: 18px; }
 .pack-choice { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; color: var(--pk-ink); }
 .pack-choice span { display: flex; padding: 4px; border-radius: 999px; background: #0004; }
 .pack-choice button { min-width: 84px; min-height: 44px; border: 0; border-radius: 999px; background: none; color: inherit; font: inherit; cursor: pointer; }
