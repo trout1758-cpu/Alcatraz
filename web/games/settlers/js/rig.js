@@ -27,8 +27,9 @@
 
   const EAGLE_FAR = 15.5;          // the whole island (the bigger ones: times the scale)
   const EAGLE_NEAR = 2.5;          // tile widths across the short side of the screen
-  const TILT_FAR = 9.5, TILT_NEAR = 3.6;
+  const TILT_FAR = 9.5, TILT_NEAR = 1.8;
   const TILT = 40, TILT_MIN = 20, TILT_MAX = 75;
+  const CLEAR = 0.93;              // the camera never leans lower than this over the board: above the peaks
   const TV_FAR = 14.5;             // the tilted view on a TV: the whole island
   const PAN = 4;                   // how far the middle of the screen may leave the island's
 
@@ -110,7 +111,9 @@
       const far = EAGLE_FAR * s.scale * Math.max(1, 1.6 / aspect);
       return [Math.min(far, (EAGLE_NEAR * TILE_W) / (2 * HALF * Math.min(1, aspect))), far];
     }
-    const goal = () => ({ look: [s.focus[0], 0, s.focus[1]], spin: s.spin, dist: s.dist, tilt: s.tilted ? lean(s.edge, s.tilt) : [0, 0] });
+    // how far it can lean over at this zoom: close in, a low view would be inside a mountain
+    const lowest = () => Math.min(TILT_MAX, Math.acos(Math.min(1, CLEAR / s.dist)) / RAD);
+    const goal = () => ({ look: [s.focus[0], 0, s.focus[1]], spin: s.spin, dist: s.dist, tilt: s.tilted ? lean(s.edge, Math.min(s.tilt, lowest())) : [0, 0] });
 
     function view(now) {
       if (!glide) return goal();
@@ -251,7 +254,7 @@
         // finger. Toward them looks more from above, away looks lower.
         const [nx, ny] = NORMAL[s.edge];
         turn = (dx * ny - dy * nx) / (0.32 * Math.min(s.w, s.h));
-        if (!glide) s.tilt = clamp(s.tilt - (dx * nx + dy * ny) * 0.12, TILT_MIN, TILT_MAX);
+        if (!glide) s.tilt = clamp(Math.min(s.tilt, lowest()) - (dx * nx + dy * ny) * 0.12, TILT_MIN, lowest());
       } else {
         // from above: the spot under the finger goes round with it (gently, close to the middle)
         const ax = x - dx - s.w / 2, ay = y - dy - s.h / 2, bx = ax + dx, by = ay + dy, soft = 80;
