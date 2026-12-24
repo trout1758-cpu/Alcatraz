@@ -92,8 +92,15 @@ export function createWorld(canvas) {
   }
   requestAnimationFrame(loop);
 
+  // the light the hour and the weather give (skies.js) and plain daylight; mood.js puts it on
+  // the scene. dim: how bright things that draw their own color should be in it
+  const read = () => ({ sun: sun.color.clone(), sunI: sun.intensity, sky: sky.color.clone(), skyI: sky.intensity, ground: sky.groundColor.clone(), haze: scene.fog.color.clone() });
+  const daylight = read(), ambient = read(), dim = new THREE.Color('#ffffff');
+
   // a bigger island: the haze starts further out and the sun's shadows cover it all
+  let scale = 1;
   function setScale(k) {
+    scale = k;
     scene.fog.near = 14 * k;
     scene.fog.far = 30 * k;
     const r = 7 * Math.max(1, k);
@@ -103,5 +110,5 @@ export function createWorld(canvas) {
     wake(0.2);
   }
 
-  return { THREE, scene, camera, renderer, sun, sky, sea, onFrame, wake, resize, setScale, canvas, get time() { return elapsed; } };
+  return { THREE, scene, camera, renderer, sun, sky, sea, onFrame, wake, resize, setScale, canvas, daylight, ambient, dim, get scale() { return scale; }, get time() { return elapsed; } };
 }

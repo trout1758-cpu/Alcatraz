@@ -67,6 +67,7 @@ export function createSealife(world) {
 
   world.onFrame((t) => {
     time.value = t;
+    foamMat.color.copy(world.dim);
     for (const q of gulls) {
       const a = q.phase + t * q.speed;
       q.b.position.set(q.cx + Math.cos(a) * q.rad, q.h + Math.sin(t * 0.7 + q.phase) * 0.15, q.cz + Math.sin(a) * q.rad);

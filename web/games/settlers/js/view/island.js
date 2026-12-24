@@ -7,7 +7,7 @@ import { toWorld, SEA_Y } from './world.js';
 import { sprout, plant, settle, single, breeze } from './models.js';
 import { dune, level, OASIS, paintSand } from './dunes.js';
 import { banks, CREEK, creekLine, creekPool, diggings, offcreek, offshore, paintCreek, paintLake, shore } from './water.js';
-import { rand, mat, mesh, inTile, spot } from './kit.js';
+import { rand, mat, mesh, inTile, spot, snowy } from './kit.js';
 import { littleFish, classicGround, classicScenery, classicClear, classicMove } from './classic.js';
 
 export const TILE_H = 0.22;   // how tall a tile stands
@@ -151,7 +151,7 @@ function groundTexture(kind, version) {
 const groundMats = new Map();
 function groundMat(kind, version = 0) {
   const key = SHAPED.includes(kind) ? `${kind}${version}` : kind;
-  if (!groundMats.has(key)) groundMats.set(key, new THREE.MeshStandardMaterial({ map: groundTexture(kind, version), roughness: 0.95 }));
+  if (!groundMats.has(key)) groundMats.set(key, snowy(new THREE.MeshStandardMaterial({ map: groundTexture(kind, version), roughness: 0.95 }), 0.2));
   return groundMats.get(key);
 }
 const SHAPED = ['lake', 'gold', 'desert'];
@@ -1223,6 +1223,7 @@ export function buildIsland(world, board, fx = null, high = true) {
     breeze.value = t;
     riverTex.offset.y = (-t * 0.22) % 1;
     glintTex.offset.set((t * 0.012 + Math.sin(t * 0.21) * 0.02) % 1, (t * 0.007) % 1);
+    FOG.emissiveIntensity = 0.45 * world.dim.g; // the banks don't shine at night
     for (const m of movers) {
       if (m.kind === 'bob') { m.o.position.y = m.y + Math.sin(t * 1.5 + m.phase) * 0.015; continue; }
       if (m.kind === 'leap') {
