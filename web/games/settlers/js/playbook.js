@@ -7,7 +7,7 @@
 //     id: 'base' or an id from RULES.EXPANSIONS,   // the part shows for games with it ticked
 //     name: 'Seafarers',                           // its switch in Settings > Tutorial
 //     chapters: [{ id, title, without: ['cities'], // (hidden when one of these is ticked)
-//       pages: [{ id, title, html: (c) => '<p>…</p>' }] }],
+//       pages: [{ id, title, html: (c) => '<p>…</p>', without }] }],   // (a page can be left out too)
 //     sheets: { voyage: 'page-id' },               // the page for a screen opened from a tile
 //     steps: [{ id, page, title, text, when, did, sheets, point, urgent, last }],
 //   })
@@ -34,11 +34,12 @@
     parts.push(Object.assign({ chapters: [], steps: [], sheets: {} }, part));
   }
   const inGame = (part, ex) => part.id === 'base' || !!(ex && ex[part.id]);
+  const without = (x, ex) => (x.without || []).some((id) => ex && ex[id]);
   // the chapters for this game, and the ones that belong to games it isn't
   function chapters(ex) {
     const here = [], other = [];
     for (const p of parts) {
-      for (const ch of p.chapters) (inGame(p, ex) && !(ch.without || []).some((x) => ex && ex[x]) ? here : other).push(Object.assign({ part: p.id }, ch));
+      for (const ch of p.chapters) (inGame(p, ex) && !without(ch, ex) ? here : other).push(Object.assign({ part: p.id }, ch, { pages: ch.pages.filter((x) => !inGame(p, ex) || !without(x, ex)) }));
     }
     return { here, other };
   }
@@ -62,6 +63,6 @@
   const api = { parts, add, chapters, page, steps, sheetPage, place, settled };
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
-    for (const f of ['base', 'islands', 'traders', 'cities']) require(`./playbook/${f}.js`);
+    for (const f of ['base', 'islands', 'traders', 'cities', 'explorers']) require(`./playbook/${f}.js`);
   } else root.PLAYBOOK = api;
 })(this);

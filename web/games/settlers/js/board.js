@@ -8,6 +8,8 @@
 //                  islets round it; hexes 0-18 are the base island, same corners and edges)
 //                  or 'bigsea' (Seafarers with 5-6 players: the same round the big island,
 //                  hexes 0-29 being the big island)
+//                  or 'voyage' / 'bigvoyage' (Explorers: the base or the big island with a ring
+//                  of open sea and wide stretches of fog to the west and the east)
 //   addVariants()  lays the Traders & Barbarians extras over a finished layout: rivers,
 //                  fishing grounds and the lake, and where the caravans set out
 //   makeLayout()   terrain, number tokens and harbors for a new island
@@ -107,8 +109,29 @@
   }
   const BIG_SEA = ringCells(bigSpiral());
 
+  // Explorers: a ring of open sea round the home island, then fog on both sides, out to `wide`
+  // columns from the middle and a row past the island above and below. Above and below the
+  // island itself the sea stays open, so there is always a way round.
+  function voyageCells(home, wide) {
+    const out = home.slice();
+    const col = ([q, r]) => q + r / 2;
+    const mid = home.reduce((n, h) => n + col(h), 0) / home.length;
+    const top = Math.min(...home.map((h) => h[1])) - 1, bottom = -top;
+    const fog = new Set();
+    for (let r = top; r <= bottom; r++) {
+      for (let q = -14; q <= 14; q++) {
+        const d = Math.min(...home.map((h) => hexDist([q, r], h)));
+        if (d < 1 || Math.abs(col([q, r]) - mid) > wide) continue;
+        out.push([q, r]);
+        if (d > 1) fog.add(`${q},${r}`);
+      }
+    }
+    return { cells: out, fog };
+  }
+  const VOYAGES = { voyage: voyageCells(spiral(), 5), bigvoyage: voyageCells(bigSpiral(), 5.5) };
+
   function buildGraph(size) {
-    const cells = size === 'big' ? bigSpiral() : size === 'sea' ? seaCells() : size === 'bigsea' ? BIG_SEA.cells : spiral();
+    const cells = size === 'big' ? bigSpiral() : size === 'sea' ? seaCells() : size === 'bigsea' ? BIG_SEA.cells : VOYAGES[size] ? VOYAGES[size].cells : spiral();
     const hexes = cells.map(([q, r], id) => ({ id, q, r, x: SQ3 * (q + r / 2), y: 1.5 * r, vertices: [], neighbors: [] }));
     // the island's middle at (0, 0)
     const mx = hexes.reduce((n, h) => n + h.x, 0) / hexes.length;
@@ -171,9 +194,9 @@
     // harbors: on the base island every 3, 3, 4 coastal edges around the loop; on
     // the big one 11 of them spread as evenly as the coast allows
     const harborSpots = [];
-    if (size === 'sea' || size === 'bigsea') {
+    if (AT_SEA.includes(size)) {
       // the home island's harbors, on the same edges
-      for (const h of GRAPHS[size === 'sea' ? 'base' : 'big'].harborSpots) harborSpots.push({ edge: h.edge, vertices: h.vertices.slice() });
+      for (const h of GRAPHS[HOME[size]].harborSpots) harborSpots.push({ edge: h.edge, vertices: h.vertices.slice() });
     } else if (size === 'big') {
       for (let n = 0; n < 11; n++) {
         const e = edges[coast[Math.round((n * coast.length) / 11)]];
@@ -189,26 +212,34 @@
 
     // how far the island reaches from its middle, for the camera
     const reach = { x: Math.max(...vertices.map((v) => Math.abs(v.x))), y: Math.max(...vertices.map((v) => Math.abs(v.y))) };
-    const known = ['big', 'sea', 'bigsea'].includes(size) ? size : 'base';
+    const known = size === 'big' || AT_SEA.includes(size) ? size : 'base';
     // Seafarers: which hexes are the home island, and which start under fog
-    const homeN = known === 'sea' ? 19 : known === 'bigsea' ? 30 : Infinity;
+    const homeN = AT_SEA.includes(known) ? GRAPHS[HOME[known]].hexes.length : Infinity;
     const home = hexes.map((h) => h.id < homeN);
-    const fogAt = hexes.map((h) => (known === 'sea' && FOG_AT.has(`${h.r},${h.q + h.r / 2}`)) || (known === 'bigsea' && BIG_SEA.fog.has(`${h.q},${h.r}`)));
+    const fogAt = hexes.map((h) => (known === 'sea' && FOG_AT.has(`${h.r},${h.q + h.r / 2}`)) || (known === 'bigsea' && BIG_SEA.fog.has(`${h.q},${h.r}`)) || (!!VOYAGES[known] && VOYAGES[known].fog.has(`${h.q},${h.r}`)));
     return { size: known, hexes, vertices, edges, coast, harborSpots, reach, home, fogAt };
   }
 
+  // the boards out at sea, and the island each has in its middle
+  const HOME = { sea: 'base', bigsea: 'big', voyage: 'base', bigvoyage: 'big' };
+  const AT_SEA = Object.keys(HOME);
   const GRAPHS = {};
   GRAPHS.base = buildGraph('base');
   GRAPHS.big = buildGraph('big');
   GRAPHS.sea = buildGraph('sea');
   GRAPHS.bigsea = buildGraph('bigsea');
+  GRAPHS.voyage = buildGraph('voyage');
+  GRAPHS.bigvoyage = buildGraph('bigvoyage');
   const GRAPH = GRAPHS.base;
   const graph = (size) => GRAPHS[size] || GRAPHS.base;
 
   // ---- island layouts ------------------------------------------------------------
-  // gold pays any resource the player picks; sea and fog pay nothing
-  const RESOURCE_OF = { forest: 'wood', pasture: 'wool', fields: 'grain', hills: 'brick', mountains: 'ore', desert: null, lake: null, gold: null, sea: null, fog: null };
-  const isLand = (t) => !!t && t !== 'sea' && t !== 'fog';
+  // gold pays any resource the player picks; sea and fog pay nothing. Explorers: a shoal is sea
+  // with fish in it, a spice village and a pirate lair are land that pays nothing
+  const RESOURCE_OF = { forest: 'wood', pasture: 'wool', fields: 'grain', hills: 'brick', mountains: 'ore', desert: null, lake: null, gold: null, sea: null, fog: null, shoal: null, spice: null, lair: null };
+  const isWater = (t) => t === 'sea' || t === 'shoal';
+  const isLand = (t) => !!t && t !== 'fog' && !isWater(t);
+  const numbered = (t) => t === 'shoal' || (isLand(t) && !['desert', 'spice', 'lair'].includes(t)); // gets a number token when found
   const TERRAIN = [].concat(
     Array(4).fill('forest'), Array(4).fill('pasture'), Array(4).fill('fields'),
     Array(3).fill('hills'), Array(3).fill('mountains'), ['desert']);
@@ -257,9 +288,30 @@
     tokens: [3, 4, 5, 6, 8, 9, 10, 11, 4, 10, 5],
   };
 
-  // opts: { layout: 'random'|'beginner', tokens: 'random'|'spiral', size: 'base'|'big'|'sea'|'bigsea' }
+  // Explorers: what the fog hides on each side of the home island, west and east alike, so that
+  // nobody's shore is the poor one, and the number tokens (one for every numbered tile, and one
+  // for each lair, which turns into a gold field)
+  const pile = (o) => Object.entries(o).flatMap(([k, n]) => Array(n).fill(k));
+  const VOYAGE_FOG = {
+    voyage: {
+      sides: [
+        pile({ forest: 1, pasture: 2, fields: 1, hills: 1, mountains: 2, gold: 1, spice: 1, lair: 2, shoal: 2, sea: 5 }),
+        pile({ forest: 2, pasture: 1, fields: 2, hills: 1, mountains: 1, gold: 1, spice: 2, lair: 1, shoal: 1, sea: 6 }),
+      ],
+      tokens: [2, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 12],
+    },
+    bigvoyage: {
+      sides: [
+        pile({ forest: 2, pasture: 2, fields: 1, hills: 2, mountains: 2, gold: 1, spice: 2, lair: 2, shoal: 2, sea: 8 }),
+        pile({ forest: 1, pasture: 2, fields: 2, hills: 1, mountains: 2, gold: 2, spice: 2, lair: 2, shoal: 2, sea: 8 }),
+      ],
+      tokens: [2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 4, 10],
+    },
+  };
+
+  // opts: { layout: 'random'|'beginner', tokens: 'random'|'spiral', size: 'base'|'big' or one of AT_SEA }
   function makeLayout(opts, r) {
-    if (opts.size === 'sea' || opts.size === 'bigsea') return seaLayout(opts, r);
+    if (AT_SEA.includes(opts.size)) return seaLayout(opts, r);
     const big = opts.size === 'big';
     const g = graph(opts.size);
     const beginner = opts.layout === 'beginner';
@@ -292,19 +344,29 @@
   // over when a road or ship reaches it). The pirate starts off the board.
   function seaLayout(opts, r) {
     const g = GRAPHS[opts.size];
-    const L = makeLayout(Object.assign({}, opts, { size: opts.size === 'bigsea' ? 'big' : 'base' }), r);
+    const L = makeLayout(Object.assign({}, opts, { size: HOME[opts.size] }), r);
     const n = L.terrain.length;
     const terrain = g.hexes.map((h) => (h.id < n ? L.terrain[h.id] : g.fogAt[h.id] ? 'fog' : 'sea'));
     const tokens = g.hexes.map((h) => (h.id < n ? L.tokens[h.id] : 0));
-    const hidden = { terrain: shuffle(FOG.terrain, r), tokens: shuffle(FOG.tokens, r) };
+    const hidden = VOYAGE_FOG[opts.size] ? voyageFog(g, VOYAGE_FOG[opts.size], r) : { terrain: shuffle(FOG.terrain, r), tokens: shuffle(FOG.tokens, r) };
     return { size: opts.size, terrain, tokens, harbors: L.harbors, robber: L.robber, pirate: null, hidden };
+  }
+
+  // Explorers deals its fog out at the start: hidden.at is hex -> what lies there
+  function voyageFog(g, F, r) {
+    const at = {};
+    [(x) => x < 0, (x) => x > 0].forEach((side, i) => {
+      const cells = g.hexes.filter((h) => g.fogAt[h.id] && side(h.x)), deck = shuffle(F.sides[i], r);
+      cells.forEach((h, k) => { at[h.id] = deck[k] || 'sea'; });
+    });
+    return { at, tokens: shuffle(F.tokens, r) };
   }
 
   // ---- Traders & Barbarians extras ------------------------------------------------
   // They only touch the home island, whose corners, edges and tiles have the same ids
   // whether or not it is out at sea, so everything is worked out on the plain island.
   const FISH = { base: [4, 5, 6, 8, 9, 10], big: [3, 4, 5, 6, 8, 9, 10, 11], lake: [2, 3, 11, 12] };
-  const homeGraph = (size) => (size === 'big' || size === 'bigsea' ? GRAPHS.big : GRAPHS.base);
+  const homeGraph = (size) => GRAPHS[HOME[size] || (size === 'big' ? 'big' : 'base')];
   const shareCorner = (g, a, b) => g.edges[a].v.some((v) => g.edges[b].v.includes(v));
   const between = (g, a, b) => g.hexes[a].edges.find((e) => g.hexes[b].edges.includes(e));
 
@@ -391,7 +453,7 @@
     return COASTAL[g.size];
   }
 
-  const BOARD = { rng, GRAPH, graph, homeGraph, RESOURCE_OF, isLand, FOG, FISH, makeLayout, addVariants, coastHexes, shuffle };
+  const BOARD = { rng, GRAPH, graph, homeGraph, RESOURCE_OF, isLand, isWater, numbered, FOG, VOYAGE_FOG, FISH, makeLayout, addVariants, coastHexes, shuffle };
   if (typeof module === 'object' && module.exports) module.exports = BOARD;
   else root.BOARD = BOARD;
 })(this);

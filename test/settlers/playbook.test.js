@@ -41,6 +41,21 @@ test('pages read properly in every kind of game, and never mention a tablet or a
   }
 });
 
+test('a game with Explorers has no word of the robber, development cards or (without Cities & Knights) building cities', () => {
+  const words = (ex) => PLAYBOOK.chapters(ex).here.filter((ch) => ch.part !== 'explorers').flatMap((ch) => ch.pages).map((x) => [x.id, x.html(pageCtx(ex, false))]);
+  const rest = Object.fromEntries(RULES.EXPANSIONS.map((x) => [x.id, x.id !== 'cities']));
+  for (const ex of [{ explorers: true }, rest, ALL]) {
+    for (const [id, html] of words(ex)) {
+      if (id !== 'army') assert.doesNotMatch(html.replace('Progress cards take the place of development cards', ''), /[Dd]evelopment card|Dev Cards|[Kk]night card/, id);
+      assert.doesNotMatch(html, /\b[Rr]obber\b/, id);
+    }
+  }
+  const costs = PLAYBOOK.page('costs').html;
+  assert.match(costs(pageCtx({ explorers: true })), /Caravel/);
+  assert.doesNotMatch(costs(pageCtx({ explorers: true })), /City/);
+  assert.match(costs(pageCtx({ explorers: true, cities: true })), /City/);
+});
+
 test('chapters: the ticked expansions are in the game, the rest are kept apart', () => {
   const ids = (list) => list.map((ch) => ch.id);
   const plain = PLAYBOOK.chapters({});

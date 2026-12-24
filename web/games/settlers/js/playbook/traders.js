@@ -12,19 +12,19 @@
     name: 'Fishermen',
     sheets: { fish: 'fish-spend' },
     chapters: [{ id: 'fishermen', title: 'Fishermen', pages: [
-      { id: 'fish-catch', title: 'Catching fish', html: () => `
+      { id: 'fish-catch', title: 'Catching fish', html: (c) => `
         <p><b>Fishing grounds</b> lie along the coast between the harbors, each with a number. When it is rolled, every building on one of its three corners catches fish.</p>
-        <p>A <b>lake</b> takes the desert’s place. Buildings beside it catch fish on a <b>2, 3, 11 or 12</b>, unless the robber is on it.</p>
+        <p>A <b>lake</b> takes the desert’s place. Buildings beside it catch fish on a <b>2, 3, 11 or 12</b>${c.ex.explorers ? '' : ', unless the robber is on it'}.</p>
         <p>Each catch is 1 to 3 fish. A settlement catches once and a city twice.</p>
         <p>Fish are not cards. They cannot be stolen, and they do not count when a 7 is rolled.</p>` },
       { id: 'fish-spend', title: 'Spending fish', html: (c) => `
         <p>After rolling on your turn, press <b>Fish</b>. Spend as often as you like.</p>
         <table class="bk-table"><tr><th>Fish</th><th>What you get</th></tr>
-        <tr><td>${FISH_COST.robber}</td><td>Send the robber home, to the desert or the lake. You do not steal a card.</td></tr>
+        <tr><td>${FISH_COST.robber}</td><td>${c.ex.explorers ? 'Send every pirate but your own off the board.' : 'Send the robber home, to the desert or the lake. You do not steal a card.'}</td></tr>
         <tr><td>${FISH_COST.steal}</td><td>Take a random card from a player you pick.</td></tr>
         <tr><td>${FISH_COST.bank}</td><td>Take any 1 resource from the bank.</td></tr>
         <tr><td>${FISH_COST.road}</td><td>Build a free road${c.ex.seafarers ? ' or ship' : ''}.</td></tr>
-        <tr><td>${FISH_COST.dev}</td><td>Take a ${c.ex.cities ? 'progress card from the deck you pick' : 'development card'}.</td></tr></table>` },
+        ${c.ex.explorers && !c.ex.cities ? '' : `<tr><td>${FISH_COST.dev}</td><td>Take a ${c.ex.cities ? 'progress card from the deck you pick' : 'development card'}.</td></tr>`}</table>` },
       { id: 'boot', title: 'The old boot', html: () => `
         <p>Sooner or later one catch is the old boot. Whoever holds it needs <b>1 more point to win</b>.</p>
         <p>After rolling on your turn you can give it to any player who has <b>at least as many points as you</b>. Press <b>Fish</b> to do it.</p>` },
@@ -33,7 +33,7 @@
       { id: 'fish-intro', page: 'fish-catch', title: 'There are fish here', urgent: true, when: (c) => c.setup,
         text: 'Corners along a fishing ground catch fish when its number is rolled. The lake does too, on 2, 3, 11 and 12.' },
       { id: 'fish-spend', page: 'fish-spend', title: 'You can spend your fish', when: (c) => c.free && c.v.options.fish.length > 0, did: (was, c) => was.v.fish > c.v.fish, sheets: ['home', 'fish'], point: '[data-open="fish"]',
-        text: 'From 2 fish upward they buy favors: sending the robber home, a card, a free road and more. Or save them for something bigger.' },
+        text: (c) => `From 2 fish upward they buy favors: sending the ${c.ex.explorers ? 'pirates away' : 'robber home'}, a card, a free road and more. Or save them for something bigger.` },
       { id: 'boot', page: 'boot', title: 'You have the old boot', when: (c) => c.idle && c.v.boot,
         text: 'You need 1 more point to win. On your turn, give it to anyone who has at least as many points as you.' },
     ],
@@ -110,14 +110,14 @@
     id: 'harbormaster',
     name: 'Harbormaster',
     chapters: [{ id: 'harbormaster', title: 'Harbormaster', pages: [
-      { id: 'harbormaster', title: 'What changes', html: () => `
-        <p>Buildings on harbors earn harbor points: <b>1 for a settlement, 2 for a city</b>.</p>
+      { id: 'harbormaster', title: 'What changes', html: (c) => `
+        <p>Buildings on harbors earn harbor points: <b>1 for a settlement, 2 for a ${c.ex.explorers ? 'port or a city' : 'city'}</b>.</p>
         <p>The first player to reach ${HARBOR.min} harbor points becomes the harbormaster, worth <b>${HARBOR.points} victory points</b>. Someone with more harbor points takes it from them. If it is a tie, the holder keeps it.</p>
         <p>It takes 1 more point to win than usual.</p>` },
     ] }],
     steps: [
       { id: 'harbormaster', page: 'harbormaster', title: 'Harbors are worth more here', when: (c) => c.idle,
-        text: `A settlement on a harbor counts 1 and a city 2. The first player to reach ${HARBOR.min} is harbormaster, worth ${HARBOR.points} points.` },
+        text: (c) => `A settlement on a harbor counts 1 and a ${c.ex.explorers ? 'port' : 'city'} 2. The first player to reach ${HARBOR.min} is harbormaster, worth ${HARBOR.points} points.` },
     ],
   });
 })(this);

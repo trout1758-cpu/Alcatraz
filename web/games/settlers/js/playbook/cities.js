@@ -18,11 +18,11 @@
     name: 'Cities & Knights',
     sheets: { cards: 'progress-rules', card: 'progress-rules', upgrades: 'improve', knights: 'knights' },
     chapters: [{ id: 'cities', title: 'Cities &amp; Knights', pages: [
-      { id: 'ck', title: 'What changes', html: () => `
+      { id: 'ck', title: 'What changes', html: (c) => `
         <p>Improve your cities, and raise knights to defend the island from the barbarians.</p>
-        <ul><li>Everyone starts with a settlement and a city.</li><li>It takes ${POINTS} more points to win than usual.</li>
+        <ul><li>Everyone starts with a ${c.ex.explorers ? 'port' : 'settlement'} and a city.</li><li>It takes ${POINTS} more points to win than usual.</li>
         <li>Progress cards take the place of development cards.</li><li>There is no largest army.</li>
-        <li>The robber does not move until the barbarians have attacked once. On a 7 you still give back cards.</li></ul>` },
+        <li>${c.ex.explorers ? 'No pirate sails' : 'The robber does not move'} until the barbarians have attacked once. On a 7 you still give back cards.</li></ul>` },
       { id: 'commodities', title: 'Commodities', html: (c) => `
         <p>A <b>city</b> on one of these tiles collects 1 resource and 1 commodity:</p>
         <table class="bk-table"><tr><th>Land</th><th>City collects</th></tr>
@@ -49,11 +49,11 @@
         ${man(c, 'strengthen', 'Strengthen a knight', COST.strengthen, 'From 1 to 2, then 3')}
         <p>You have 2 knights of each strength: basic (1), strong (2) and mighty (3). Each knight can be strengthened once a turn, and mighty knights need the Fortress, level 3 of Politics.</p>
         <p>A knight blocks its corner. Other players cannot build there or build a road past it, and it cuts their longest road.</p>` },
-      { id: 'knight-actions', title: 'What active knights can do', html: () => `
+      { id: 'knight-actions', title: 'What active knights can do', html: (c) => `
         <p>From the turn after you activated it, a knight may do one of these on your turn. Afterward it rests until you activate it again.</p>
         <ul><li><b>Move</b> along your own roads to a free corner.</li>
         <li><b>Drive out</b> another player’s weaker knight by moving onto its corner. Its owner must move it along their own roads, or lose it if there is nowhere to go.</li>
-        <li><b>Chase the robber</b> from a tile beside it. You move him and steal a card.</li></ul>` },
+        ${c.ex.explorers ? '<li><b>Drive off a pirate</b> beside it, and send out your own to take a card.</li>' : '<li><b>Chase the robber</b> from a tile beside it. You move him and steal a card.</li>'}</ul>` },
       { id: 'barbarians', title: 'The barbarians', html: () => `
         <p>Their ship needs ${SAIL} steps to reach the island. Then they attack, and everyone’s knights fight together.</p>
         <ul><li><b>Their strength:</b> the number of cities on the island, everyone’s together.</li>
@@ -78,7 +78,7 @@
 
     steps: [
       { id: 'ck-intro', page: 'ck', title: 'Cities & Knights', urgent: true, when: (c) => c.setup,
-        text: 'You start with a settlement and a city. Put the city by forest, pasture or mountains: there it also collects commodities.' },
+        text: (c) => `You start with a ${c.ex.explorers ? 'port' : 'settlement'} and a city. Put the city by forest, pasture or mountains: there it also collects commodities.` },
       // what the game is waiting for
       { id: 'pillage', page: 'barbarians', title: 'The barbarians won', urgent: true, when: pending('pillage'), did: settled(pending('pillage')),
         text: (c) => `You gave the least strength, so one of your cities becomes a settlement. ${place(c, 'city')}` },
@@ -108,7 +108,7 @@
       { id: 'activate', page: 'knights', title: 'You can activate a knight', when: (c) => c.free && !c.v.cities.why.activate, did: (was, c) => men(c).filter((m) => m.active).length > men(was).filter((m) => m.active).length, sheets: ['home', 'knights'], point: '[data-open="knights"], [data-man="activate"]',
         text: 'Only active knights count when the barbarians attack.' },
       { id: 'knight-acts', page: 'knight-actions', title: 'Your knight is ready', when: (c) => c.free && (!c.v.cities.why.moveKnight || !c.v.cities.why.chase), sheets: ['home', 'knights'], point: '[data-open="knights"]',
-        text: 'It can move, drive out a weaker knight or chase the robber. Afterward it rests and no longer defends until you activate it again.' },
+        text: (c) => `It can move, drive out a weaker knight or chase ${c.ex.explorers ? 'off a pirate' : 'the robber'}. Afterward it rests and no longer defends until you activate it again.` },
       { id: 'progress', page: 'progress-rules', title: 'You have a progress card', when: (c) => c.idle && c.v.cities.prog.length > 0, did: (was, c) => c.v.phase === 'main' && c.v.cities.prog.length < was.v.cities.prog.length, sheets: ['home', 'cards'], point: '[data-open="cards"]',
         text: 'Open Cards and tap it to read it. You can play as many as you like on your turn.' },
       { id: 'wall', page: 'walls', title: 'You can build a city wall', when: (c) => c.free && !c.v.cities.why.wall, did: (was, c) => c.v.pieces.wall < was.v.pieces.wall, sheets: ['home', 'build'], point: '[data-open="build"], [data-build="wall"]',
@@ -121,16 +121,16 @@
     name: 'Friendly Robber',
     chapters: [{ id: 'friendly', title: 'Friendly Robber', pages: [
       { id: 'friendly', title: 'What changes', html: (c) => `
-        <p>The robber cannot be placed beside another player who still has only their <b>starting points</b>: ${c.ex.cities ? 3 : 2} in this game.</p>
+        <p>${c.ex.explorers ? 'A pirate' : 'The robber'} cannot be placed beside another player who still has only their <b>starting points</b>: ${2 + (c.ex.cities ? 1 : 0) + (c.ex.explorers ? 1 : 0)} in this game.</p>
         <p>Once a player has more, they are no longer protected. Secret point cards do not count here.</p>
-        ${c.ex.seafarers ? '<p>The pirate cannot go beside their ships either.</p>' : ''}
+        ${c.ex.seafarers && !c.ex.explorers ? '<p>The pirate cannot go beside their ships either.</p>' : ''}
         <p>If every tile were ruled out, this rule is set aside for that turn.</p>` },
     ] }],
     steps: [
       { id: 'friendly', page: 'friendly', title: 'The friendly robber', urgent: true, when: (c) => c.pend && c.pend.piece === 'robber',
-        text: 'He cannot go beside another player who still has only their starting points, so those tiles do not glow.' },
+        text: (c) => `${c.ex.explorers ? 'Your pirate' : 'He'} cannot go beside another player who still has only their starting points, so those tiles do not glow.` },
       { id: 'friendly-intro', page: 'friendly', title: 'You start out protected', when: (c) => c.idle,
-        text: 'The robber cannot be placed beside you until you have more than your starting points.' },
+        text: (c) => `${c.ex.explorers ? 'No pirate' : 'The robber'} can${c.ex.explorers ? '' : 'not'} be placed beside you until you have more than your starting points.` },
     ],
   });
 })(this);
