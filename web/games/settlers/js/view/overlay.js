@@ -22,6 +22,7 @@ export function cardsText(cards) {
 export function createOverlay(hud, on) {
   const anchors = new Map(); // seat -> { anchor, tag, edge }
   let mode = 'lobby';
+  let tv = false; // on a TV: the names down both sides, all upright
   let menuFor = null;
 
   const size = () => ({ W: hud.clientWidth || window.innerWidth, H: hud.clientHeight || window.innerHeight });
@@ -51,10 +52,21 @@ export function createOverlay(hud, on) {
     a.anchor.style.transform = `translate(${p.x}px, ${p.y}px) rotate(${p.rot}deg)`;
   }
 
+  function placeAside(a, p) {
+    a.edge = 0;
+    // read from across the room: they grow with the screen (zoom also scales the move)
+    const zoom = Math.max(0.75, Math.min(1.6, size().W / 1280));
+    a.anchor.style.zoom = zoom;
+    a.anchor.style.transform = `translate(${p.x / zoom}px, ${p.y / zoom}px)`;
+  }
+
   // list: [{ seat, name, color, edge, pos, cpu, auto, online, ... badge fields in a game }]
   function seats(list, opts = {}) {
     mode = opts.mode || 'lobby';
+    if (!!opts.tv !== tv) closeMenu();
+    tv = !!opts.tv;
     const spots = EDGES.spread(list);
+    const aside = tv ? EDGES.columns(list.map((e) => e.seat), size().W, size().H) : null;
     const keep = new Set(list.map((e) => e.seat));
     for (const [seat, a] of anchors) if (!keep.has(seat)) { a.anchor.remove(); anchors.delete(seat); }
     // neighbors on one edge never run into each other: a long badge wraps instead
@@ -66,14 +78,18 @@ export function createOverlay(hud, on) {
     };
     for (const e of list) {
       const a = anchorFor(e.seat);
-      place(a, spots[e.seat].edge, spots[e.seat].pos);
+      if (tv) placeAside(a, aside[e.seat]); else { a.anchor.style.zoom = ''; place(a, spots[e.seat].edge, spots[e.seat].pos); }
+      a.anchor.classList.toggle('aside', tv);
+      a.anchor.classList.toggle('right', tv && aside[e.seat].side === 'right');
       const t = a.tag;
       t.className = `seat-tag ${mode}`;
       t.classList.toggle('active', opts.active === e.seat || (opts.window || []).includes(e.seat));
       t.classList.toggle('off', !e.online && !e.cpu && !e.auto);
       t.classList.toggle('gone', !!e.removed);
       t.style.setProperty('--seat', e.color);
-      const most = mode === 'game' ? room(e.seat) : 0;
+      // (the arrow keys or a remote can reach a badge's menu)
+      if (tv && mode === 'game') { t.tabIndex = 0; t.dataset.nav = ''; } else { t.removeAttribute('tabindex'); delete t.dataset.nav; }
+      const most = mode === 'game' && !tv ? room(e.seat) : 0;
       t.style.maxWidth = most ? `${Math.floor(most)}px` : '';
       t.innerHTML = '';
       const head = el('div', 'head');
@@ -156,8 +172,8 @@ export function createOverlay(hud, on) {
       drag.a.tag.classList.add('lifted');
     }
     const { W, H } = size();
-    const n = EDGES.nearest(e.clientX, e.clientY, W, H);
-    drag.ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -50%) rotate(${EDGES.point(n.edge, 0.5, W, H).rot}deg)`;
+    const rot = tv ? 0 : EDGES.point(EDGES.nearest(e.clientX, e.clientY, W, H).edge, 0.5, W, H).rot;
+    drag.ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -50%) rotate(${rot}deg)`;
   });
   const endDrag = (e) => {
     if (!drag || e.pointerId !== drag.id) return;
@@ -167,6 +183,7 @@ export function createOverlay(hud, on) {
     d.ghost.remove();
     d.a.tag.classList.remove('lifted');
     const { W, H } = size();
+    if (tv) { on.reorder(d.seat, EDGES.slot(e.clientX, e.clientY, anchors.size, W, H)); return; }
     const n = EDGES.nearest(e.clientX, e.clientY, W, H);
     on.move(d.seat, n.edge, n.pos);
   };
@@ -201,6 +218,7 @@ export function createOverlay(hud, on) {
     }
     btn('Close', 'quiet', closeMenu);
     a.anchor.appendChild(menu);
+    if (tv) menu.querySelector('button').focus();
   }
   hud.addEventListener('pointerdown', (e) => { if (menu && !e.target.closest('.menu') && !e.target.closest('.seat-tag')) closeMenu(); });
 

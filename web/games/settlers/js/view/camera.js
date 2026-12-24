@@ -55,6 +55,10 @@ export function createCamera(world, island, { onTap }) {
     if (edge !== rig.state.edge) moved(rig.setEdge(edge, performance.now()));
   }
 
+  // a TV: everyone looks from the bottom edge, and the board turns to whoever's turn it is
+  function setTv(on) { moved(rig.setTv(on, performance.now())); }
+  function turnTo(angle) { if (angle !== rig.state.base) moved(rig.turnTo(angle, performance.now())); }
+
   // Settings > Board rotation
   function setTurns(on) { moved(rig.setTurns(on, performance.now())); }
 
@@ -73,6 +77,30 @@ export function createCamera(world, island, { onTap }) {
       moved();
     }
   };
+  // the same gestures made on a phone (a TV), in this screen's pixels. A finger on a phone
+  // arrives in little steps: they are let out over a few frames so the board moves smoothly.
+  const drift = { drag: { dx: 0, dy: 0 }, two: { dx: 0, dy: 0, zoom: 0 } };
+  function proxy(a) {
+    if (held) return;
+    if (a.t === 'doubletap') { moved(rig.flip(performance.now())); return; }
+    const d = drift[a.t];
+    if (a.t === 'drag') { d.dx += a.dx; d.dy += a.dy; } else { d.dx += a.x - a.x0; d.dy += a.y - a.y0; d.zoom += Math.log(a.scale); }
+    d.x = a.x; d.y = a.y;
+    world.wake(0.5);
+  }
+  world.onFrame((t, dt) => {
+    const { drag, two } = drift, k = held ? 1 : 1 - Math.exp(-dt / 0.045), now = performance.now();
+    const take = (o, key) => { const v = Math.abs(o[key]) < (key === 'zoom' ? 0.0005 : 0.1) ? o[key] : o[key] * k; o[key] -= v; return v; };
+    if (drag.dx || drag.dy) {
+      const dx = take(drag, 'dx'), dy = take(drag, 'dy');
+      if (!held) { rig.drag(dx, dy, drag.x - drag.dx, drag.y - drag.dy, now); moved(); }
+    }
+    if (two.dx || two.dy || two.zoom) {
+      const dx = take(two, 'dx'), dy = take(two, 'dy'), zoom = take(two, 'zoom'), x = two.x - two.dx, y = two.y - two.dy;
+      if (!held) { rig.two(x - dx, y - dy, x, y, Math.exp(zoom), now); moved(); }
+    }
+  });
+
   let mouse = null; // a right-button drag: { id, x, y }
   el.addEventListener('pointerdown', (e) => {
     el.setPointerCapture(e.pointerId);
@@ -109,11 +137,14 @@ export function createCamera(world, island, { onTap }) {
   }
 
   return {
-    setEdge, setTurns, hold, takeBack, put, rig,
+    setEdge, setTurns, setTv, turnTo, proxy, hold, takeBack, put, rig,
     // where the camera is now, for a cutscene to start from
     view: () => rig.view(performance.now()),
     // the board direction [x, z] toward a screen edge
     side: rig.side,
+    // bring a spot of the board [x, z] into view; see the whole island for a while
+    show(p) { if (!held) { const ms = rig.show(p, performance.now()); if (ms) moved(ms); } },
+    wide(on) { const ms = rig.wide(on, performance.now()); if (ms) moved(ms); },
     // a bigger island (5-6 players): stand further back to see all of it
     setScale(scale) { rig.fit({ scale }); moved(); },
     reset() { rig.reset(); moved(); },

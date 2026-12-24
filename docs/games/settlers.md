@@ -86,6 +86,18 @@ Expansions stack: each one should work with the others ticked, the bigger island
   - **The win:** night falls, the windows light up and fireworks go off over the island, then the scores come up with everyone's secret victory point cards.
   - The title faces the player whose turn it is. **Tap anywhere** to skip one. CPUs wait while a cutscene plays.
 
+## On a TV
+
+**Settings > Playing on: TV** (in the lobby or mid-game, remembered on that screen) is for a screen that everyone looks at from the same side and nobody can touch. The flat tablet stays the default and is unchanged.
+
+- **The board turns, the players don't.** The bottom of the screen is always "down". When the turn passes, the board turns to the next player's side of it (`turnAngle` in `js/tablet.js`; sixths of a turn on the islands, quarters at sea). **Settings > On a TV, turn the board to each player** switches that off, so the board stays put for everyone. A game starts in the tilted view with the whole island on screen.
+- **Look around** on the phone of the player whose turn it is makes the phone a touchpad with the same gestures as the board: one finger turns, two slide and zoom, a double tap changes the view.
+- **Placing a piece:** choose it on the phone and it hangs over the board on the TV, already above an allowed spot. **Slide a thumb** and it follows, always holding onto the nearest allowed spot; a **quick flick** hops to the next spot that way. **Place** puts it down, with no separate Confirm. During setup that is the settlement, then its road (**Back** returns to the settlement). Two fingers slide and zoom the view meanwhile, and the view follows a piece that leaves the screen. Where a piece already on the board is being picked, an arrow hangs over it.
+- In the building window everyone steers their own piece at once, and the view backs out to the whole island until it closes.
+- **Skip** appears on the turn player's phone during a cutscene.
+- Names stand upright down both sides in turn order; drag one in the lobby (with a mouse) to change the order. A badge's menu opens with a mouse, the arrow keys or a TV remote.
+- How it works: `js/aim.js` decides which spot a piece holds onto, `js/view/remote.js` turns the phones' messages into camera moves and aiming, `T.placements()` and `T.place()` in `js/table.js` say what can go where and put it down, `pad/touch.js` is the touchpad. Tests: `test/settlers/tv.test.js`.
+
 ## Leaving, coming back, CPUs
 
 - A dropped phone never pauses the game: you're only needed on your own turn. When it comes back it picks up the same hand, and a half-placed piece is still waiting for **Confirm**.
@@ -104,6 +116,7 @@ web/games/settlers/
   js/table.js                  the referee: seats, turns, CPUs, timers, reconnects (no DOM)
   js/rules.js, js/board.js     the rules and the islands, 3-4 and 5-6 players and Seafarers' sea (no DOM; tested in test/settlers)
   js/cpu.js, js/seats.js       the CPU player and who sits where
+  js/aim.js, js/view/remote.js   aiming pieces and moving the view from phones, on a TV
   js/rig.js, js/edges.js, js/dicepath.js   camera, edge layout and dice paths (tested)
   js/cities.js                 Cities & Knights' rules, added to rules.js by install()
   js/progresscards.js          the progress cards' art and words
@@ -125,6 +138,7 @@ web/games/settlers/
   js/march.js                  the largest army's way to the robber (plain math, tested)
   js/vendor/three.module.min.js   three.js 0.187.0 (MIT, see LICENSE-three.txt)
   pad/                         the phone page
+  pad/touch.js, touch.css      the phone as a touchpad, on a TV
   pad/trade.js, trade.css      the trading table on the phone (its rules are tested in tradepanel.test.js)
   pad/cities.js, cities.css    Cities & Knights on the phone: upgrades, knights, progress cards, choices
   pad/pieces/                  photographs of the 3D pieces on their own, in every player color, made by tools/settlers/piece-pictures.js

@@ -12,6 +12,9 @@
 // That is why the turn never touches the spin: a new player only changes where the lean goes.
 //
 //   createRig()      the state: two views (eagle's eye, tilted), gestures, turns and glides
+// On a TV everyone looks from the same side, so there "down" is always the bottom edge and a
+// turn does the opposite: it leaves the lean alone and turns the board (setTv, turnTo).
+//
 //   createGestures({ now }) -> { down, move, up, cancel, poll } turning pointers into
 //     tap / doubletap / drag (one finger) / two (two fingers: pan and zoom together)
 (function (root) {
@@ -26,10 +29,13 @@
   const EAGLE_NEAR = 2.5;          // tile widths across the short side of the screen
   const TILT_FAR = 9.5, TILT_NEAR = 3.6;
   const TILT = 40, TILT_MIN = 20, TILT_MAX = 75;
+  const TV_FAR = 14.5;             // the tilted view on a TV: the whole island
   const PAN = 4;                   // how far the middle of the screen may leave the island's
 
   const FLY = 650;                 // ms for a glide
   const FLY_TURN = 800;            // ms for one to another player's edge
+  const FLY_BOARD = 1200;          // ms for the board to turn to another player (a TV)
+  const FLY_SHOW = 450;            // ms to bring a spot into view
 
   const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
   const rot = ([x, y], a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
@@ -93,13 +99,13 @@
   }
 
   function createRig() {
-    const s = { tilted: false, edge: 0, spin: 0, focus: [0, 0], dist: EAGLE_FAR, tilt: TILT, turns: true, scale: 1, w: 1600, h: 1000 };
+    const s = { tilted: false, edge: 0, spin: 0, focus: [0, 0], dist: EAGLE_FAR, tilt: TILT, turns: true, scale: 1, tv: false, base: 0, w: 1600, h: 1000 };
     let glide = null; // { from, at, ms }
 
     // how close and how far each view can zoom
     function range(tilted = s.tilted) {
       const aspect = s.w / s.h;
-      if (tilted) return [TILT_NEAR, TILT_FAR * s.scale];
+      if (tilted) return [TILT_NEAR, (s.tv ? TV_FAR * Math.max(1, 1.6 / aspect) : TILT_FAR) * s.scale];
       // (a narrow screen stands further back to fit the island in)
       const far = EAGLE_FAR * s.scale * Math.max(1, 1.6 / aspect);
       return [Math.min(far, (EAGLE_NEAR * TILE_W) / (2 * HALF * Math.min(1, aspect))), far];
@@ -124,6 +130,66 @@
       const from = view(now);
       s.edge = edge;
       return s.tilted ? glideFrom(from, now, FLY_TURN) : 0;
+    }
+
+    // a TV: the board itself turns until `angle` of it (radians) is at the bottom of the
+    // screen, whichever view it's in. However the players have turned it by hand stays on top.
+    function turnTo(angle, now) {
+      if (!wrap(angle - s.base)) return 0;
+      const from = view(now);
+      s.spin += wrap(angle - s.base);
+      s.base = angle;
+      return glideFrom(from, now, FLY_BOARD);
+    }
+
+    // played on a TV, or on a tablet lying flat
+    function setTv(on, now) {
+      if (on === s.tv) return 0;
+      const from = view(now), out = s.dist >= range()[1] - 1e-6;
+      s.spin -= s.base;
+      s.base = 0;
+      s.edge = 0;
+      s.tv = on;
+      const [near, far] = range();
+      s.dist = out ? far : clamp(s.dist, near, far);
+      return glideFrom(from, now);
+    }
+
+    // where a point of the board [x, z] is on the screen, once any glide is over
+    function screen(p, v = goal()) {
+      const cam = place(v), f = cam.look.map((q, i) => (q - cam.pos[i]) / v.dist);
+      const d = [p[0] - cam.pos[0], -cam.pos[1], p[1] - cam.pos[2]];
+      const dot = (a) => a[0] * d[0] + a[1] * d[1] + a[2] * d[2];
+      const k = s.h / 2 / HALF / Math.max(1e-6, dot(f));
+      return [s.w / 2 + dot(cam.right) * k, s.h / 2 - dot(cam.up) * k];
+    }
+    // the point of the board that a move of (dx, dy) pixels on the screen leads to from p
+    function along(p, dx, dy) {
+      const [x, y] = screen(p), cam = place(goal());
+      const a = ground(cam, x, y), b = ground(cam, x + dx, y + dy);
+      return a && b ? [p[0] + b[0] - a[0], p[1] + b[1] - a[1]] : p;
+    }
+    // slide the board just enough to have p well inside the screen
+    function show(p, now) {
+      const [x, y] = screen(p);
+      const tx = clamp(x, s.w * 0.22, s.w * 0.78), ty = clamp(y, s.h * 0.2, s.h * 0.84);
+      if (Math.hypot(tx - x, ty - y) < 1) return 0;
+      const from = view(now), to = along(p, tx - x, ty - y);
+      shift([p[0] - to[0], p[1] - to[1]]);
+      return glideFrom(from, now, FLY_SHOW);
+    }
+    // all the way out over the middle of the island, and back to how it was
+    let was = null;
+    function wide(on, now) {
+      if (on === !!was) return 0;
+      const from = view(now);
+      if (on) { was = { focus: s.focus, dist: s.dist }; s.focus = [0, 0]; s.dist = range()[1]; } else {
+        const [near, far] = range();
+        s.focus = was.focus;
+        s.dist = clamp(was.dist, near, far);
+        was = null;
+      }
+      return glideFrom(from, now);
     }
 
     // eagle's eye <-> tilted: the same middle and the same zoom, or the closest there is
@@ -199,9 +265,9 @@
     // Settings > Board rotation. Off: the board lies straight again, and stays that way.
     function setTurns(on, now) {
       s.turns = on;
-      if (on || (!wrap(s.spin) && s.tilt === TILT)) return 0;
+      if (on || (!wrap(s.spin - s.base) && s.tilt === TILT)) return 0;
       const from = view(now);
-      s.spin = 0;
+      s.spin = s.base;
       s.tilt = TILT;
       return glideFrom(from, now);
     }
@@ -225,15 +291,16 @@
       shift([0, 0]);
     }
 
-    // a new game starts from the eagle's eye view of the whole island
+    // a new game starts from the eagle's eye view of the whole island (a TV: the tilted one)
     function reset() {
-      Object.assign(s, { tilted: false, spin: 0, focus: [0, 0], tilt: TILT });
+      Object.assign(s, { tilted: s.tv, spin: s.base, focus: [0, 0], tilt: TILT });
+      was = null;
       s.dist = range()[1];
       glide = null;
     }
 
     return {
-      state: s, view, range, setEdge, setTurns, flip, zoom, pan, orbit, drag, two, fit, reset, glideFrom,
+      state: s, view, range, setEdge, setTurns, flip, zoom, pan, orbit, drag, two, fit, reset, glideFrom, turnTo, setTv, screen, along, show, wide,
       // the board direction [x, z] toward a screen edge, as the board lies now
       side: (edge) => side(edge, s.spin),
       gliding: (now) => !!glide && now < glide.at + glide.ms,

@@ -1,5 +1,6 @@
 // Settlers — the phone: your hand of cards and your choices. The board is on the tablet;
-// this page never shows a map. Pieces are placed by tapping the tablet, then Confirm here.
+// this page never shows a map. Pieces are placed by tapping the tablet, then Confirm here; with
+// the board on a TV (m.tv) this phone is a touchpad that moves the view and the pieces (touch.js).
 // The resource cards always stay across the top; only the middle of the screen changes.
 // Nothing on the phone explains the tablet or sends people to it (Nathan's wish).
 (function () {
@@ -34,6 +35,7 @@
     gold: zero(),     // gold picks (Seafarers)
     victim: null,     // steal: who
     fishUse: null,    // the fish sheet: 'steal', 'bank' or 'deck' while picking who or what
+    looking: false,   // on a TV: the touchpad moves the view, not the piece
     later: null,      // an offer put aside with Back, to look at something else first: its id
   };
 
@@ -92,6 +94,8 @@
     if (m.t === 'ask') { showAsk(m.choices || []); return; }
     if (m.t === 'watch') { show('watch'); return; }
     if (m.t === 'lobby') { S.m = m; S.sheet = null; closeViewer(); drawLobby(); return; }
+    if (m.t === 'snap') { buzz(8); return; }
+    if (m.t === 'cine') { $('skip').classList.toggle('hidden', !m.on); return; }
     if (m.t === 'news') { toast(m.text); buzz(25); return; }
     if (m.t === 'state') { take(m); }
   }
@@ -99,7 +103,7 @@
   // ---- screens -------------------------------------------------------------------
   function show(name) {
     for (const s of ['join', 'wait', 'ask', 'watch', 'msg', 'game']) $(s).classList.toggle('hidden', s !== name);
-    if (name !== 'game') { $('tray').classList.add('hidden'); closeViewer(); }
+    if (name !== 'game') { $('skip').classList.add('hidden'); $('touch').classList.add('hidden'); $('body').classList.remove('touching'); S.looking = false; $('tray').classList.add('hidden'); closeViewer(); }
   }
   function showMsg(title, text) {
     $('msg-title').textContent = title;
@@ -152,7 +156,7 @@
     if (document.activeElement !== $('rename')) $('rename').value = m.you.name;
     $('wait-seats').innerHTML = m.seats.map((p) => `<li><span class="dot" style="background:${esc(p.color)}"></span>${esc(p.name)}${p.cpu ? ' <small>CPU</small>' : ''}</li>`).join('');
     const least = m.least || 2, need = m.seats.length < least;
-    $('wait-text').textContent = need ? `Waiting for players. You need ${least} to ${m.most || 4} (CPUs can fill in).` : m.host ? 'You’re the host. Start when everyone’s sitting where their tag is.' : 'Waiting for the game to start.';
+    $('wait-text').textContent = need ? `Waiting for players. You need ${least} to ${m.most || 4} (CPUs can fill in).` : m.host ? m.tv ? 'You’re the host. Start when everyone’s in.' : 'You’re the host. Start when everyone’s sitting where their tag is.' : 'Waiting for the game to start.';
     $('wait-start').classList.toggle('hidden', !m.host);
     $('wait-start').disabled = !m.canStart;
   }
@@ -184,6 +188,8 @@
     if (!v.owe) S.discard = zero();
     if (!v.gold) S.gold = zero();
     if (v.phase !== 'steal') S.victim = null;
+    // looking about ends with the turn, and with each piece put down
+    if (!canLook(v) || (prev && JSON.stringify(prev.pending) !== JSON.stringify(m.pending))) S.looking = false;
     if (prev && prev.view.mine !== v.mine && v.mine) { buzz([30, 60, 30]); S.sheet = null; }
     if (prev && v.offers.some((o) => !prev.view.offers.some((p) => p.id === o.id) && o.from !== v.seat)) {
       buzz(25);
@@ -270,7 +276,9 @@
     else if (v.owe) { shown = 'owe'; box = discardBox(v); }
     else if (v.gold) { shown = 'gold'; box = goldBox(v); }
     else if (v.cities && v.cities.task) { shown = 'task'; box = CP.taskBox(v); }
+    else if (pend && m().tv) { shown = 'aim'; }
     else if (pend) { shown = 'place'; box = placeBox(v, pend); }
+    else if (S.looking) { shown = 'look'; }
     else if (v.mine && v.phase === 'steal') { shown = 'steal'; box = stealBox(v); }
     else if (rolling) {
       shown = 'roll';
@@ -278,6 +286,7 @@
       else if (v.options.playable.includes('knight')) html = `<div class="pre-roll"><button class="peek" data-read="knight" aria-label="Read the knight card">${DEV.html('knight')}</button><p>A Knight may be played before rolling the dice.</p><button class="small" data-play="knight">Play Knight</button></div>`;
     } else if (trading(v)) { shown = 'trade'; drawTrade(v); }
     else if (S.sheet === 'fish') { shown = 'fish'; box = fishBox(v); }
+    drawTouch(v, shown === 'aim' ? pend : null, shown === 'look');
     if (shown !== 'trade') { tradeKey = null; if (box) fillWith(p, box); else fill(p, html); }
 
     if (shown) fill(main, '');
@@ -352,7 +361,7 @@
       v.expansions.fishermen && { id: 'fish', art: 'fish', label: 'Fish', on: !busy(v) && (v.options.fish.length > 0 || v.boot), n: v.fish },
     ].filter(Boolean);
     return `${wait ? `<p class="wait-line">${wait}</p>` : ''}<div class="tiles n${tiles.length}">${tiles.map((t) =>
-      `<button class="tile tile-${t.id}${t.on ? '' : ' off'}" data-open="${t.id}"${t.on ? '' : ' aria-disabled="true"'}>${BUILDART.html(t.art, m().you.color, pics)}<b>${t.label}</b>${t.n ? `<span class="count">${t.n}</span>` : ''}</button>`).join('')}</div>`;
+      `<button class="tile tile-${t.id}${t.on ? '' : ' off'}" data-open="${t.id}"${t.on ? '' : ' aria-disabled="true"'}>${BUILDART.html(t.art, m().you.color, pics)}<b>${t.label}</b>${t.n ? `<span class="count">${t.n}</span>` : ''}</button>`).join('')}</div>${canLook(v) ? '<button class="small quiet look-btn" data-look="1">Look around</button>' : ''}`;
   }
   const nav = (title) => `<div class="nav"><button class="back-btn" data-open="home" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h2>${title}</h2></div>`;
 
@@ -391,9 +400,10 @@
   }
 
   $('body').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-open], [data-build], [data-card], [data-do], [data-play], [data-read], [data-improve], [data-man]');
+    const b = e.target.closest('[data-look], [data-open], [data-build], [data-card], [data-do], [data-play], [data-read], [data-improve], [data-man]');
     if (!b) return;
     const v = S.m.view, d = b.dataset;
+    if (d.look) { S.looking = true; draw(); return; }
     if (d.open) {
       if (d.open === 'trade') { if (canTrade(v)) { S.sheet = 'trade'; draw(); } else toast(busy(v) ? notNow(v) : 'You have no cards to trade.'); return; }
       if (d.open === 'fish') {
@@ -420,11 +430,64 @@
     else if (d.do) { S.sheet = null; act({ t: d.do === 'pass' ? 'passBuild' : 'endTurn' }); }
   });
 
+  // ---- the board on a TV: a touchpad for the view and for the piece being placed ---------
+  const pad = TOUCH.create({ el: $('touchpad'), piece: $('touch-art'), send });
+  // the player whose turn it is may move the view (not between turns, when others are building)
+  const canLook = (v) => !!m().tv && !m().rolling && v.phase !== 'over' && v.phase !== 'special' && (v.phase === 'setup' ? v.actor === v.seat : v.mine || !!m().pending);
+  let stepped = 0, stepKey = '';
+  function drawTouch(v, pend, looking) {
+    const on = !!pend || looking;
+    $('touch').classList.toggle('hidden', !on);
+    $('body').classList.toggle('touching', on);
+    if (!on) { stepKey = ''; return; }
+    const two = !!pend && canLook(v), view = looking || (two && S.looking);
+    pad.aiming = !view;
+    $('touchpad').classList.toggle('looking', view);
+    const key = pend ? `${v.actor} ${pend.piece} ${pend.nth}` : 'look';
+    if (key !== stepKey) { stepKey = key; stepped = performance.now(); }
+    if (!pend) {
+      fill($('touch-head'), nav('Look around'));
+      fill($('touch-art'), EYE);
+      fill($('touch-foot'), '<button class="big" data-touch="done">Done</button>');
+      return;
+    }
+    const second = pend.nth === 2;
+    const title = pend.piece === 'setup' ? (second ? 'Place a road beside it' : `Place a ${pend.city ? 'city' : 'settlement'}`) : placeTitle(v, pend);
+    fill($('touch-head'), `<h3>${title}</h3>${two ? `<div class="touch-mode" role="group"><button data-touch="piece" aria-pressed="${!view}">Move piece</button><button data-touch="view" aria-pressed="${view}">Look around</button></div>` : ''}`);
+    const id = pend.piece === 'setup' ? (second ? 'road' : pend.city ? 'city' : 'settlement') : pend.piece;
+    fill($('touch-art'), view ? EYE : BUILDART.PICTURE[id] || BUILDART.CITIES[id] ? BUILDART.html(id, m().you.color, pics) : ARROWS);
+    // pieces that must be placed can only go back a step; the second of two can be left out for some
+    const btn = (id2, cls, text) => `<button class="${cls}" data-touch="${id2}">${text}</button>`;
+    const free = v.phase === 'roadBuilding', other = pend.piece === 'ship' ? 'road' : 'ship';
+    fill($('touch-foot'), `<div class="row">${second ? btn('back', 'big quiet', 'Back') : mustPlace(v, pend) ? '' : btn('cancel', 'big quiet', 'Cancel')}${second && pend.ready ? btn('confirm', 'big quiet', 'Finish') : ''}${btn('place', 'big', 'Place')}</div>` +
+      (free ? `<div class="row">${v.seafarers && v.options.buildable[other] ? btn(`want-${other}`, 'small quiet', `Place a ${other} instead`) : ''}${btn('stop', 'small quiet', 'Stop building free roads')}</div>` : ''));
+  }
+  const EYE = '<svg viewBox="0 0 100 60" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 30q44-46 88 0-44 46-88 0z"/><circle cx="50" cy="30" r="12"/></g></svg>';
+  const ARROWS = '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 8v84M8 50h84M38 20l12-12 12 12M38 80l12 12 12-12M20 38 8 50l12 12M80 38l12 12-12 12" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  $('touch').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-touch]'), pend = m().pending;
+    if (!b) return;
+    e.stopPropagation();
+    const d = b.dataset.touch;
+    if (d === 'done') { S.looking = false; draw(); } else if (d === 'piece' || d === 'view') { S.looking = d === 'view'; draw(); }
+    else if (d === 'stop') act({ t: 'endRoadBuilding' });
+    else if (d.startsWith('want-')) send({ t: 'want', piece: d.slice(5) });
+    else if (!pend || performance.now() - stepped < 350) return; // a double press can't put down the next piece too
+    else if (d === 'place') { S.sheet = null; send({ t: 'place', piece: pend.piece, step: pend.nth }); buzz(15); }
+    else if (d === 'confirm') { S.sheet = null; send({ t: 'confirm' }); buzz(15); }
+    else if (d === 'cancel') send({ t: 'cancel' });
+    else if (d === 'back') send({ t: 'cancel', step: 1 });
+  });
+  $('skip').addEventListener('click', () => { send({ t: 'skip' }); $('skip').classList.add('hidden'); });
+
+  const placeTitle = (v, pend) => CP.PLACE[pend.piece] || { setup: `Place a ${pend.city ? 'city' : 'settlement'} and a road`, robber: v.seafarers ? 'Move the robber or the pirate' : 'Move the robber', moveShip: 'Move a ship', fight: 'Fight the raiders' }[pend.piece] || `Place a ${PIECE[pend.piece]}`;
+  const mustPlace = (v, pend) => v.phase === 'setup' || pend.piece === 'robber' || pend.piece === 'camel' || v.phase === 'roadBuilding' || BOARD_TASKS.includes(pend.piece);
+
   // placing a piece: tapped on the board, then Confirm here
   function placeBox(v, pend) {
     const box = document.createElement('div');
     box.className = 'box place';
-    const title = CP.PLACE[pend.piece] || { setup: `Place a ${pend.city ? 'city' : 'settlement'} and a road`, robber: v.seafarers ? 'Move the robber or the pirate' : 'Move the robber', moveShip: 'Move a ship', fight: 'Fight the raiders' }[pend.piece] || `Place a ${PIECE[pend.piece]}`;
+    const title = placeTitle(v, pend);
     const art = pend.piece === 'setup' ? (pend.city ? 'city' : 'settlement') : BUILDART.PICTURE[pend.piece] ? pend.piece : null;
     box.innerHTML = `${art ? BUILDART.html(art, m().you.color, pics) : ''}<h3>${title}</h3>` +
       '<div class="row"><button class="big" id="p-confirm">Confirm</button><button class="big quiet" id="p-cancel">Cancel</button></div>';
@@ -432,7 +495,7 @@
     ok.disabled = !pend.ready;
     ok.addEventListener('click', () => { S.sheet = null; send({ t: 'confirm' }); buzz(15); });
     const cancel = box.querySelector('#p-cancel');
-    const fixed = v.phase === 'setup' || pend.piece === 'robber' || pend.piece === 'camel' || v.phase === 'roadBuilding' || BOARD_TASKS.includes(pend.piece);
+    const fixed = mustPlace(v, pend);
     // setup pieces, the robber and free roads must be placed: Cancel only clears the spot
     cancel.textContent = fixed ? 'Clear spot' : 'Cancel';
     cancel.disabled = fixed && !pend.ready && pend.step !== 'road';

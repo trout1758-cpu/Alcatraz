@@ -1141,7 +1141,9 @@ export function buildIsland(world, board, fx = null, high = true) {
   }
 
   // taken: is a piece standing on that corner? (its ring goes round the piece, not under it)
-  function setGlow(kind, ids, at = null, taken = null) {
+  // tone: a TV shows the spot a piece is held over bigger, in this color
+  function setGlow(kind, ids, at = null, taken = null, tone = null) {
+    selMat.color.set(tone || '#ffffff');
     glow.clear();
     hits.length = 0;
     glowing = { kind, ids: ids || [], at };
@@ -1172,6 +1174,7 @@ export function buildIsland(world, board, fx = null, high = true) {
         hit = new THREE.Mesh(GLOW.hexHit, pickMat);
         hit.position.copy(hexPos(id, TILE_H));
       }
+      if (sel && tone) marker.scale.multiplyScalar(kind === 'hex' ? 1.06 : 1.5);
       marker.userData = { sel };
       glow.add(marker);
       hit.userData = { kind, id };
