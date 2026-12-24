@@ -38,7 +38,8 @@ test('points to win: one more for each expansion that hands out points', () => {
   assert.equal(RULES.winFor({}), 10);
   assert.equal(RULES.winFor(pick('fishermen', 'rivers')), 10);
   assert.equal(RULES.winFor(pick('caravans', 'raids', 'harbormaster')), 13);
-  assert.equal(RULES.winFor(pick(...IDS)), 15);
+  assert.equal(RULES.winFor(pick('explorers')), 17);
+  assert.equal(RULES.winFor(pick(...IDS)), 22);
 });
 
 test('rivers and fishing grounds are laid sensibly on every board', () => {

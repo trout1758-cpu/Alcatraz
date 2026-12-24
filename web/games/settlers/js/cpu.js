@@ -6,6 +6,8 @@
 // With Cities & Knights they improve cities, keep knights against the barbarians and play
 // their progress cards.
 // With Seafarers they also sail ships toward new islands and the fog, and pick gold.
+// With Explorers they fill caravels with settlers and crews, sail them to where they are of
+// use, and bring fish and spices home.
 //   next(state, seat)          one action for RULES.apply, or null if nothing to do
 //   answer(state, seat, offer) 'accept' | 'decline'
 //   cornerValue(state, seat, v) how much a corner is worth to this seat
@@ -17,7 +19,8 @@
   const RULES = root.RULES || (typeof require === 'function' ? require('./rules.js') : null);
   const G = (s) => BOARD.graph(s.board.size);
   const RES = RULES.RES;
-  const { CK, CITIES } = RULES;
+  const { CK, CITIES, EX, EXPLORERS } = RULES;
+  const robbedNow = (s, seat) => s.board.robber !== null && G(s).hexes[s.board.robber].vertices.some((v) => s.buildings[v] && s.buildings[v].seat === seat);
 
   const PIPS = { 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1 };
   const resOf = (s, h) => BOARD.RESOURCE_OF[s.board.terrain[h]];
@@ -172,6 +175,7 @@
 
   // what this seat is saving for next, in order of preference
   function goal(s, seat) {
+    if (on(s, 'explorers')) return voyageGoal(s, seat);
     const p = s.seats[seat];
     if (p.pieces.city > 0 && RULES.spots(s, seat, 'city').length) return 'city';
     if (p.pieces.settlement > 0 && RULES.spots(s, seat, 'settlement').length) return 'settlement';
@@ -194,6 +198,91 @@
     return out;
   }
   const gap = (hand, g) => Object.values(missing(hand, g)).reduce((a, b) => a + b, 0);
+
+  // ---- Explorers -------------------------------------------------------------------
+  const isFog = (s, h) => s.board.terrain[h] === 'fog';
+  const sails = (s, h) => BOARD.isWater(s.board.terrain[h]) && h !== s.board.pirate;
+  const landing = (s, seat, v) => (open(s, v) ? cornerValue(s, seat, v) : 0);
+  const GOOD_LANDING = 4;
+  // the places worth sailing to with what a caravel carries: tile -> how much it is worth
+  function calls(s, seat, c) {
+    const out = new Map(), T = s.board.terrain;
+    const call = (h, val) => { if (val > 0 && (isFog(s, h) || (sails(s, h) && (h === c.hex || !EX.at(s, seat, h)))) && !(out.get(h) >= val)) out.set(h, val); };
+    const goods = c.cargo.filter((x) => EXPLORERS.WORTH[x]).length, crew = c.cargo.includes('crew'), settler = c.cargo.includes('settler');
+    const room = EXPLORERS.room(c);
+    for (const { id: h, neighbors, vertices } of G(s).hexes) {
+      if (goods && EX.quay(s, seat, h)) call(h, 14);
+      if (crew && (T[h] === 'lair' || (T[h] === 'spice' && !s.friends[h].includes(seat)))) {
+        // (a lair two crews are already on is about to be taken)
+        const val = T[h] === 'spice' ? 14 : 9 + 3 * Object.values(s.lairs[h]).reduce((n, k) => n + k, 0);
+        for (const n of neighbors) call(n, val);
+      }
+      if (settler && sails(s, h)) { const val = Math.max(0, ...vertices.map((v) => landing(s, seat, v))); if (val >= GOOD_LANDING) call(h, 6 + val); }
+      if (room && T[h] === 'shoal') call(h, s.shoals[h] ? 10 : goods || crew ? 0 : 2 + (PIPS[s.board.tokens[h]] || 0) / 2);
+      if (isFog(s, h) && !goods) call(h, 6);
+      // an empty caravel goes home for the next load
+      if (!c.cargo.length && EX.quay(s, seat, h)) call(h, 3);
+    }
+    return out;
+  }
+  // how far every sea tile (and the fog beside it) is from the caravel, however many turns away
+  function sailMove(s, seat, c) {
+    const near = EX.reach(s, c), far = EX.reach(s, c, 99);
+    const worth = calls(s, seat, c);
+    if (near.size < 2) return null;
+    const dest = best([...far.keys()].filter((h) => worth.has(h)), (h) => worth.get(h) / (far.get(h).d + 3));
+    if (dest === null || dest === c.hex) return null;
+    // as far along the way there as it gets this turn
+    for (let h = dest; h !== null && h !== c.hex; h = far.get(h).from) if (near.has(h) && !EX.at(s, seat, h)) return { t: 'sail', hex: c.hex, to: h };
+    return null;
+  }
+  const portSpot = (s, seat) => best(RULES.spots(s, seat, 'port'), (v) => G(s).vertices[v].hexes.filter((h) => land(s, h)).length + (G(s).home[G(s).vertices[v].hexes[0]] ? 0 : 1));
+
+  // is there anything out there for another settler, or another crew?
+  const wild = (s) => s.board.terrain.includes('fog');
+  const aboard = (s, seat, what) => EX.fleet(s, seat).reduce((n, c) => n + c.cargo.filter((x) => x === what).length, 0);
+  function useful(s, seat, what) {
+    const p = s.seats[seat];
+    if (!(p.pieces[what] > 0)) return false;
+    if (what === 'crew') return aboard(s, seat, 'crew') < 2 && (Object.keys(s.lairs).length > 0 || Object.values(s.friends).some((x) => !x.includes(seat)));
+    return p.pieces.settlement > 0 && !aboard(s, seat, 'settler') && (wild(s) || G(s).vertices.some((v) => landing(s, seat, v.id) >= GOOD_LANDING && v.hexes.some((h) => sails(s, h))));
+  }
+  function voyageGoal(s, seat) {
+    const p = s.seats[seat];
+    if (p.pieces.settlement > 0 && RULES.spots(s, seat, 'settlement').length) return 'settlement';
+    const ports = p.pieces.port > 0 && RULES.spots(s, seat, 'port').length, city = p.pieces.city > 0 && RULES.spots(s, seat, 'city').length;
+    if (ports && (!city || p.pieces.port > 3)) return 'port';
+    if (city) return 'city';
+    const load = (what) => useful(s, seat, what) && RULES.spots(s, seat, what).length;
+    if (load('settler')) return 'settler';
+    if (load('crew')) return 'crew';
+    if (p.pieces.caravel > 1 && RULES.spots(s, seat, 'caravel').length) return 'caravel';
+    if (p.pieces.road > 0 && p.pieces.settlement > 0 && (roadPlan(s, seat) || {}).val > GOOD_LANDING) return 'road';
+    // nothing to be bought where the caravels are now: save for the next load
+    return useful(s, seat, 'settler') ? 'settler' : useful(s, seat, 'crew') ? 'crew' : null;
+  }
+  // what the caravels do, and what to load on them
+  function voyageMove(s, seat, o) {
+    const spots = (k) => RULES.spots(s, seat, k), p = s.seats[seat];
+    const shore = best(spots('ashore'), (h) => (h === s.board.pirate ? 1 : 2));
+    if (shore !== null) return { t: 'ashore', hex: shore };
+    const corner = best(spots('found'), (v) => cornerValue(s, seat, v));
+    if (corner !== null && cornerValue(s, seat, corner) >= GOOD_LANDING) return { t: 'found', v: corner };
+    // load before sailing off
+    for (const what of ['settler', 'crew']) if (o.buildable[what] && useful(s, seat, what)) return { t: 'build', piece: what, at: spots(what)[0] };
+    for (const c of EX.fleet(s, seat)) { const go = sailMove(s, seat, c); if (go) return go; }
+    if (o.buildable.port && goal(s, seat) !== 'city') return { t: 'build', piece: 'port', at: portSpot(s, seat) };
+    if (o.buildable.caravel && (goal(s, seat) === 'caravel' || (total(p.hand) > 7 && p.pieces.caravel > 0))) return { t: 'build', piece: 'caravel', at: spots('caravel')[0] };
+    return null;
+  }
+  // the pirate: beside whoever is doing well, never where he is in this seat's own way
+  function pirateMove(s, seat) {
+    return { t: 'moveRobber', hex: best(RULES.robberSpots(s), (h) => {
+      const near = new Set(G(s).hexes[h].vertices.map((v) => s.buildings[v]).filter((b) => b && b.kind === 'port').map((b) => b.seat).concat(s.caravels.filter((c) => c.hex === h).map((c) => c.seat)));
+      if (near.has(seat)) return -100;
+      return [...near].reduce((n, k) => n + ((RULES.score(s, k) + 1) * (total(s.seats[k].hand) ? 1 : 0.2)) / (1 + hits(s, k)), 0);
+    }) };
+  }
 
   // ---- choosing an action ----------------------------------------------------------
   function setupMove(s, seat) {
@@ -247,6 +336,7 @@
 
   function robberMove(s, seat) {
     // the robber on land (the pirate is left to people)
+    if (on(s, 'explorers')) return pirateMove(s, seat);
     const hexes = RULES.robberSpots(s).filter((h) => land(s, h));
     const hex = best(hexes, (h) => {
       let val = 0;
@@ -271,7 +361,7 @@
     const p = s.seats[seat];
     if (s.devPlayed) return null;
     const has = (c) => p.devs.includes(c);
-    const robbed = G(s).hexes[s.board.robber].vertices.some((v) => s.buildings[v] && s.buildings[v].seat === seat);
+    const robbed = robbedNow(s, seat);
     if (has('knight') && (robbed || (phase === 'main' && p.knights >= 2 && s.army !== seat))) return { t: 'play', card: 'knight' };
     if (phase !== 'main') return null;
     const g = goal(s, seat);
@@ -333,7 +423,7 @@
     const short = Object.values(miss).reduce((a, b) => a + b, 0);
     const want = Object.keys(miss).find((r) => s.bank[r] > 0);
     if (o.fish.length) {
-      const robbed = G(s).hexes[s.board.robber].vertices.some((v) => s.buildings[v] && s.buildings[v].seat === seat);
+      const robbed = robbedNow(s, seat);
       if (o.fish.includes('robber') && robbed && (PIPS[s.board.tokens[s.board.robber]] || 0) >= 3) return { t: 'fish', use: 'robber' };
       if (o.fish.includes('dev')) return { t: 'fish', use: 'dev', deck: on(s, 'cities') ? CITIES.TRACK_IDS.find((d) => s.prog[d].length) : undefined };
       if (o.fish.includes('road') && g === 'road' && short) return { t: 'fish', use: 'road' };
@@ -364,7 +454,7 @@
   // seat would build
   const post = (s, seat, v) => 6 - Math.min(6, open(s, v) ? cornerValue(s, seat, v) : 0) + G(s).vertices[v].edges.filter((e) => s.roads[e] !== undefined && s.roads[e] !== seat).length * 2
     + (G(s).vertices[v].hexes.includes(s.board.robber) ? 2 : 0);
-  const robbed = (s, seat) => G(s).hexes[s.board.robber].vertices.some((v) => s.buildings[v] && s.buildings[v].seat === seat);
+  const robbed = robbedNow;
 
   function knightMove(s, seat, g) {
     const p = s.seats[seat], hand = p.hand;
@@ -483,6 +573,8 @@
     const ck = on(s, 'cities');
     const dev = ck ? improvement(s, seat) || cardMove(s, seat, goal(s, seat)) || (danger(s) ? knightMove(s, seat, goal(s, seat)) : null) : devMove(s, seat, 'main');
     if (dev) return dev;
+    const sea = on(s, 'explorers') && voyageMove(s, seat, o);
+    if (sea) return sea;
     if (o.buildable.city) return { t: 'build', piece: 'city', at: best(RULES.spots(s, seat, 'city'), (x) => cornerValue(s, seat, x)) };
     if (o.buildable.settlement) return { t: 'build', piece: 'settlement', at: best(RULES.spots(s, seat, 'settlement'), (x) => cornerValue(s, seat, x)) };
     const g = goal(s, seat);
@@ -508,6 +600,7 @@
     const o = RULES.view(s, seat).options;
     if (o.buildable.city) return { t: 'build', piece: 'city', at: best(RULES.spots(s, seat, 'city'), (x) => cornerValue(s, seat, x)) };
     if (o.buildable.settlement) return { t: 'build', piece: 'settlement', at: best(RULES.spots(s, seat, 'settlement'), (x) => cornerValue(s, seat, x)) };
+    if (o.buildable.port) return { t: 'build', piece: 'port', at: portSpot(s, seat) };
     if (on(s, 'cities') && improvement(s, seat)) return improvement(s, seat);
     if (o.buyDev && (goal(s, seat) === 'dev' || total(p.hand) > 7)) return { t: 'buyDev' };
     return { t: 'passBuild' };
@@ -549,7 +642,7 @@
     if (gap(after, g) > gap(hand, g)) return 'decline';     // it would set back what it is saving for
     if (gap(after, g) < gap(hand, g)) return 'accept';
     // otherwise, judged over everything it might build: does the trade bring it closer?
-    const near = (h) => ['city', 'settlement', 'road', 'dev'].concat(sea(s) ? ['ship'] : []).reduce((n, x) => n + gap(h, x), 0);
+    const near = (h) => ['city', 'settlement', 'road', 'dev'].concat(sea(s) ? ['ship'] : [], on(s, 'explorers') ? ['port', 'settler', 'crew'] : []).reduce((n, x) => n + gap(h, x), 0);
     const nGive = Object.values(offer.get).reduce((a, b) => a + b, 0), nGet = Object.values(offer.give).reduce((a, b) => a + b, 0);
     return near(after) < near(hand) && nGet >= nGive ? 'accept' : 'decline';
   }
