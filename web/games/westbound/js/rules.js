@@ -744,7 +744,7 @@
     return { ok: true, events: out };
   }
 
-  const RULES = { RES, KINDS, NAME, COST, CARD, FUEL, STRIDE, DECK, GOODS, RAILS, LIMIT, FIRST, MOST, newGame, apply, actor, acting, building, setupSeat, spots, reach, targets, wants, unitsOf, openSites, where, rates, count, afford, view, badges };
+  const RULES = { RES, KINDS, NAME, COST, CARD, FUEL, STRIDE, DECK, GOODS, RAILS, LIMIT, FIRST, MOST, BANK, START, EVEN, newGame, apply, actor, acting, building, setupSeat, spots, reach, targets, wants, unitsOf, openSites, where, rates, count, afford, view, badges };
   if (typeof module === 'object' && module.exports) module.exports = RULES;
   else root.RULES = RULES;
 })(this);

@@ -64,6 +64,14 @@ This game's own additions:
 - **Graphics quality: Low** plants less scenery on every tile.
 - Leaving, coming back, computer takeover and resuming a saved game work as in Settlers.
 
+## The tutorial and the playbook
+
+They work as in [Settlers](settlers.md#the-tutorial-and-the-playbook), with Westbound's own words.
+
+- **The ? button** at the top right of every phone opens the **playbook**: all the rules above by category, with **About right now** for whatever that player is doing.
+- **The tutorial** is a small box on the phone that explains each thing the first time it matters to that player and lights up its button. It's off until someone switches it on: in **Settings > Westbound tutorial** for everyone (Everything, or *Turns and building*, *Settlers, rails and trains* and *Trading and cards* on their own), or on a player's own phone, in the lobby or behind the ?.
+- Changing a rule means changing its page and step in `js/playbook.js` too; its header describes the format. Nothing there may mention a tablet or a TV (a test checks).
+
 ## Files
 
 The game has its own folder and doesn't load the island's rules or board. The two lobbies share only `web/games/settlers/js/editions.js`, which draws the **Game** choice; the pack's shelf (`web/games/games.js`) lists Settlers alone.
@@ -74,6 +82,8 @@ web/games/westbound/
   js/tablet.js                 connects the referee to the 3D view and the phones
   js/table.js                  the referee: seats, turns, CPUs, timers, reconnects (no DOM)
   js/rules.js, js/cpu.js       the rules and the computer player (no DOM)
+  js/playbook.js               the playbook's pages and the tutorial's steps
+  js/tutor.js                  which tutorial step a phone shows (no DOM)
   js/usa.js                    the map: tiles, numbers, city spots, train tracks, coasts and borders. Made by tools/westbound/map.js
   js/board.js                  the map as a graph of tiles, corners and edges, and where the numbers go
   js/railcards.js, css/cards.css   the Development cards' art, words and look
@@ -86,7 +96,7 @@ web/games/westbound/
   js/view/overlay.js           name tags, banners and offers over the map
   js/rig.js, js/view/camera.js, remote.js, js/aim.js   the views, and steering from a phone on a TV
   sounds/                      see CREDITS.md there
-  pad/                         the phone page
+  pad/                         the phone page; book.js there draws the ? button, the playbook and the tutorial box, with Settlers' pad/book.css
 ```
 
 - The cities are in `tools/westbound/cities.js`; the tiles, numbers and train tracks are at the top of `tools/westbound/map.js`, which also bends public-domain coasts and state lines (Natural Earth and Census) to fit under them. Its first lines say how to run it. The suggested start is `FIRST` in `js/board.js`.

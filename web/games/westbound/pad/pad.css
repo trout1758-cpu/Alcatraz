@@ -226,3 +226,8 @@ body.my-turn .top .status { animation: glow 1.6s ease-in-out infinite; }
 .unit.off .art { filter: saturate(.6); opacity: .55; }
 .unit.off b { color: var(--dim); }
 .place .fare { margin: 0 0 4px; font-weight: 700; min-height: 28px; }
+/* with a step of the tutorial above them, the four tiles give up some height so their names stay in sight */
+.coach:not(.hidden) + .body .tiles.n4 { gap: 12px; }
+.coach:not(.hidden) + .body .tiles.n4 .art { height: clamp(56px, 25vh - 80px, 150px); }
+.coach:not(.hidden) + .body .tiles.n4 .tile > b { padding-top: 6px; }
+.bk-table td:nth-child(2) { white-space: nowrap; }
