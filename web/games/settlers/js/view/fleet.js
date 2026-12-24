@@ -113,6 +113,7 @@ export function fleetShape(kind, color, ghost) {
     add(GEO.lantern, -0.105, 0.433, -0.02, LIT);
     add(GEO.dome, -0.105, 0.495, -0.02);
     if (!ghost) { add(GEO.barrel, -0.03, 0.085, 0.095, DARK); add(GEO.barrel, -0.09, 0.085, 0.1, DARK); }
+    g.userData.lantern = new THREE.Vector3(-0.105, 0.433, -0.02);
     g.userData.chimney = new THREE.Vector3(0.09, 0.34, -0.05);
   } else if (kind === 'caravel') {
     const h = add(GEO.hull, 0, 0, 0);
