@@ -1,0 +1,48 @@
+// Westbound — the cities on the map: [name, longitude, latitude, a starting city?, gold for founding it, nudge]
+// Each takes the corner nearest to where it really is, and nearly all are kept two steps apart so
+// their names fit. Coastal cities in the West pay gold when they're founded. nudge moves a city
+// [right, down], in the atlas's pixels, before it takes the nearest corner.
+module.exports = [
+  // where the railroads begin
+  ['Boston', -71.06, 42.36, 1, 0],
+  ['New York', -74.0, 40.71, 1, 0],
+  ['Washington', -77.04, 38.9, 1, 0],
+  ['Buffalo', -78.88, 42.89, 1, 0],
+  ['Pittsburgh', -80.0, 40.44, 1, 0],
+  ['Charleston', -79.93, 32.78, 1, 0],
+  ['Atlanta', -84.39, 33.75, 1, 0],
+  ['Jacksonville', -81.66, 30.33, 1, 0],
+  ['Detroit', -83.05, 42.33, 1, 0],
+  ['Louisville', -85.76, 38.25, 1, 0],
+  ['Chicago', -87.63, 41.88, 1, 0],
+  ['St. Louis', -90.2, 38.63, 1, 0],
+  ['Memphis', -90.05, 35.15, 1, 0],
+  ['New Orleans', -90.07, 29.95, 1, 1],
+  // and where they are going
+  ['Miami', -80.19, 25.76, 0, 1],
+  ['Duluth', -92.1, 46.79, 0, 0],
+  ['Minneapolis', -93.27, 44.98, 0, 0],
+  ['Omaha', -95.93, 41.26, 0, 0],
+  ['Wichita', -97.34, 37.69, 0, 0, [-6, 10]],
+  ['Dallas', -96.8, 32.78, 0, 0],
+  ['Houston', -95.37, 29.76, 0, 1],
+  ['San Antonio', -98.49, 29.42, 0, 0],
+  ['Fargo', -96.79, 46.88, 0, 0],
+  ['Bismarck', -100.78, 46.81, 0, 0],
+  ['Rapid City', -103.23, 44.08, 0, 0],
+  ['North Platte', -100.77, 41.12, 0, 0],
+  ['Denver', -104.99, 39.74, 0, 0],
+  ['Amarillo', -101.83, 35.22, 0, 0],
+  ['Santa Fe', -105.94, 35.69, 0, 0],
+  ['El Paso', -106.49, 31.76, 0, 0],
+  ['Billings', -108.5, 45.78, 0, 0],
+  ['Salt Lake City', -111.89, 40.76, 0, 0],
+  ['Boise', -116.2, 43.62, 0, 0],
+  ['Spokane', -117.43, 47.66, 0, 0],
+  ['Phoenix', -112.07, 33.45, 0, 0],
+  ['Reno', -119.81, 39.53, 0, 0, [40, 8]],
+  ['Seattle', -122.33, 47.61, 0, 3],
+  ['Portland', -122.68, 45.52, 0, 2, [-26, 18]],
+  ['San Francisco', -122.42, 37.77, 0, 3],
+  ['Los Angeles', -118.24, 34.05, 0, 3],
+];

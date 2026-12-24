@@ -37,6 +37,17 @@ window.PACK_GAMES = [
     box: { bg: '#1d5f80', edge: '#14465f', ink: '#ffcf6b', font: 'Bungee, Rubik, sans-serif' },
   },
   {
+    id: 'westbound',
+    title: 'Westbound',
+    kind: 'Railroad race across America',
+    players: [2, 4],
+    minutes: '75–120',
+    tagline: 'Send settlers west, lay your rails, and be the first to deliver every one of your goods by train.',
+    about: 'Everyone plays on the same 3D map of the United States, with forests, mines, ranches and wheat where they really are. Your phone is your hand of cards. Send covered wagons out to found real cities, connect them with track, and run your trains to the other players’ cities. First to deliver all their goods wins. CPU players can fill empty seats.',
+    cover: 'games/westbound/cover.svg',
+    box: { bg: '#8f3d2c', edge: '#5e2318', ink: '#ffd98a', font: "'Lilita One', Bungee, Rubik, sans-serif" },
+  },
+  {
     id: 'ricochet',
     title: 'Ricochet Rumble',
     kind: 'Tank battle arena',

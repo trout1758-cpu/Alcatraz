@@ -1,0 +1,35 @@
+/* Westbound — a Frontier card (js/railcards.js), on phones and on the shared screen.
+   Set --w to the card's width; everything on it scales with that. The cream frame with an
+   engraved line is the one round the tiles. */
+.dc {
+  --w: 148px; --tone: #7a5a2c;
+  position: relative; display: block; flex: none; box-sizing: border-box; width: var(--w); height: calc(var(--w) * 1.42); padding: calc(var(--w) * .035);
+  background: #f4ecd8; color: #2c2215; border-radius: calc(var(--w) * .075); text-align: center; text-shadow: none; white-space: normal;
+  box-shadow: inset 0 0 0 1px #fffaf0, 0 calc(var(--w) * .04) calc(var(--w) * .1) #0007;
+}
+.dc-in { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; overflow: hidden; border: max(1.5px, calc(var(--w) * .009)) solid var(--tone); border-radius: calc(var(--w) * .045); }
+.dc-art { display: block; width: 100%; height: 54%; flex: none; }
+.dc-name { flex: none; background: var(--tone); color: #fff6e0; font: 400 calc(var(--w) * .088)/1 Bungee, Rubik, sans-serif; padding: calc(var(--w) * .035) 0 calc(var(--w) * .03); white-space: nowrap; }
+.dc-text { flex: 1; display: grid; align-content: center; gap: calc(var(--w) * .025); padding: 0 calc(var(--w) * .045); font: 600 calc(var(--w) * .088)/1.22 Rubik, system-ui, sans-serif; }
+.dc-text p { margin: 0; color: inherit; text-wrap: balance; }
+.dc-full .dc-art { height: 45%; }
+.dc-full .dc-text { font-size: calc(var(--w) * .054); line-height: 1.32; font-weight: 400; }
+.dc-full .dc-text p:first-child { font-weight: 600; }
+.dc-marshal { --tone: #94262a; }
+.dc-trackCrew { --tone: #7d5228; }
+.dc-freePass { --tone: #1f4f86; }
+.dc-goldStrike { --tone: #96660f; }
+.dc-cattleDrive { --tone: #8a4524; }
+.dc-scout { --tone: #2f6b34; }
+.dc-telegram { --tone: #4a3c62; }
+.dc-new, .dc-n { position: absolute; font: 800 max(12px, calc(var(--w) * .085))/1 Rubik, sans-serif; padding: .35em .6em; border-radius: 999px; box-shadow: 0 2px 6px #0006; }
+.dc-new { left: calc(var(--w) * -.03); top: calc(var(--w) * -.03); background: #ffcf6b; color: #2a1a06; }
+.dc-n { right: calc(var(--w) * -.03); top: calc(var(--w) * -.03); background: #2c2215; color: #fff6e0; }
+
+/* the back, seen for a moment as a card you bought turns over */
+.dc-flip { position: relative; display: block; transform-style: preserve-3d; animation: dc-flip .8s cubic-bezier(.3, .7, .3, 1) both; }
+.dc-flip > * { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.dc-back { display: block; }
+.dc-flip .dc-back { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotateY(180deg); }
+@keyframes dc-flip { 0% { transform: perspective(900px) translateY(40px) rotateY(180deg); } 25% { transform: perspective(900px) rotateY(180deg); } 100% { transform: perspective(900px) rotateY(0); } }
+@media (prefers-reduced-motion: reduce) { .dc-flip { animation-duration: .01s; } }
