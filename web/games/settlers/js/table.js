@@ -4,6 +4,9 @@
 //   TABLE.create({ send(pad, msg), emit(event), now(), seed, first(n)? })  first: who starts (default: random from the seed)
 //   TABLE.restore(snapshotJson, deps)
 //
+// deps.tv(): is the game on a TV? Then phones aim the pieces themselves (view/remote.js) and
+// place() puts one down, with no tap on the board and no Confirm.
+//
 // Phones send { t: 'hb' | 'name' | 'claim' | 'want' | 'confirm' | 'cancel' | 'throw' | 'act' }.
 // A placement (a setup piece, a build, the robber) is "pending": its spots glow
 // on the board, a tap picks one, and only the player whose piece it is can Confirm.
@@ -33,6 +36,7 @@
   // to, and the like for Cities & Knights (CITIES.TWO)
   const TWO_STEP = Object.assign({ setup: true, moveShip: true }, ...CITIES.TWO.map((k) => ({ [k]: true })));
   // is everything picked that has to be?
+  const stepOf = (p) => (TWO_STEP[p.kind] && p.at !== null ? 2 : 1);
   const picked = (p) => p.at !== null && (!TWO_STEP[p.kind] || p.road !== null || CITIES.MAY_STOP.includes(p.kind));
 
   function create(deps, saved) {
@@ -58,6 +62,7 @@
     const awaySince = {};   // seat -> when its phone went away
 
     const now = () => deps.now();
+    const onTv = () => !!(deps.tv && deps.tv());
     const entry = (seat) => SEATS.bySeat(T.seats, seat);
     // a phone can be on two connections for a moment (a new one before the old one drops)
     const padsOfSeat = (seat) => {
@@ -153,7 +158,7 @@
       return people.length ? people[0].seat : null;
     };
     function sendLobby(pad, seat) {
-      deps.send(pad, { t: 'lobby', you: you(seat), seats: names(), canStart: canStart(), host: seat === hostSeat(), least: MIN, most: most() });
+      deps.send(pad, { t: 'lobby', you: you(seat), seats: names(), canStart: canStart(), host: seat === hostSeat(), least: MIN, most: most(), tv: onTv() });
     }
     const secondIsCity = () => T.state.phase === 'setup' && T.state.expansions.cities && T.state.setup.index >= T.state.seats.length;
     T.setupPiece = () => (secondIsCity() ? 'city' : 'settlement');
@@ -166,13 +171,14 @@
           : { piece: q.kind, ready: q.at !== null };
         // (with Cities & Knights the second building of the setup is a city)
         if (q.kind === 'setup' && secondIsCity()) p.city = true;
+        if (onTv()) p.nth = stepOf(q);
       }
       // while the dice are still tumbling on the tablet, phones keep the hand they had
       if (T.veil && T.veil.before.has(seat)) {
-        deps.send(pad, { t: 'state', view: T.veil.before.get(seat), you: you(seat), names: names(), pending: null, rolling: true });
+        deps.send(pad, { t: 'state', view: T.veil.before.get(seat), you: you(seat), names: names(), pending: null, rolling: true, tv: onTv() });
         return;
       }
-      deps.send(pad, { t: 'state', view: RULES.view(T.state, seat), you: you(seat), names: names(), pending: p });
+      deps.send(pad, { t: 'state', view: RULES.view(T.state, seat), you: you(seat), names: names(), pending: p, tv: onTv() });
     }
     function sendTo(pad) {
       const seat = seatOfPad(pad);
@@ -272,6 +278,18 @@
       deps.emit({ t: 'seats' });
       return true;
     };
+    // on a TV nobody sits round the screen: a name dragged up or down the list only changes the
+    // turn order. The places round the table stay, and are dealt out again in the new order.
+    T.reorder = (seat, index) => {
+      const list = SEATS.order(T.seats), e = entry(seat);
+      if (T.state || !e) return false;
+      const n = list.length, places = list.map((x, i) => ({ edge: x.edge, pos: (i + 1) / (n + 1) }));
+      list.splice(list.indexOf(e), 1);
+      list.splice(Math.max(0, Math.min(n - 1, index)), 0, e);
+      list.forEach((x, i) => Object.assign(x, places[i]));
+      deps.emit({ t: 'seats' });
+      return true;
+    };
     T.setOption = (key, value) => {
       if (T.state || !Object.prototype.hasOwnProperty.call(T.opts, key)) return false;
       if (key === 'expansions' || key === 'goal') return false;
@@ -350,6 +368,39 @@
       for (const pad of padsOfSeat(p.seat)) sendTo(pad);
       return true;
     };
+
+    // ---- on a TV ------------------------------------------------------------------------
+    // who has a piece to put down now, and where it may go: { seat, kind, step 1 or 2, shape
+    // of the spots, their ids, first: what the first step picked (and shape0, its shape) }
+    T.placements = () => {
+      const out = [], p = T.pending;
+      if (p && !robot(p.seat)) {
+        const two = stepOf(p) === 2;
+        const shape = p.kind === 'setup' ? (two ? 'edge' : 'vertex') : TAP_KIND[p.kind];
+        const ids = two ? p.roadSpots : p.spots;
+        if (ids.length) out.push({ seat: p.seat, kind: p.kind, step: stepOf(p), shape, ids, first: two ? p.at : null, shape0: p.kind === 'setup' ? 'vertex' : shape, window: false });
+      } else if (!p) {
+        for (const w of Object.values(T.wpend)) if (!robot(w.seat) && w.spots.length) out.push({ seat: w.seat, kind: w.kind, step: 1, shape: TAP_KIND[w.kind], ids: w.spots, first: null, shape0: null, window: true });
+      }
+      return out;
+    };
+    // put this seat's piece down on a spot. The last spot it needs also confirms it.
+    T.place = (seat, id) => {
+      const at = T.placements().find((x) => x.seat === seat);
+      if (!at || !at.ids.includes(id)) return false;
+      if (at.window) { T.wpend[seat].at = id; confirm(seat); return true; }
+      if (!T.tap(at.shape, id)) return false;
+      const p = T.pending;
+      if (picked(p) && !(TWO_STEP[p.kind] && p.road === null && p.roadSpots.length)) confirm(seat);
+      return true;
+    };
+    // someone is steering their piece: the building window waits a little for them
+    T.aiming = (seat) => { if (T.wpend[seat]) T.wpend[seat].aimed = true; };
+    T.seatOfPad = seatOfPad;
+    T.padsOfSeat = padsOfSeat;
+    T.refresh = broadcast;
+    // who steers the view: the player whose turn it is
+    T.viewer = () => (!T.state || T.state.phase === 'over' ? null : T.state.phase === 'setup' ? actor() : T.state.turn);
 
     // a tap in the building window goes to whoever's placement glows there; if two people
     // could build on the same spot, to whoever chose to build most recently
@@ -523,7 +574,7 @@
       // has picked a spot and is about to confirm it
       if (s.phase === 'special') {
         if (windowKey !== `w${s.turnNo}`) { windowKey = `w${s.turnNo}`; windowEnds = t + WINDOW_MS; }
-        const picking = Object.values(T.wpend).some((w) => w.at !== null);
+        const picking = Object.values(T.wpend).some((w) => w.at !== null || w.aimed);
         if (t >= windowEnds && !(picking && t < windowEnds + WINDOW_GRACE)) {
           T.wpend = {};
           run(-1, { t: 'closeWindow' });

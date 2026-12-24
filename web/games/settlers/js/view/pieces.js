@@ -63,6 +63,7 @@ const GEO = {
     g.translate(0, 0, -0.05);
     return g;
   })(),
+  pointer: new THREE.ConeGeometry(0.13, 0.3, 20),
   mast: new THREE.CylinderGeometry(0.009, 0.012, 0.34, 6),
   sail: (() => {
     // a square sail bellied a little by the wind
@@ -164,6 +165,9 @@ export function shape(kind, color, ghost) {
     add(GEO.haft, 0.15, 0.24, 0.04, DOOR);
     add(GEO.axe, 0.19, 0.4, 0.04, IRON);
     g.scale.setScalar(0.62);
+  } else if (kind === 'pointer') {
+    // on a TV, over a spot being picked with no piece to show: an arrow pointing down
+    add(GEO.pointer, 0, 0.16).rotation.x = Math.PI;
   } else if (kind === 'ship' || kind === 'pirate') {
     // the hull in the player's colour with a cream sail; the pirate all in black, bigger
     const pirate = kind === 'pirate';
@@ -373,8 +377,54 @@ export function createPieces(world, island, fx) {
     world.wake(0.3);
   }
 
+  // On a TV a piece being aimed from a phone is held up over its spot, solid, with a thread down
+  // to the board. It glides from spot to spot and leans the way the thumb pulls it.
+  // pull(): [x, z] on the board
+  const helds = [];
+  const HIGH = 0.36;
+  const thread = new THREE.CylinderGeometry(0.008, 0.008, 1, 6);
+  const threadMat = new THREE.MeshBasicMaterial({ color: '#fff6d8', transparent: true, opacity: 0.7, depthWrite: false });
+  function hold(kind, at, color, slot, pull) {
+    const h = helds[slot];
+    if (h && (h.kind !== kind || h.color !== color)) { root.remove(h.obj, h.line); helds[slot] = null; }
+    if (!kind) return;
+    const to = new THREE.Object3D();
+    if (kind === 'robber') to.position.copy(island.robberPos(at, TILE_H - 0.05));
+    else if (kind === 'pirate') to.position.copy(pirateSpot(at));
+    else if (kind === 'pointer') to.position.copy(at);
+    else put(to, kind, at);
+    let x = helds[slot];
+    if (!x) {
+      let obj;
+      if (kind === 'robber') { obj = robber.clone(); obj.rotation.set(0, 0, 0); obj.scale.setScalar(1); obj.visible = true; } else obj = shape(kind, color || '#ffcf6b', false);
+      x = helds[slot] = { kind, color, obj, line: new THREE.Mesh(thread, threadMat), at: (h ? h.at : to.position).clone(), turn: to.rotation.y };
+      root.add(obj, x.line);
+    }
+    x.to = to;
+    x.pull = pull;
+    world.wake(1);
+  }
+  const frameHeld = (t, dt) => {
+    for (const x of helds) {
+      if (!x) continue;
+      const k = 1 - Math.exp(-dt / 0.07), [px, pz] = x.pull(), n = Math.hypot(px, pz) || 1, lean = Math.min(0.2, n * 0.35) / n;
+      x.at.lerp(x.to.position, k);
+      // (a road looks the same from both ends, so it takes the shorter way round)
+      let d = x.to.rotation.y - x.turn;
+      d -= Math.PI * Math.round(d / Math.PI);
+      x.turn += d * k;
+      const up = HIGH + Math.sin(t * 3) * 0.03;
+      x.obj.position.set(x.at.x + px * lean, x.at.y + up, x.at.z + pz * lean);
+      x.obj.rotation.y = x.turn;
+      x.line.position.set(x.at.x, x.at.y + up / 2, x.at.z);
+      x.line.scale.y = up;
+      world.wake(0.2);
+    }
+  };
+
   const smokeAt = new THREE.Vector3();
-  const off = world.onFrame((t) => {
+  const off = world.onFrame((t, dt) => {
+    frameHeld(t, dt);
     if (voyage) voyage.frame(t);
     for (const p of placed.values()) {
       if (p.step) {
@@ -482,5 +532,5 @@ export function createPieces(world, island, fx) {
     };
   }
 
-  return { get voyage() { return voyage; }, claim, sync, ghost: showGhost, robber, pirate, pirateWait, pirateStart, dispose, find, ofSeat, robberTake };
+  return { get voyage() { return voyage; }, claim, sync, ghost: showGhost, hold, robber, pirate, pirateWait, pirateStart, dispose, find, ofSeat, robberTake };
 }

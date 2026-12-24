@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="pad.css">
 <link rel="stylesheet" href="trade.css">
 <link rel="stylesheet" href="cities.css">
+<link rel="stylesheet" href="touch.css">
 </head>
 <body>
 
@@ -77,6 +78,12 @@
       <div id="die-a" class="die"></div><div id="die-b" class="die"></div><div id="die-c" class="die event hidden" aria-hidden="true">⛵</div>
       <button id="tray-roll" class="small quiet">Or tap to roll</button>
     </div>
+    <!-- when the board is on a TV: this phone moves the view and the pieces -->
+    <div id="touch" class="touch hidden">
+      <div id="touch-head" class="touch-head"></div>
+      <div id="touchpad" class="touchpad" aria-label="Touchpad: slide a finger to move, two fingers to zoom"><span id="touch-art" class="touch-art"></span></div>
+      <div id="touch-foot" class="touch-foot"></div>
+    </div>
     <div id="viewer" class="viewer hidden" role="dialog" aria-label="Card">
       <div id="viewer-card" class="viewer-card"></div>
       <div id="viewer-foot" class="viewer-foot"></div>
@@ -85,6 +92,7 @@
   </div>
 </section>
 
+<button id="skip" class="skip hidden">Skip</button>
 <div id="offline" class="offline hidden">Reconnecting…</div>
 <div id="toast" class="toast"></div>
 
@@ -95,6 +103,8 @@
 <script src="../js/devcards.js"></script>
 <script src="../js/progresscards.js"></script>
 <script src="../js/buildart.js"></script>
+<script src="../js/rig.js"></script>
+<script src="touch.js"></script>
 <script src="trade.js"></script>
 <script src="cities.js"></script>
 <script src="pad.js"></script>

@@ -1,0 +1,29 @@
+/* Settlers — the phone as a touchpad, when the board is on a TV */
+.touch { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 4px 12px calc(14px + env(safe-area-inset-bottom)); }
+.body.touching .mid, .body.touching .foot { display: none; }
+.touch-head { flex: none; text-align: center; }
+.touch-head .nav { margin: 0; }
+.touch-head h3 { margin: 0; }
+.touch-mode { display: flex; gap: 4px; margin-top: 8px; padding: 4px; border-radius: 14px; background: #0b2131b0; }
+.touch-mode button { flex: 1; border: 0; border-radius: 10px; padding: 9px 6px; font-weight: 700; font-size: 16px; background: none; color: var(--dim); }
+.touch-mode button[aria-pressed="true"] { background: #ffffff24; color: var(--ink); }
+/* the pad: a patch of the sea, lit in the player's color while a finger is on it */
+.touchpad {
+  flex: 1; min-height: 120px; border-radius: 26px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  display: grid; place-items: center; overflow: hidden;
+  background: radial-gradient(circle at 50% 45%, #2c6484, #173e58 75%); box-shadow: inset 0 0 0 3px #ffffff24, inset 0 6px 24px #0005; transition: box-shadow .2s;
+}
+.touchpad.held { box-shadow: inset 0 0 0 4px var(--me, #ffcf6b), inset 0 6px 24px #0005; }
+.touch-art { pointer-events: none; width: min(58%, 240px); color: #ffffff59; transition: transform .35s cubic-bezier(.2, 1.5, .4, 1); }
+.touchpad.held .touch-art { transition: none; }
+.touch-art .art { aspect-ratio: 5 / 4; }
+.touch-art svg:not(.over) { display: block; width: 46%; margin: 0 auto; }
+.touch-foot { flex: none; }
+.touch-foot .big { margin: 0 0 4px; }
+.touch-foot .row .big { flex: 1 1 0; width: auto; }
+.touch-foot .row .big:last-child { flex-grow: 1.7; }
+.touch-foot .row + .row { margin-top: 4px; }
+.touch-foot .small { flex: 1; }
+.look-btn { align-self: center; flex: none; margin-top: 22px; padding: 12px 22px; font-size: 16px; }
+.skip { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 44; border: 0; border-radius: 999px; padding: 12px 30px; font-weight: 800; background: #1d1a17; color: #fff; box-shadow: 0 6px 18px #0008; }
+@media (prefers-reduced-motion: reduce) { .touch-art { transition: none; } }

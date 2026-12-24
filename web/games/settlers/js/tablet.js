@@ -10,12 +10,21 @@ import { createSfx } from './view/sfx.js';
 import { createFx } from './view/fx.js';
 import { createSealife } from './view/sealife.js';
 import { createCards } from './view/cards.js';
+import { createRemote } from './view/remote.js';
 import { createCutscenes } from './view/cutscene.js';
 
 const { TABLE, RULES, SEATS, PACK, BOARD, MUSIC, DEVCARDS, PROGRESSCARDS, CITIES } = window;
 const SAVE = 'settlers-save';
 const $ = (id) => document.getElementById(id);
 const sfx = createSfx();
+
+// Settings > Playing on: a tablet lying flat, or a TV that everyone looks at from the same
+// side and nobody can touch. Whether the board turns to each player on a TV.
+const recall = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const remember = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } };
+const SCREEN = 'hpp-settlers-screen', TV_TURN = 'hpp-settlers-tv-turn';
+let tv = recall(SCREEN) === 'tv';
+let tvTurn = recall(TV_TURN) !== 'off';
 
 // ---- the 3D world ---------------------------------------------------------------------
 const world = createWorld($('world'));
@@ -73,6 +82,7 @@ showSample({});
 // ---- the overlay ------------------------------------------------------------------------
 const overlay = createOverlay($('hud'), {
   move: (seat, edge, pos) => T.moveSeat(seat, edge, pos),
+  reorder: (seat, index) => T.reorder(seat, index),
   drop: (seat) => T.drop(seat),
   badge: (seat, choice) => T.badge(seat, choice),
   menuInfo: (seat) => {
@@ -126,7 +136,7 @@ function send(pad, msg) {
   ws.send(out);
 }
 
-const deps = { send, emit, now: () => Date.now(), seed: (Math.random() * 2 ** 32) >>> 0 };
+const deps = { send, emit, tv: () => tv, now: () => Date.now(), seed: (Math.random() * 2 ** 32) >>> 0 };
 let T = TABLE.create(deps);
 
 function actor() {
@@ -134,6 +144,8 @@ function actor() {
   if (!s || s.phase === 'over') return null;
   return RULES.actor(s);
 }
+// phones moving the view and the pieces, on a TV
+const remote = createRemote({ table: () => T, island: () => island, camera, moved: () => schedule(), send });
 const entry = (seat) => SEATS.bySeat(T.seats, seat);
 const colors = () => T.seats.list.slice().sort((a, b) => a.seat - b.seat).map((e) => e.color);
 const nameOf = (seat) => (entry(seat) ? entry(seat).name : 'Someone');
@@ -165,7 +177,7 @@ function emit(ev) {
     case 'throw': {
       sfx.play('dice');
       clearTimeout(diceAway);
-      diceBusy = dice.roll(ev).then(() => {
+      diceBusy = dice.roll(tv ? Object.assign({}, ev, { edge: 0 }) : ev).then(() => {
         sfx.play('land');
         diceAway = setTimeout(() => dice.clear(), 3500); // off the board before they hide a number
       });
@@ -349,12 +361,22 @@ function payOut(e) {
   }
 }
 const CARD = { knight: 'a knight', roadBuilding: 'road building', yearOfPlenty: 'year of plenty', monopoly: 'monopoly' };
-const edgeOf = (seat) => (entry(seat) ? entry(seat).edge : 0);
+const edgeOf = (seat) => (!tv && entry(seat) ? entry(seat).edge : 0); // (a TV: everyone is at the bottom)
 // the screen edge of the player whose turn it is: "down" in the tilted view and every cutscene.
 // Not of someone else who has to act for a moment (a discard, a camel, the building window).
 function turnEdge() {
   const s = T.state;
   return s ? edgeOf(s.phase === 'setup' ? RULES.actor(s) : s.turn) : null;
+}
+
+// A TV: which side of the board (an angle, 0 as it was laid out) is toward the players. Each
+// has their own, spread evenly round it: by sixths, so the island always lies straight, or by
+// quarters for the oblong sea.
+function turnAngle() {
+  const s = T.state;
+  if (!tv || !tvTurn || !s) return 0;
+  const parts = /sea/.test(s.board.size) ? 4 : 6;
+  return (Math.round((T.viewer() * parts) / s.seats.length) * 2 * Math.PI) / parts;
 }
 
 // ---- drawing, at most once a frame -----------------------------------------------------------
@@ -376,7 +398,7 @@ function draw() {
 
   // the camera leans toward whoever's turn it is (during a cutscene it goes there once the
   // scene hands it back)
-  if (s.phase !== 'over') camera.setEdge(turnEdge());
+  if (s.phase !== 'over') { camera.setEdge(turnEdge()); if (tv) camera.turnTo(turnAngle()); }
   const a = actor();
   const win = s.phase === 'special' && s.special ? s.special.open : [];
   // 5-6 players: between turns a building window opens for everyone who can build. The
@@ -389,7 +411,7 @@ function draw() {
   if (a !== null && a !== lastActor && !s.special) {
     lastActor = a;
     const e = entry(a);
-    overlay.banner(s.phase === 'setup' ? `${e.name}'s setup turn` : `${e.name}'s turn`, e.edge, e.color);
+    overlay.banner(s.phase === 'setup' ? `${e.name}'s setup turn` : `${e.name}'s turn`, edgeOf(a), e.color);
     sfx.play('turn');
   }
 
@@ -399,8 +421,24 @@ function draw() {
   const human = p && !SEATS.robot(T.seats, p.seat);
   // the building window: everyone's placements at once, each ghost in its owner's color
   const wp = human ? [] : Object.values(T.wpend).filter((w) => !SEATS.robot(T.seats, w.seat));
-  const key = human ? JSON.stringify([p.kind, p.spots, p.at, p.road, p.roadSpots]) : wp.length ? JSON.stringify(wp.map((w) => [w.seat, w.kind, w.spots, w.at])) : '';
-  if (key !== glowKey && wp.length) {
+  // on a TV each piece is held over a spot from its player's phone (remote.js)
+  if (tv) camera.wide(wp.length > 0);
+  remote.sync();
+  drawHeld(s, human ? p : null, wp);
+  const key = tv ? JSON.stringify(['tv', human ? [p.kind, p.spots, p.at, p.roadSpots, remote.at(p.seat)] : wp.map((w) => [w.seat, w.kind, w.spots, remote.at(w.seat)])]) : human ? JSON.stringify([p.kind, p.spots, p.at, p.road, p.roadSpots]) : wp.length ? JSON.stringify(wp.map((w) => [w.seat, w.kind, w.spots, w.at])) : '';
+  if (key !== glowKey && tv) {
+    glowKey = key;
+    for (let k = 0; k < 8; k++) pieces.ghost(null, null, null, k);
+    const all = human ? T.placements().filter((x) => x.seat === p.seat) : wp.length ? T.placements() : [];
+    if (!all.length) island.setGlow(null);
+    else {
+      const at = all.map((x) => remote.at(x.seat));
+      if (human && all[0].first !== null && all[0].shape === all[0].shape0) at.push(p.at);
+      island.setGlow(all[0].shape, [...new Set(all.flatMap((x) => x.ids).concat(at))].filter((x) => x !== null), at, stands, human ? entry(p.seat).color : '#ffffff');
+      // what the first step of two put down stays, see-through
+      if (human && all[0].first !== null) pieces.ghost(pieceFor(p, s, p.at), p.at, entry(p.seat).color, 0);
+    }
+  } else if (key !== glowKey && wp.length) {
     glowKey = key;
     pieces.ghost(null, null, null, 0);
     pieces.ghost(null, null, null, 1);
@@ -426,18 +464,35 @@ function draw() {
       // (a road the Diplomat lifts and one it lands on, or two knights, or two numbers)
       island.setGlow(KIND[p.kind], p.roadSpots.concat([p.at]), p.road === null ? p.at : [p.at, p.road], stands);
     } else island.setGlow(KIND[p.kind], p.spots, p.at, stands);
-    // a sea tile picked on a 7 is the pirate's
-    const seaHex = (h) => s.board.terrain[h] === 'sea';
-    let piece = !human ? null : p.kind === 'setup' ? T.setupPiece() : p.kind in CITIES.TAP ? ghostOf(p, s) : p.kind === 'moveShip' || p.kind === 'fight' ? null : p.kind;
-    if (piece === 'robber' && p.at !== null && seaHex(p.at)) piece = 'pirate';
-    pieces.ghost(human && p.at !== null ? piece : null, human ? p.at : null, color, 0);
-    const second = human && p.road !== null ? (p.kind === 'setup' ? 'road' : p.kind === 'moveShip' ? 'ship' : p.kind === 'moveKnight' ? `man${s.men[p.at].level}r` : p.kind === 'diplomat' ? 'road' : null) : null;
+    pieces.ghost(human && p.at !== null ? pieceFor(p, s, p.at) : null, human ? p.at : null, color, 0);
+    const second = human && p.road !== null ? secondFor(p, s) : null;
     pieces.ghost(second, human ? p.road : null, color, 1);
   }
 
   overlay.barbarians(s.men ? foesNow(s) : null);
-  overlay.seats(T.badges(), { mode: 'game', active: a, window: win, left: T.windowLeft() });
+  overlay.seats(T.badges(), { mode: 'game', active: a, window: win, left: T.windowLeft(), tv });
   drawOffer(s);
+}
+
+// the piece that goes on the first spot picked, and on the second; null: a piece already
+// there is being picked, so there's nothing to show but its spot
+function pieceFor(p, s, at) {
+  // (a sea tile picked on a 7 is the pirate's)
+  if (p.kind === 'robber') return s.board.terrain[at] === 'sea' ? 'pirate' : 'robber';
+  return p.kind === 'setup' ? T.setupPiece() : p.kind in CITIES.TAP ? ghostOf(p, s) : p.kind === 'moveShip' || p.kind === 'fight' ? null : p.kind;
+}
+const secondFor = (p, s) => (p.kind === 'setup' ? 'road' : p.kind === 'moveShip' ? 'ship' : p.kind === 'moveKnight' ? `man${s.men[p.at].level}r` : p.kind === 'diplomat' ? 'road' : null);
+// a TV: every piece being steered from a phone, held up over its spot
+function drawHeld(s, p, wp) {
+  for (let k = 0; k < 6; k++) {
+    const id = remote.at(k), x = !tv || id === null ? null : p && p.seat === k ? p : wp.find((w) => w.seat === k);
+    if (!x) { pieces.hold(null, null, null, k); continue; }
+    const place = T.placements().find((q) => q.seat === k);
+    const kind = place.first === null ? pieceFor(x, s, id) : secondFor(x, s);
+    // nothing to hold: an arrow over the spot
+    const at = kind ? id : place.shape === 'vertex' ? island.vertexPos(id) : place.shape === 'edge' ? island.edgePos(id) : island.hexPos(id);
+    pieces.hold(kind || 'pointer', at, entry(k).color, k, () => remote.pull(k));
+  }
 }
 
 // what stands see-through on the spot tapped for one of Cities & Knights' placements
@@ -488,14 +543,14 @@ function drawLobby() {
   $('lobby').querySelector('.tag').textContent = T.opts.expansions.seafarers
     ? `Build roads and towns, sail into the fog to find new islands, and race to ${goal} points.`
     : `Build roads and towns on a little island, trade with the table, and race to ${goal} points.`;
-  overlay.seats(T.seats.list.map((e) => Object.assign({}, e)), { mode: 'lobby' });
+  overlay.seats((tv ? SEATS.order(T.seats) : T.seats.list).map((e) => Object.assign({}, e)), { mode: 'lobby', tv });
   const n = T.seats.list.length;
   const most = T.most();
   $('count').textContent = `${n} / ${most}`;
   $('start').disabled = n < T.least || n > most;
   // a fifth seat is open too: taking it turns on the 5-6 player expansion
   $('add-cpu').disabled = n >= SEATS.MAX;
-  $('start-hint').textContent = n < T.least ? `You need ${T.least} to ${most} players. Add a CPU to fill a seat.` : 'Drag the name tags to where everyone is sitting, then start.';
+  $('start-hint').textContent = n < T.least ? `You need ${T.least} to ${most} players. Add a CPU to fill a seat.` : tv ? 'Turns go in the order of the name tags. Drag one to change it.' : 'Drag the name tags to where everyone is sitting, then start.';
   for (const b of document.querySelectorAll('[data-opt]')) b.classList.toggle('on', String(T.opts[b.dataset.opt]) === b.dataset.val);
   drawExpansions();
 }
@@ -553,7 +608,7 @@ for (const b of document.querySelectorAll('[data-opt]')) {
 // ---- tapping the board ----------------------------------------------------------------------
 function onTap(x, y) {
   sfx.unlock();
-  if (!island) return;
+  if (!island || tv) return;
   const hit = island.pick(x, y);
   if (hit && T.tap(hit.kind, hit.id)) sfx.play('tap');
 }
@@ -686,6 +741,9 @@ function onMessage(data) {
   let m;
   try { m = JSON.parse(dec.decode(bytes.subarray(1))); } catch (e) { return; }
   T.message(bytes[0], m);
+  if (m && tv) {
+    if (m.t === 'skip') { if (cine.playing && T.seatOfPad(bytes[0]) === T.viewer()) cine.skip(); } else remote.message(bytes[0], m);
+  }
 }
 
 function drawJoin(url) {
@@ -712,12 +770,48 @@ setInterval(() => { for (const pad of pads) send(pad, { t: 'hb' }); }, 1000);
 // (the building window's countdown on the badges redraws as it ticks)
 setInterval(() => { T.tick(); if (T.windowLeft() !== null) schedule(); }, 250);
 
+// on a TV the player whose turn it is can skip a cutscene from their phone
+let skipper = null;
+setInterval(() => {
+  const who = tv && cine.playing && T.state ? T.viewer() : null;
+  if (who === skipper) return;
+  for (const [seat, on] of [[skipper, false], [who, true]]) if (seat !== null) for (const pad of T.padsOfSeat(seat)) send(pad, { t: 'cine', on });
+  skipper = who;
+}, 200);
+
+// TVs come in all sizes and nobody can scroll one: the lobby shrinks until Start fits,
+// and grows to be read from across the room
+function fitLobby() { $('lobby').style.zoom = tv ? Math.min(1.35, (window.innerHeight - 120) / 625) : ''; }
+window.addEventListener('resize', fitLobby);
+
+// Settings > Playing on
+function setTv(on, again) {
+  tv = on;
+  document.body.classList.toggle('tv', tv);
+  fitLobby();
+  remote.on = tv;
+  camera.setTv(tv);
+  if (!tv) camera.wide(false);
+  glowKey = null;
+  if (again) { T.refresh(); schedule(); } else if (tv) camera.reset();
+}
+setTv(tv, false);
+
 // Settings > Settlers: whether fingers can turn the board (remembered on this tablet)
 const TURNS = 'hpp-settlers-rotation';
 let turns = true;
 try { turns = localStorage.getItem(TURNS) !== 'off'; } catch (e) { /* private mode */ }
 camera.setTurns(turns);
 PACK.bar(document.body, { music: true, rules: $('rules'), settings: { title: 'Settlers', toggles: [{
+  label: 'Playing on',
+  choices: ['Tablet', 'TV'],
+  value: tv ? 'TV' : 'Tablet',
+  set(v) { remember(SCREEN, v.toLowerCase()); setTv(v === 'TV', true); },
+}, {
+  label: 'On a TV, turn the board to each player',
+  on: tvTurn,
+  set(on) { tvTurn = on; remember(TV_TURN, on ? 'on' : 'off'); schedule(); },
+}, {
   label: 'Board rotation',
   on: turns,
   set(on) {
