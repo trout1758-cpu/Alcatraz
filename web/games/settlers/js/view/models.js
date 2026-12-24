@@ -3,6 +3,7 @@
 // chip bends the trees in the breeze, so a whole wood costs less to draw than a few
 // separate trees would.
 import * as THREE from '../vendor/three.module.min.js';
+import { snowy } from './kit.js';
 import forest from './models/forest.js';
 import mountains from './models/mountains.js';
 import hills from './models/hills.js';
@@ -53,9 +54,9 @@ function bend(material, lean = TREE) {
   };
   return material;
 }
-const PAINTED = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
-const LEAFY = bend(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
-const FROND = bend(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }));
+const PAINTED = snowy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
+const LEAFY = snowy(bend(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })));
+const FROND = snowy(bend(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })));
 // wheat and grass: both sides of a blade catch the light alike
 function blades(lean, key) {
   const m = bend(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), lean);
@@ -67,7 +68,7 @@ function blades(lean, key) {
   m.customProgramCacheKey = () => key;
   return m;
 }
-const WHEAT = blades(WAVE, 'wheat'), GRASS = blades(TREE, 'grass');
+const WHEAT = snowy(blades(WAVE, 'wheat'), 0.3), GRASS = snowy(blades(TREE, 'grass'), 0.3);
 const LEAFY_SHADOW = bend(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
 const LOOK = {
   fern: { m: FROND, flat: true }, dryBush: { m: FROND, flat: true },

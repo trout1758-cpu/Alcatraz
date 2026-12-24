@@ -16,7 +16,7 @@ const TAKES = {
   // cutscenes
   whoosh: 2, slam: 2, lurk: 1, warhorn: 1, drum: 3, pop: 3,
   // the island, all the time
-  sea: 1, birds: 1,
+  sea: 1, birds: 1, rain: 1,
 };
 const TUNED = new Set(['turn', 'robber', 'start', 'fanfare', 'award', 'win', 'chime', 'lurk', 'warhorn']); // these stay in tune
 const LOOP_PAD = 0.5; // the loops carry half a second of themselves at both ends (see build.py)
@@ -41,7 +41,7 @@ export function createSfx() {
       if (!r.ok || !decoder) return;
       const data = await r.arrayBuffer();
       clips[f] = await new Promise((ok, no) => { const p = decoder.decodeAudioData(data, ok, no); if (p) p.catch(no); });
-      if (f === 'sea' || f === 'birds') ambience();
+      if (f in level) ambience();
     } catch (e) { /* a missing sound never stops the game */ }
   }));
 
@@ -58,19 +58,34 @@ export function createSfx() {
     ambience();
   }
 
-  // waves and a few birds, very quietly under the game
-  const looping = {};
+  // waves and a few birds, very quietly under the game, and rain when it rains
+  const looping = {}, level = { sea: 1, birds: 1, rain: 0 }; // level: how much of each, 0 to 1
   function ambience() {
     if (!ctx) return;
-    for (const f of ['sea', 'birds']) {
-      if (looping[f] || !clips[f]) continue;
-      const src = looping[f] = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime;
+    for (const f of Object.keys(level)) {
+      if (looping[f] || !clips[f] || !level[f]) continue;
+      const src = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime;
+      looping[f] = { g, at: level[f] };
       src.buffer = clips[f]; src.loop = true;
       src.loopStart = LOOP_PAD; src.loopEnd = clips[f].duration - LOOP_PAD;
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 4);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level[f], t + 4);
       src.connect(g).connect(master);
       src.start(t, LOOP_PAD + Math.random() * (src.loopEnd - LOOP_PAD));
     }
+  }
+
+  // how hard it rains and how dark it is, 0 to 1: the birds keep quiet at night and in the wet
+  function weather(rain, night) {
+    level.rain = rain;
+    level.birds = (1 - night) * (1 - rain);
+    if (!ctx) return;
+    for (const [f, l] of Object.entries(looping)) {
+      if (Math.abs(level[f] - l.at) < 0.02 && (level[f] > 0 || !l.at)) continue;
+      l.at = level[f];
+      l.g.gain.cancelScheduledValues(ctx.currentTime);
+      l.g.gain.setTargetAtTime(l.at, ctx.currentTime, 0.6);
+    }
+    ambience();
   }
 
   function play(name, arg) {
@@ -97,5 +112,5 @@ export function createSfx() {
 
   // the first touch anywhere unlocks sound
   window.addEventListener('pointerdown', unlock, { once: true });
-  return { play, unlock, ready };
+  return { play, weather, unlock, ready };
 }

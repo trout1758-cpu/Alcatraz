@@ -12,7 +12,7 @@ repo. To run this again (Ubuntu, Python with numpy + scipy, ffmpeg):
   # from opengameart.org (all CC0), unpack into oga/:
   #   54-casino-sound-effects-cards-dice-chips -> casino/   50-rpg-sound-effects -> rpg/
   #   boardgame-piece-wobbles -> wob/   wooden-dice-on-wodden-table-roll -> wuzzy/1..4.flac
-  #   beach-ocean-waves -> waves/1..4.flac
+  #   beach-ocean-waves -> waves/1..4.flac   rain-loopable (the OGG ones) -> rain/1..4.ogg
   python3 build.py <src folder> [only these sounds]
 """
 import os, struct, subprocess, sys, tempfile
@@ -248,6 +248,8 @@ def _(i):
     return loop(lo(mix(37, (5.2, far, 0), *waves), 4500)[int(5.2 * SR):], 26, 3)
 @sound('birds', -43, 1, 80)
 def _(i): return loop(filt(mav('Soundscape/Bed/Bed-Forest-Birds-Wind'), 'high', 1900, 6), 27, 2)
+@sound('rain', -37, 1, 80)     # a soft shower, only while it rains
+def _(i): return loop(lo(hi(oga('rain/3.ogg'), 160), 7500), 30, 4)
 
 # ---- even out the loudness (as an ear on a small speaker hears it) and write the files -----
 def loudness(x):
@@ -266,7 +268,7 @@ def main():
             if top > 0.84: x = np.tanh(x / top * 1.3) / np.tanh(1.3) * 0.84      # keep the thump, round the peak
             x = x * min(1, 10 ** ((loud - loudness(x)) / 20))
             e = np.where(np.abs(x).max(1) > 10 ** (-66 / 20))[0]
-            if name not in ('sea', 'birds'):
+            if name not in ('sea', 'birds', 'rain'):
                 x = x[:e[-1] + 1]; m = min(len(x), int(0.02 * SR)); x[-m:] *= np.linspace(1, 0, m)[:, None]
             out = os.path.join(OUT, f'{name}{i + 1 if n > 1 else ""}.mp3')
             subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '2', '-i', '-', '-map_metadata', '-1', '-b:a', f'{kbps}k', out],

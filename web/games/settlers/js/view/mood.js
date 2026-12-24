@@ -1,6 +1,7 @@
 // Settlers — the light over the island. Cutscenes borrow it for a while: a gloom when the
 // robber comes, a storm for the barbarians, nightfall for the winner's fireworks. It drifts
-// from one to the next and always comes back to plain daylight.
+// from one to the next and always comes back to the light of the hour (world.ambient, set by
+// skies.js). A mood never makes a night brighter than it was.
 import * as THREE from '../vendor/three.module.min.js';
 
 const MOODS = {
@@ -12,44 +13,45 @@ const MOODS = {
 };
 
 export function createMood(world) {
-  const { sun, sky, scene } = world;
-  const read = () => ({
-    sun: sun.color.clone(), sunI: sun.intensity, sky: sky.color.clone(), skyI: sky.intensity,
-    ground: sky.groundColor.clone(), haze: scene.fog.color.clone(),
-  });
-  let day = null;          // daylight, noted just before it first changes
-  let from = null, to = null, t0 = 0, dur = 1;
+  const { sun, sky, scene, daylight, ambient, dim } = world;
+  let from = null, to = null, t0 = 0, dur = 1; // null: the light of the hour, which goes on moving
   let flash = 0;           // a firework lighting everything up for a moment
-  const lit = new THREE.Color();
+  const lit = new THREE.Color(), WHITE = new THREE.Color('#ffffff');
   function write(m) {
     sun.color.copy(m.sun); sun.intensity = m.sunI;
     sky.color.copy(m.sky).lerp(lit, Math.min(0.8, flash)); sky.intensity = m.skyI + flash * 1.1;
     sky.groundColor.copy(m.ground);
     scene.fog.color.copy(m.haze);
     scene.background.copy(m.haze);
+    dim.copy(m.sky).lerp(WHITE, 0.4).multiplyScalar(Math.min(1, 0.2 + 0.8 * (m.sunI / daylight.sunI)));
+    if (m.sunI >= daylight.sunI * 0.99) dim.copy(WHITE);
   }
   const between = (a, b, k) => ({
     sun: a.sun.clone().lerp(b.sun, k), sunI: a.sunI + (b.sunI - a.sunI) * k, sky: a.sky.clone().lerp(b.sky, k), skyI: a.skyI + (b.skyI - a.skyI) * k,
     ground: a.ground.clone().lerp(b.ground, k), haze: a.haze.clone().lerp(b.haze, k),
   });
-  const now = () => { const a = Math.min(1, (world.time - t0) / dur); return between(from, to, a * a * (3 - 2 * a)); };
+  const under = (m) => (m ? Object.assign({}, m, { sunI: Math.min(m.sunI, ambient.sunI), skyI: Math.min(m.skyI, ambient.skyI) }) : ambient);
+  const now = () => {
+    if (!from && !to) return ambient;
+    const a = Math.min(1, (world.time - t0) / dur);
+    return between(under(from), under(to), a * a * (3 - 2 * a));
+  };
 
-  // name: one of MOODS, or null for daylight
+  // name: one of MOODS, or null for the light of the hour
   function set(name, seconds = 0.9) {
-    if (!day) { if (!name) return; day = read(); from = to = day; }
-    from = now();
     const m = MOODS[name];
-    to = m ? { sun: new THREE.Color(m.sun[0]), sunI: day.sunI * m.sun[1], sky: new THREE.Color(m.sky[0]), skyI: day.skyI * m.sky[1], ground: new THREE.Color(m.ground), haze: new THREE.Color(m.haze) } : day;
+    if (!m && !to) return;
+    from = from || to ? now() : null;
+    to = m ? { sun: new THREE.Color(m.sun[0]), sunI: daylight.sunI * m.sun[1], sky: new THREE.Color(m.sky[0]), skyI: daylight.skyI * m.sky[1], ground: new THREE.Color(m.ground), haze: new THREE.Color(m.haze) } : null;
     t0 = world.time; dur = seconds;
     world.wake(seconds + 0.2);
   }
   function flare(color, much) { flash = Math.max(flash, much); lit.set(color); }
 
   world.onFrame((t, dt) => {
-    if (!day) return;
     flash = Math.max(0, flash - dt * 2.4 * (0.25 + flash));
+    if (!to && t - t0 >= dur) from = null;
     write(now());
-    if (to === day && t - t0 >= dur && !flash) day = from = to = null; // plain daylight again
   });
   return { set, flare };
 }

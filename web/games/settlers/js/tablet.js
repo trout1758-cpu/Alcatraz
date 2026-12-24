@@ -13,6 +13,7 @@ import { createCards } from './view/cards.js';
 import { createRemote } from './view/remote.js';
 import { createCutscenes } from './view/cutscene.js';
 import { createRecap } from './view/recap.js';
+import { createSkies } from './view/skies.js';
 
 const { TABLE, RECAP, RULES, SEATS, PACK, BOARD, MUSIC, DEVCARDS, PROGRESSCARDS, CITIES, EXPLORERS } = window;
 const SAVE = 'settlers-save';
@@ -46,6 +47,11 @@ const dice = createDice(world);
 const LOOKS = 'hpp-settlers-graphics';
 let fine = true;
 try { fine = localStorage.getItem(LOOKS) !== 'low'; } catch (e) { /* private mode */ }
+
+// Settings > Day, night and weather: the light and the sky change as the turns go by
+const SKY = 'hpp-settlers-skies';
+let skyOn = recall(SKY) !== 'off';
+const skies = createSkies(world, { sfx, pieces: () => pieces, fine: () => fine });
 
 function showIsland(board) {
   if (island) island.dispose();
@@ -425,6 +431,7 @@ function schedule() {
 function draw() {
   const s = T.state;
   document.body.classList.toggle('in-game', !!s);
+  skies.follow(s && skyOn ? { seed: T.seed, turn: s.turnNo, seats: s.seats.length } : null, !!s && instantSync);
   if (!s) { drawLobby(); return; }
   // (raiders a 7 brings land with the dice, not before)
   // (nor do the barbarians: the board stays as it was before the roll)
@@ -896,10 +903,14 @@ PACK.bar(document.body, { music: true, rules: $('rules'), settings: { title: 'Se
     try { localStorage.setItem(LOOKS, fine ? 'high' : 'low'); } catch (e) { /* private mode */ }
     relook();
   },
+}, {
+  label: 'Day, night and weather',
+  on: skyOn,
+  set(on) { skyOn = on; remember(SKY, on ? 'on' : 'off'); schedule(); },
 }] } });
 MUSIC.play('lobby');
 drawLobby();
 offerResume();
 connect();
 // for the browser check: the referee and the view
-window.__settlers = { get T() { return T; }, pads, camera, world, cine, get island() { return island; }, get pieces() { return pieces; }, BOARD };
+window.__settlers = { get T() { return T; }, pads, camera, world, cine, skies, get island() { return island; }, get pieces() { return pieces; }, BOARD };

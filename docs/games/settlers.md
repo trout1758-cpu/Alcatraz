@@ -85,6 +85,8 @@ Expansions stack: each one should work with the others ticked, the bigger island
 - In the tilted view, "down" is always the screen edge where the badge of the player **whose turn it is** sits, however the board is turned. When the turn moves to another edge, the camera glides straight to that player's view in one movement, keeping its middle and zoom (to the opposite edge, that's straight over the board). Same edge, or eagle's eye view: it stays put. Someone else acting for a moment (a discard, the building window) doesn't move it.
 - Cutscenes are filmed for the player whose turn it is, too.
 - How it works (`js/rig.js`): a view is a middle point, a distance, a `spin` (how the board lies on the screen) and a `tilt` toward a screen edge. Turns only change the tilt, gestures only change the rest.
+- **Day, night and weather** (**Settings > Day, night and weather**, on unless switched off, remembered on the tablet). A game starts at eight in the morning and a whole day goes by every eight rounds: low sun and long shadows in the evening, then a short moonlit night with the windows lit. The light drifts to its new hour after each turn. Now and then a shower of rain, or a little snow that settles on the land and melts again, passes over for a round or two, never in the first round. It changes nothing in the rules. The birds keep quiet at night and in the rain. Low graphics gets half as many drops and flakes.
+  - How it works: `js/skies.js` works out the hour and the weather from the game's seed and the turn number, so there is nothing to save. `js/view/skies.js` turns that into light (`world.ambient`), `js/view/falling.js` draws the rain and snow, and `snowy()` in `js/view/kit.js` whitens the ground and the scenery. Cutscenes lay their own light over it (`mood.js`) and hand back the light of the hour. New scenery materials should go through `snowy()`, and anything that draws its own color (`MeshBasicMaterial`, sprites) should be tinted by `world.dim` so it doesn't shine at night. Tests: `test/settlers/skies.test.js`.
 - Sounds play on the tablet only: wood, cards, dice and acoustic instruments, all recorded (credits in `sounds/CREDITS.md`). The volume is in **Settings**.
 - **Cutscenes** play for the big moments, each in its own light (`js/view/mood.js`):
   - **A new settlement or city** (not the quick setup ones): two little builders put up scaffolding and hammer it together piece by piece; a city first knocks down the old settlement.
@@ -152,6 +154,7 @@ web/games/settlers/
   js/view/cutscene.js          the cutscenes (incl. Seafarers' discovery and pirate): borrows the camera, holds the CPUs, tap to skip
   js/view/actors.js            what appears only in cutscenes: knights and banner, builders, scaffolding, chips
   js/view/sparks.js, mood.js   sparks and fireworks (one draw call); the light over the island
+  js/skies.js, js/view/skies.js, falling.js   the hour and the weather (plain math, tested); the light; rain and snow
   js/march.js                  the largest army's way to the robber (plain math, tested)
   js/vendor/three.module.min.js   three.js 0.187.0 (MIT, see LICENSE-three.txt)
   pad/                         the phone page
