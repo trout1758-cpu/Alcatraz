@@ -25,12 +25,12 @@
   const HALF = Math.tan((FOV * RAD) / 2);
   const TILE_W = Math.sqrt(3);     // a tile, flat side to flat side
 
-  const EAGLE_FAR = 20.6;          // the whole map
+  const EAGLE_FAR = 25.2;          // the whole map
   const EAGLE_NEAR = 2.5;          // tile widths across the short side of the screen
-  const TILT_FAR = 15, TILT_NEAR = 3.6;
+  const TILT_FAR = 17.7, TILT_NEAR = 3.6;
   const TILT = 40;
-  const TV_FAR = 19.4;             // the tilted view on a TV: the whole map
-  const PAN = [8.6, 5];            // how far the middle of the screen may leave the map's
+  const TV_FAR = 22.9;             // the tilted view on a TV: the whole map
+  const PAN = [10.2, 5.6];            // how far the middle of the screen may leave the map's
 
   const FLY = 650;                 // ms for a glide
   const FLY_TURN = 800;            // ms for one to another player's edge

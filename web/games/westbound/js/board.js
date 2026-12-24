@@ -1,10 +1,11 @@
-// Westbound — the board: the hexes of the United States (usa.js) with what each one grows, the
-// corners and edges between them, and which corners are cities. No browser code here.
+// Westbound — the board: the hexes of the United States (usa.js, laid out like the original
+// board) with what each one grows, the corners and edges between them, and which corners are cities. No browser code here.
 //   rng(seed), shuffle(xs, r)   seeded random numbers whose place can be saved
 //   GRAPH    { hexes, vertices, edges, reach }: ids are places in these lists
 //   KINDS    hex id -> forest, mountains, hills, fields, pasture or desert
 //   SITES    vertex id -> { name, start, gold }: where a city stands, or may be founded
-//   layout(r)   the numbers for a new game: { tokens, outlaw }
+//   layout(r, first)   the numbers for a new game: { tokens, outlaw }
+//   FIRST    the rulebook's suggested start: where the numbers and each player's pieces go
 //   nextToken(tokens)   the hex whose number moves west next
 (function (root) {
   'use strict';
@@ -29,12 +30,12 @@
 
   // ---- the shape -------------------------------------------------------------------
   const GRAPH = (() => {
-    const hexes = USA.hexes.map(([c, r, x, y], id) => ({ id, c, r, x, y, vertices: [], edges: [], neighbors: [] }));
+    const hexes = USA.hexes.map(([x, y], id) => ({ id, x, y, vertices: [], edges: [], neighbors: [] }));
     const vertices = [], edges = [], vKey = new Map(), eKey = new Map();
     const key = (x, y) => `${Math.round(x * 20)},${Math.round(y * 20)}`;
     for (const h of hexes) {
       for (let i = 0; i < 6; i++) {
-        const a = (Math.PI / 180) * (60 * i - 90); // top corner first, then clockwise
+        const a = (Math.PI / 180) * (60 * i); // flat on top: the right corner first, then clockwise
         const x = h.x + Math.cos(a), y = h.y + Math.sin(a), k = key(x, y);
         if (!vKey.has(k)) { vKey.set(k, vertices.length); vertices.push({ id: vertices.length, x, y, hexes: [], adj: [], edges: [] }); }
         const id = vKey.get(k);
@@ -61,42 +62,50 @@
   })();
 
   // ---- the country ------------------------------------------------------------------
-  const LAND = {
-    forest: [0, 3, 10, 11, 18, 35, 37, 43, 45],       // the Northwest, New England, Michigan, the Piney Woods
-    mountains: [1, 4, 9, 13, 23, 29, 31, 36, 39],     // ore: the Rockies, the Iron Range, the Appalachians, copper country
-    hills: [5, 14, 19, 20, 24, 27, 28, 34, 40],       // coal: Pennsylvania to Kentucky, Illinois, Wyoming, Oklahoma
-    fields: [2, 7, 8, 16, 17, 21, 25, 38, 44, 48],    // grain: the plains, the corn belt, the Central Valley
-    pasture: [6, 15, 26, 32, 33, 41, 42, 46, 47, 49], // cattle: Nebraska to Texas, and Florida
-    desert: [12, 22, 30],
-  };
-  const KINDS = [];
-  for (const [k, ids] of Object.entries(LAND)) for (const h of ids) KINDS[h] = k;
+  const KINDS = USA.hexes.map(([, , land]) => land);
   const RESOURCE_OF = { forest: 'wood', pasture: 'cattle', fields: 'grain', hills: 'coal', mountains: 'ore', desert: null };
 
   const SITES = {};
   for (const [name, x, y, start, gold] of USA.sites) SITES[GRAPH.at(x, y)] = { name, start: !!start, gold };
 
-  // Numbers, as in the board game: some are printed on the land, and twelve tokens (four each of 9,
-  // 10 and 11) are dealt at random onto the LOOSE hexes. As cities are founded beside the far
-  // western hexes, the tokens move out there one by one, the easternmost first, and the land they
-  // leave stops paying.
-  const FIXED = { 2: 3, 6: 8, 7: 3, 9: 6, 10: 4, 14: 5, 15: 4, 16: 6, 18: 5, 20: 8, 24: 6, 25: 5, 27: 2, 28: 4, 29: 5, 32: 3, 34: 5, 36: 8, 41: 12, 43: 8, 44: 4, 46: 6, 47: 3 };
-  const LOOSE = [8, 17, 19, 26, 33, 35, 37, 38, 42, 45, 48, 49];
-  const WEST = [0, 1, 3, 4, 5, 11, 13, 21, 23, 31, 39, 40];
+  // Numbers: most are printed on the land, and twelve tokens (four each of 9, 10 and 11) are dealt at
+  // random onto the LOOSE hexes. As cities are founded beside the WEST's unnumbered hexes, the tokens
+  // move out there one by one, the easternmost first, and the land they leave stops paying.
+  const sign = (x) => USA.hexes.flatMap(([, , , s], h) => (s === x ? [h] : []));
+  const LOOSE = sign('?'), WEST = sign('!');
   const DEALT = [9, 9, 9, 9, 10, 10, 10, 10, 11, 11, 11, 11];
   // edges marked with a train track: whoever lays a rail on one lays the next beside it for free
-  const TRACKS = [3, 8, 26, 34, 57, 60, 93, 100, 121, 127, 129, 152];
+  const TRACKS = USA.tracks.map(([x, y]) => GRAPH.edges.find((e) => Math.hypot(e.x - x, e.y - y) < 0.1)).map((e) => e && e.id);
+  const OUTLAW = GRAPH.hexes.filter((h) => KINDS[h.id] === 'desert').sort((a, b) => b.x - a.x)[0].id; // where the outlaw starts: Arizona
 
-  function layout(r) {
-    const deal = shuffle(DEALT, r);
-    const tokens = KINDS.map((_, h) => FIXED[h] || (LOOSE.includes(h) ? deal[LOOSE.indexOf(h)] : null));
-    return { tokens, outlaw: LAND.desert[1] };
+  // The rulebook's suggested start for the first few games: each set is three cities, a rail and a train
+  // at the last of them (the rail runs toward another corner), and a hand. deal is where the tokens go, in
+  // LOOSE's order.
+  const FIRST = {
+    deal: [9, 10, 11, 11, 9, 10, 9, 10, 11, 10, 11, 9],
+    sets: [
+      { cities: ['Chicago', 'Atlanta', 'Indianapolis'], rail: 'west', hand: { coal: 1, grain: 2 } },
+      { cities: ['St. Louis', 'Little Rock', 'Lexington'], rail: 'west', hand: { cattle: 1, coal: 1, grain: 1 } },
+      { cities: ['Raleigh', 'Shreveport', 'Nashville'], rail: 'west', hand: { cattle: 1, grain: 1, ore: 1 } },
+      { cities: ['Minneapolis', 'Columbus', 'Jackson'], rail: 'east', hand: { grain: 3 } },
+    ].map((x) => {
+      const cities = x.cities.map((n) => Number(Object.keys(SITES).find((v) => SITES[v].name === n))), at = GRAPH.vertices[cities[2]];
+      const way = (e) => (GRAPH.edges[e].x - at.x) * (x.rail === 'west' ? -1 : 1);
+      return { cities, rail: at.edges.slice().sort((a, b) => way(b) - way(a))[0], hand: x.hand };
+    }),
+  };
+
+  // first: the suggested start's numbers instead of random ones
+  function layout(r, first) {
+    const deal = first ? FIRST.deal : shuffle(DEALT, r);
+    const tokens = USA.hexes.map(([, , , s], h) => (s > 0 ? s : LOOSE.includes(h) ? deal[LOOSE.indexOf(h)] : null));
+    return { tokens, outlaw: OUTLAW };
   }
   // easternmost first, and of those the northernmost
   const LEAVING = LOOSE.slice().sort((a, b) => GRAPH.hexes[b].x - GRAPH.hexes[a].x || GRAPH.hexes[a].y - GRAPH.hexes[b].y);
   const nextToken = (tokens) => { const h = LEAVING.find((x) => tokens[x]); return h === undefined ? null : h; };
 
-  const BOARD = { rng, shuffle, GRAPH, KINDS, SITES, RESOURCE_OF, LOOSE, WEST, TRACKS, layout, nextToken };
+  const BOARD = { rng, shuffle, GRAPH, KINDS, SITES, RESOURCE_OF, LOOSE, WEST, TRACKS, FIRST, layout, nextToken };
   if (typeof module === 'object' && module.exports) module.exports = BOARD;
   else root.BOARD = BOARD;
 })(this);

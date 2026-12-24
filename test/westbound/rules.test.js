@@ -4,14 +4,36 @@ const assert = require('node:assert/strict');
 const { BOARD, RULES, ok, no, give, play, main } = require('./helpers.js');
 const G = BOARD.GRAPH;
 
-test('the map: every city is on a corner of the board, the start cities are in the East, gold waits only in the West', () => {
-  const sites = Object.entries(BOARD.SITES);
-  assert.equal(sites.length, 40);
-  assert.equal(new Set(sites.map(([, x]) => x.name)).size, 40);
-  for (const [v] of sites) assert.ok(G.vertices[v]);
-  const start = sites.filter(([, x]) => x.start), gold = sites.filter(([, x]) => x.gold);
-  assert.ok(start.length >= 12);
-  for (const [v] of start) for (const [w] of gold) if (BOARD.SITES[w].gold > 1) assert.ok(G.vertices[v].x > G.vertices[w].x);
+test('the map: the original board’s tiles, numbers, cities and train tracks', () => {
+  const sites = Object.entries(BOARD.SITES), tally = (xs) => xs.reduce((n, x) => Object.assign(n, { [x]: (n[x] || 0) + 1 }), {});
+  assert.deepEqual(tally(BOARD.KINDS), { forest: 13, pasture: 17, mountains: 10, fields: 16, hills: 9, desert: 4 });
+  assert.equal(sites.length, 45);
+  assert.equal(new Set(sites.map(([, x]) => x.name)).size, 45);
+  assert.equal(sites.filter(([, x]) => x.start).length, 21);
+  for (const [v] of sites) for (const w of G.vertices[v].adj) assert.ok(!BOARD.SITES[w], `${BOARD.SITES[v].name} is next to another city`);
+  assert.equal(BOARD.LOOSE.length, 12);
+  assert.equal(BOARD.WEST.length, 14);
+  assert.equal(new Set(BOARD.TRACKS).size, 21);
+  for (const e of BOARD.TRACKS) assert.ok(G.edges[e]);
+  // the tokens leave from the easternmost column first, and from the north of it
+  assert.equal(BOARD.nextToken(BOARD.layout(null, true).tokens), BOARD.LOOSE[11]);
+});
+
+test('the suggested start: pieces, cards and numbers where the rulebook puts them', () => {
+  for (const seats of [2, 3, 4]) {
+    const s = RULES.newGame({ seats, seed: 5, first: true }), c = Object.values(s.cities);
+    assert.equal(s.phase, 'roll');
+    assert.equal(c.length, 12);
+    assert.equal(c.filter((x) => x.seat === null).length, 12 - 3 * seats);
+    s.seats.forEach((p, k) => {
+      const u = RULES.unitsOf(s, k), rail = Object.keys(s.rails).filter((e) => s.rails[e] === k);
+      assert.equal(c.filter((x) => x.seat === k).length, 3);
+      assert.equal(RULES.count(p.hand), 3);
+      assert.equal(rail.length, 1);
+      assert.ok(u.length === 1 && G.edges[rail[0]].v.includes(u[0].at));
+    });
+    play(s, (x) => x.turnNo > 12);
+  }
 });
 
 test('no two red numbers start side by side, and 12 numbers can move', () => {

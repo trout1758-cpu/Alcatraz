@@ -45,7 +45,7 @@ export const GEO = {
   // the outlaw: a dark pawn in a wide hat with a red neckerchief
   pawn: new THREE.LatheGeometry([[0, 0], [0.16, 0], [0.15, 0.05], [0.09, 0.12], [0.11, 0.3], [0.07, 0.42], [0, 0.46]].map(([x, y]) => new THREE.Vector2(x, y)), 18),
   head: new THREE.SphereGeometry(0.09, 14, 10), brim: new THREE.CylinderGeometry(0.17, 0.165, 0.016, 22), crown: new THREE.CylinderGeometry(0.075, 0.095, 0.1, 16), scarf: new THREE.CylinderGeometry(0.075, 0.1, 0.06, 14),
-  shade: (() => { const g = new THREE.CircleGeometry(0.84, 6); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI / 6); return g; })(),
+  shade: (() => { const g = new THREE.CircleGeometry(0.84, 6); g.rotateX(-Math.PI / 2); return g; })(),
   pointer: new THREE.ConeGeometry(0.15, 0.34, 20),
 };
 const PLAIN = ['shade', 'door', 'clock', 'steel', 'hood', 'hoop', 'wagonWheel', 'hub', 'spoke', 'dome', 'lamp', 'head'];

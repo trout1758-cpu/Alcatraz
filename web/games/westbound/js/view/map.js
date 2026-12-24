@@ -11,12 +11,13 @@ export { TILE_H, PIECE_Y };
 const { BOARD, USA } = window;
 const G = BOARD.GRAPH;
 
+const TILT = Math.PI / 6; // the tiles are modeled with a point at the top: turned this far, they lie flat on top
 const GEO = {
   frame: new THREE.CylinderGeometry(R, R, FRAME_H, 6),
   groove: (() => { const t = new THREE.TorusGeometry(R - 0.06, 0.008, 3, 6); t.rotateX(Math.PI / 2); t.rotateY(Math.PI / 2); return t; })(),
   slab: new THREE.CylinderGeometry(SLAB, SLAB, TILE_H, 6),
   token: new THREE.CylinderGeometry(0.33, 0.33, 0.04, 24),
-  lit: (() => { const g = new THREE.RingGeometry(0.8, 0.95, 6, 1); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI / 6); return g; })(),
+  lit: new THREE.RingGeometry(0.8, 0.95, 6, 1).rotateX(-Math.PI / 2),
   site: new THREE.CylinderGeometry(0.15, 0.165, 0.03, 20),
   siteRing: new THREE.TorusGeometry(0.115, 0.014, 6, 24).rotateX(Math.PI / 2),
 };
@@ -28,6 +29,8 @@ const GLOW = {
 
 // ---- the painted map under the tiles: the sea shows through where there is no land -----------------
 const WIDE = 30, TALL = 24;
+// land kind -> its color and its flecks
+const EDGE = { forest: ['#5f8a4a', '#3f6a35'], fields: ['#d9b64c', '#b98f33'], pasture: ['#9dbb58', '#7d9f43'], hills: ['#a9714a', '#7f5236'], desert: ['#dfc188', '#c9a566'], marsh: ['#8fa565', '#5f98a0'] };
 let paper = null;
 function mapMaterial() {
   if (paper) return paper;
@@ -63,6 +66,24 @@ function mapMaterial() {
   };
   land(USA.neighbors, '#cbb98c', ['#d8c89e', '#b8a677', '#c0b184'], 5);
   land(USA.country, '#b9ab6c', ['#a7a45e', '#c9b87c', '#9aa05a'], 9);
+  // the land at the edges that has no tile of its own shows what it would have grown
+  x.save();
+  trace(USA.country);
+  x.clip('evenodd');
+  const rnd = rand(31);
+  for (const [a, b, kind] of USA.edge) {
+    const [color, spot] = EDGE[kind];
+    x.save();
+    x.beginPath();
+    for (let i = 0; i < 6; i++) x.lineTo(a + Math.cos((i * Math.PI) / 3), b + Math.sin((i * Math.PI) / 3));
+    x.closePath();
+    x.fillStyle = color; x.fill();
+    x.clip();
+    x.fillStyle = spot;
+    for (let i = 0; i < 90; i++) { x.globalAlpha = 0.25 + rnd() * 0.35; x.beginPath(); x.ellipse(a + (rnd() - 0.5) * 2, b + (rnd() - 0.5) * 2, 0.04 + rnd() * 0.07, 0.03 + rnd() * 0.05, 0, 0, Math.PI * 2); x.fill(); }
+    x.restore();
+  }
+  x.restore();
   x.strokeStyle = '#6d5a35'; x.lineWidth = 0.022; x.setLineDash([0.09, 0.07]); x.globalAlpha = 0.75;
   for (const line of USA.borders) { x.beginPath(); line.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.stroke(); }
   x.setLineDash([]); x.globalAlpha = 1;
@@ -73,11 +94,11 @@ function mapMaterial() {
     if ('letterSpacing' in x) x.letterSpacing = `${gap}px`;
     x.fillText(text, 0, 0); x.restore();
   };
-  write('CANADA', -2.4, -6.7, 0.62, '#6d5a35', 0.5);
-  write('MEXICO', -2.3, 6.9, 0.5, '#6d5a35', 0.28, 0.35);
-  write('Pacific Ocean', -10.4, 0.8, 0.46, '#d6f0f4', 0.08, -1.45);
-  write('Atlantic Ocean', 9.9, 3.1, 0.46, '#d6f0f4', 0.08, -0.9);
-  write('Gulf of Mexico', 3.0, 6.9, 0.4, '#d6f0f4', 0.06);
+  write('CANADA', -3.4, -6.7, 0.62, '#6d5a35', 0.5);
+  write('MEXICO', -3.2, 6.6, 0.5, '#6d5a35', 0.28, 0.35);
+  write('Pacific Ocean', -11.6, 1.2, 0.46, '#d6f0f4', 0.08, -1.45);
+  write('Atlantic Ocean', 10.6, 3.6, 0.46, '#d6f0f4', 0.08, -0.9);
+  write('Gulf of Mexico', 4.4, 5.7, 0.4, '#d6f0f4', 0.06);
   // it fades into the haze at its own edges
   x.setTransform(1, 0, 0, 1, 0, 0);
   x.globalCompositeOperation = 'destination-out';
@@ -150,7 +171,7 @@ export function buildMap(world, board, fx = null, high = true) {
   const bodies = new Map();
   let smoking = 0;
   for (const h of G.hexes) {
-    const kind = BOARD.KINDS[h.id], n = (seen[kind] = (seen[kind] || 0) + 1), version = (n * 3 + (n >> 2)) % 4, turn = ((n * 5 + (n >> 1)) % 6) * SIXTH;
+    const kind = BOARD.KINDS[h.id], n = (seen[kind] = (seen[kind] || 0) + 1), version = (n * 3 + (n >> 2)) % 4, turn = ((n * 5 + (n >> 1)) % 6) * SIXTH + TILT;
     all.push({ x: h.x, z: h.y, turn, kind });
     const soil = groundMat(kind, version), key = `${kind}${kind === 'desert' ? version : ''}`;
     if (!bodies.has(key)) bodies.set(key, { kind, soil, list: [] });
@@ -173,8 +194,8 @@ export function buildMap(world, board, fx = null, high = true) {
   }
   for (const s of smoke) s.next = Math.random() * 4;
   plants.grow(root).forEach(keep);
-  copies(GEO.frame, [mat('#cdb287'), mat('#ead6ad'), mat('#cdb287')], all.map((a) => ({ x: a.x, y: FRAME_H / 2 - 0.05, z: a.z })), true);
-  copies(GEO.groove, mat('#a8845a'), all.map((a) => ({ x: a.x, y: FRAME_H - 0.05, z: a.z })));
+  copies(GEO.frame, [mat('#cdb287'), mat('#ead6ad'), mat('#cdb287')], all.map((a) => ({ x: a.x, y: FRAME_H / 2 - 0.05, z: a.z, turn: TILT })), true);
+  copies(GEO.groove, mat('#a8845a'), all.map((a) => ({ x: a.x, y: FRAME_H - 0.05, z: a.z, turn: TILT })));
   for (const b of bodies.values()) copies(GEO.slab, [mat(TERRAIN[b.kind].side), b.soil, mat(TERRAIN[b.kind].side)], b.list, true);
 
   // ---- the train tracks: a rail laid on one brings a second for free ----------------------------------
@@ -278,7 +299,8 @@ export function buildMap(world, board, fx = null, high = true) {
         marker.position.copy(edgePos(id, TILE_H + 0.02));
         marker.rotation.y = hit.rotation.y = edgeAngle(id);
       } else {
-        marker.rotation.set(Math.PI / 2, 0, Math.PI / 6);
+        marker.rotation.x = Math.PI / 2;
+        hit.rotation.y = TILT;
         marker.position.copy(hexPos(id, TILE_H + 0.02));
       }
       hit.position.copy(marker.position);

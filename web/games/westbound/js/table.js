@@ -32,7 +32,7 @@
   function create(deps, saved) {
     const T = {
       seats: saved ? saved.seats : SEATS.create(),
-      opts: Object.assign({ goods: 'standard', timer: 0 }, saved && saved.opts),
+      opts: Object.assign({ start: 'first', goods: 'standard', timer: 0 }, saved && saved.opts),
       state: saved ? saved.state : null,
       pending: null,
       seed: saved ? saved.seed : (deps.seed >>> 0) || 1,
@@ -222,7 +222,8 @@
       return true;
     };
     T.setOption = (key, value) => {
-      if (T.state || (key === 'goods' ? !Object.prototype.hasOwnProperty.call(RULES.GOODS, value) : key !== 'timer' || !TIMERS.includes(value))) return false;
+      const may = { start: ['first', 'choose'], goods: Object.keys(RULES.GOODS), timer: TIMERS };
+      if (T.state || !Object.prototype.hasOwnProperty.call(may, key) || !may[key].includes(value)) return false;
       T.opts[key] = value;
       deps.emit({ t: 'seats' });
       return true;
@@ -232,7 +233,7 @@
       // a random first player (from the game's seed, so a saved game replays the same)
       const n = T.seats.list.length;
       SEATS.start(T.seats, deps.first ? deps.first(n) : (Math.imul(T.seed ^ 0x9e3779b9, 2654435761) >>> 0) % n);
-      T.state = RULES.newGame({ seats: n, seed: T.seed, goods: RULES.GOODS[T.opts.goods](n) });
+      T.state = RULES.newGame({ seats: n, seed: T.seed, goods: RULES.GOODS[T.opts.goods](n), first: T.opts.start === 'first' });
       deps.emit({ t: 'start' });
       cpuAt = now() + CPU_STEP;
       changed();
@@ -433,7 +434,7 @@
       const e = entry(b.seat);
       return Object.assign(b, { name: e.name, color: e.color, edge: e.edge, pos: e.pos, online: e.online, cpu: e.cpu, auto: e.auto });
     });
-    T.snapshot = () => JSON.stringify({ v: 1, seats: T.seats, opts: T.opts, state: T.state, seed: T.seed });
+    T.snapshot = () => JSON.stringify({ v: 2, seats: T.seats, opts: T.opts, state: T.state, seed: T.seed });
 
     if (saved) {
       // nobody's phone is connected yet after a reload
@@ -445,7 +446,7 @@
 
   function restore(json, deps) {
     const saved = JSON.parse(json);
-    return saved && saved.v === 1 ? create(deps, saved) : null;
+    return saved && saved.v === 2 ? create(deps, saved) : null;
   }
 
   const TABLE = { create, restore, TIMERS };

@@ -8,6 +8,7 @@ function table(o = {}) {
   let t = 1000;
   const got = {}, events = [];
   const T = TABLE.create({ send: (p, m) => { (got[p] = got[p] || []).push(m); }, emit: (e) => events.push(e), now: () => t, seed: 9, first: () => 0, tv: () => !!o.tv });
+  T.setOption('start', 'choose');
   const last = (p) => got[p][got[p].length - 1];
   const tick = (ms) => { t += ms; T.tick(); };
   // everyone's setup, tapped on the board and confirmed on the phone
@@ -33,6 +34,16 @@ test('two phones and a computer play through the start, and only see their own c
   assert.equal(last(1).view.seat, 0);
   assert.deepEqual(last(1).view.hand, T.state.seats[0].hand);
   assert.ok(!JSON.stringify(last(1).view).includes('"deck"'));
+});
+
+test('the suggested start: straight to the first roll, and only real options are taken', () => {
+  const { T } = table();
+  join(T, 2);
+  assert.ok(!T.setOption('start', 'anywhere') && !T.setOption('constructor', 'x'));
+  assert.ok(T.setOption('start', 'first'));
+  T.start();
+  assert.equal(T.state.phase, 'roll');
+  assert.equal(RULES.unitsOf(T.state, 1).length, 1);
 });
 
 test('moving a train: picked on the phone, its corner tapped, the price shown, then confirmed', () => {

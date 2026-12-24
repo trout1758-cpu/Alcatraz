@@ -7,7 +7,7 @@ It is modeled on the board game *Settlers of America: Trails to Rails*, with its
 ## Rules
 
 - **Goal.** Deliver all your goods: 8 with four players, 10 with two or three. A quick game, picked in the lobby, is 5.
-- **Start.** Each player places a city on one of the eastern spots, in turn order, then backwards, then in turn order again. The third city pays a card from each tile it touches. Then, backwards, each player lays a rail beside one of their cities, and their first train starts there. Everyone has 3 gold. There are always 12 cities at the start; with 2 or 3 players the rest belong to nobody, and anyone can deliver there.
+- **Start.** *Placed for you* (the lobby's default) is the rulebook's suggested start: everyone has three cities, a rail, a train and three cards, and the numbers are in set places. Which of the four sets each player gets is random. With *Choose your own*, each player places a city on one of the eastern spots, in turn order, then backwards, then in turn order again. The third city pays a card from each tile it touches. Then, backwards, each player lays a rail beside one of their cities, and their first train starts there. Everyone has 3 gold. There are always 12 cities at the start; with 2 or 3 players the rest belong to nobody, and anyone can deliver there.
 - **Roll.** Each tile showing the number pays 1 card to each city on it. A roll that pays you nothing gives you 1 gold.
 - **Then trade, build and move**, in any order, as often as you can pay.
 - **Then everyone else builds.** Each other player in order may build and buy cards, but not trade, move, deliver or play cards. Someone who can't pay for anything is passed over, and someone who does nothing for 30 seconds too.
@@ -20,7 +20,7 @@ It is modeled on the board game *Settlers of America: Trails to Rails*, with its
 | Development card | cattle, coal |
 
 - **Settlers** go up to 3 corners on 1 grain. Stopping on an open city spot founds the city, frees 1 more good for you to deliver, and pays the gold shown on the spot.
-- **The numbers move west.** Twelve of the numbers (four each of 9, 10 and 11) are dealt at random. When a city is founded next to a tile with no number, the easternmost of them moves there, and the tile it leaves stops paying.
+- **The numbers move west.** Twelve of the numbers (four each of 9, 10 and 11) are dealt at random (or as the suggested start has them). When a city is founded next to a tile with no number, the easternmost of them moves there, and the tile it leaves stops paying.
 - **Rails** continue your own track or start at one of your cities, one to a side. A rail laid on a side marked with a train track brings the next one beside it for free. When rails first connect two cities, their owners earn 1 gold for each rail on the way.
 - **Trains** start at one of your cities, beside a rail of yours. With both of yours out, pay again to move one to another city. They go up to 3 corners on 1 coal, on anyone's rails. Each train pays 1 gold a turn to every other player whose rails it uses.
 - **Deliveries** happen by themselves: a train that reaches another player's city (or nobody's) leaves a good there if it has one. A city takes one good.
@@ -40,14 +40,16 @@ It is modeled on the board game *Settlers of America: Trails to Rails*, with its
 
 ### What differs from the board game
 
-The rules and cards follow the [official rulebook](https://www.catan.com/sites/default/files/2021-06/catan_soa_rules_eng_180705_0.pdf) (the cards' words are in its picture on page 2), with the variable start from its appendix. The map is our own: its tiles, cities, printed numbers and train tracks are not the board's, so the rulebook's fixed first-game start isn't here.
+The rules and cards follow the [official rulebook](https://www.catan.com/sites/default/files/2021-06/catan_soa_rules_eng_180705_0.pdf) (the cards' words are in its picture on page 2). The map has the original board's layout: its tiles, printed numbers, cities, gold and train tracks were read off the picture of the board on the rulebook's first page, and checked against the back of the box. The art is our own. Five city names in the Rockies and Arizona (Helena, Billings, Pocatello, Casper and Flagstaff) are too small to read for certain in either picture, so those are best readings.
+
+Both of the rulebook's starts are here: the suggested one, and the variable one from its appendix.
 
 This game's own additions:
 
 - two players (the board game is for 3 or 4), and the quick game;
 - deliveries that happen by themselves;
 - trains stand on corners instead of rails, and any number may share one;
-- with two or three players the cities that belong to nobody are placed at random;
+- when players choose their own start, the cities that belong to nobody are placed at random;
 - when the last open spot is taken everyone gets the rest of their goods, and a player with all their goods may bring a second one to a city once every city has one, so a game always ends.
 
 ## The screen
@@ -68,7 +70,7 @@ web/games/westbound/
   js/tablet.js                 connects the referee to the 3D view and the phones
   js/table.js                  the referee: seats, turns, CPUs, timers, reconnects (no DOM)
   js/rules.js, js/cpu.js       the rules and the computer player (no DOM)
-  js/usa.js                    the map: tiles, city spots, coasts and borders. Made by tools/westbound/map.js
+  js/usa.js                    the map: tiles, numbers, city spots, train tracks, coasts and borders. Made by tools/westbound/map.js
   js/board.js                  the map as a graph of tiles, corners and edges, and where the numbers go
   js/railcards.js, css/cards.css   the Development cards' art, words and look
   js/buildart.js               the pictures on the phone's tiles
@@ -83,7 +85,7 @@ web/games/westbound/
   pad/                         the phone page
 ```
 
-- The cities are in `tools/westbound/cities.js` and each tile’s terrain in `js/board.js`. `tools/westbound/map.js` works out the tiles, coasts and state lines from public-domain Natural Earth and Census shapes; its first lines say what it needs.
+- The cities are in `tools/westbound/cities.js`; the tiles, numbers and train tracks are at the top of `tools/westbound/map.js`, which also bends public-domain coasts and state lines (Natural Earth and Census) to fit under them. Its first lines say how to run it. The suggested start is `FIRST` in `js/board.js`.
 - After changing a piece's shape or the player colors, run `node tools/westbound/piece-pictures.js` (needs Playwright).
 - `tools/westbound/sounds.sh` makes the train and wagon sounds (needs ffmpeg).
 

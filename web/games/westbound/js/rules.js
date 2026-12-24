@@ -1,5 +1,5 @@
 // Westbound — the rules, with no drawing and no clocks. state is plain JSON.
-//   newGame({ seats, seed, goods })          a new game's state
+//   newGame({ seats, seed, goods, first })   a new game's state (first: the suggested start)
 //   apply(state, seat, action)               { ok, events } or { ok: false, why }
 //   view(state, seat), badges(state)         what a phone shows, what everyone can see
 //   spots(state, seat, kind)                 where a piece may go
@@ -59,7 +59,7 @@
 
   // ---- a new game ---------------------------------------------------------------------
   function newGame(opts) {
-    const r = BOARD.rng(opts.seed >>> 0), board = BOARD.layout(r);
+    const r = BOARD.rng(opts.seed >>> 0), board = BOARD.layout(r, opts.first);
     const goods = opts.goods || GOODS.standard(opts.seats);
     const deck = BOARD.shuffle(Object.entries(DECK).flatMap(([c, n]) => Array(n).fill(c)), r);
     const s = {
@@ -99,7 +99,25 @@
       turnNo: 0,
       rng: r.state(),
     };
+    if (opts.first) suggested(s);
     return s;
+  }
+
+  // the rulebook's start for the first few games: everyone's pieces are down already, and the sets of
+  // whoever isn't playing are nobody's cities
+  function suggested(s) {
+    rshuffle(s, BOARD.FIRST.sets).forEach((set, k) => {
+      const p = s.seats[k];
+      for (const v of set.cities) s.cities[v] = { seat: p ? k : null, goods: 0 };
+      if (!p) return;
+      p.cities -= FIRST;
+      p.rails--;
+      s.rails[set.rail] = k;
+      s.units.push({ id: s.nextUnit++, seat: k, kind: 'train', at: set.cities[2], left: 0 });
+      move(set.hand, s.bank, p.hand);
+    });
+    link(s);
+    s.phase = 'roll';
   }
 
   // ---- who acts, and where pieces go ------------------------------------------------------
