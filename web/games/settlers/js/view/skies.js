@@ -111,6 +111,7 @@ export function createSkies(world, { sfx, pieces, fine }) {
     lying = toward(lying, kind === 'snow' ? 1 : 0, dt, 30, 45);
     light();
     snowed.value = soft(lying);
+    world.rough = soft(rain); // the sea gets up
     falling.set(soft(rain), soft(snow), fine());
     windows(t);
     sfx.weather(rain, night(hour));
