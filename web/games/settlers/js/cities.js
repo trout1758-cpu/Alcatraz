@@ -173,7 +173,7 @@
         case 'activate': return men(s, seat).filter((v) => !s.men[v].active);
         case 'strengthen': case 'smith': return men(s, seat).filter((v) => nextRank(s, seat, v));
         case 'moveKnight': return men(s, seat).filter((v) => ready(s, s.men[v]) && rides(s, seat, v).length);
-        case 'chase': return !s.landed ? [] : men(s, seat).filter((v) => ready(s, s.men[v]) && G(s).vertices[v].hexes.some((h) => h === s.board.robber || h === s.board.pirate));
+        case 'chase': return !s.landed ? [] : men(s, seat).filter((v) => ready(s, s.men[v]) && G(s).vertices[v].hexes.some((h) => h === s.board.robber || h === s.board.pirate || (s.pirates && core.foePirate(s, seat, h))));
         case 'medicine': return p.pieces.city > 0 ? Object.keys(s.buildings).map(Number).filter((v) => own(s, seat, v) && s.buildings[v].kind === 'settlement') : [];
         case 'merchant': return G(s).hexes.filter((h) => core.RESOURCE_OF[s.board.terrain[h.id]] && !(s.merchant && s.merchant.hex === h.id) && h.vertices.some((v) => own(s, seat, v))).map((h) => h.id);
         case 'inventor': return G(s).hexes.map((h) => h.id).filter((h) => land(s, h) && s.board.tokens[h] && !FIXED_TOKENS.includes(s.board.tokens[h]));
@@ -475,7 +475,7 @@
       s.men[a.v].active = false;
       s.afterRobber = 'main';
       s.phase = 'robber';
-      return [{ t: 'chase', seat, at: a.v }];
+      return [{ t: 'chase', seat, at: a.v }].concat(core.chasePirate(s, seat, a.v));
     };
 
     // ---- progress cards ------------------------------------------------------------------------------------

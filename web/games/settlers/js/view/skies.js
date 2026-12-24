@@ -58,7 +58,7 @@ export function createSkies(world, { sfx, pieces, fine }) {
     ambient.haze.lerp(rain >= snow ? DULL : PALE, grey * 0.65 * lit);
   }
 
-  // ---- windows lit after dark: one glow for each house and city ----------------------------
+  // ---- windows lit after dark: one glow for each house, city and port ----------------------------
   const lamps = [];
   let checked = -1;
   function windows(t) {
@@ -66,7 +66,7 @@ export function createSkies(world, { sfx, pieces, fine }) {
     if (dark <= 0 || !pieces()) { for (const l of lamps) l.visible = false; return; }
     if (t - checked > 0.4) {
       checked = t;
-      const homes = [0, 1, 2, 3, 4, 5].flatMap((k) => pieces().ofSeat(k)).filter((p) => p.kind === 'city' || p.kind === 'settlement');
+      const homes = [0, 1, 2, 3, 4, 5].flatMap((k) => pieces().ofSeat(k)).filter((p) => p.kind === 'city' || p.kind === 'settlement' || p.kind === 'port');
       while (lamps.length < homes.length) {
         const l = lamp('#ff8c26', 1, true);
         l.userData.own = (lamps.length * 0.618) % 1;
@@ -79,8 +79,10 @@ export function createSkies(world, { sfx, pieces, fine }) {
       const p = l.userData.home;
       l.visible = !!p && p.obj.visible && p.obj.children.every((c) => c.visible); // (not while it's being built)
       if (!l.visible) continue;
-      l.position.copy(p.obj.position); l.position.y += 0.12;
-      l.scale.setScalar(p.kind === 'city' ? 0.85 : 0.68);
+      const lantern = p.obj.userData.lantern; // (a port's light is up in its lighthouse)
+      if (lantern) p.obj.localToWorld(l.position.copy(lantern));
+      else { l.position.copy(p.obj.position); l.position.y += 0.12; }
+      l.scale.setScalar(p.kind === 'settlement' ? 0.68 : 0.85);
       const own = l.userData.own;
       l.material.opacity = 0.7 * soft((dark - own * 0.6) / 0.4) * (0.94 + 0.06 * Math.sin(t * (2 + own) + own * 40));
     }

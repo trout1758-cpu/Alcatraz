@@ -25,6 +25,8 @@ const TERRAIN = {
   desert: { top: '#e6a75a', side: '#b77a3e' },
   gold: { top: '#b98a3e', side: '#6a4b2a' },
   lake: { top: '#7fb35a', side: '#5b4630' },
+  spice: { top: '#a7a24a', side: '#6a4b2a' },
+  lair: { top: '#a08d6c', side: '#4d4236' },
 };
 // painted ground for each terrain: a base colour with soft blotches and, for sand, swirling
 // dune streaks. Drawn once per terrain and shared.
@@ -37,6 +39,8 @@ const PAINT = {
   desert: { base: '#eca452', spots: [], n: 0, size: 512, dunes: true },
   lake: { base: '#74a544', spots: ['#82b34e', '#66963a', '#92b95a', '#7ca046'], n: 90, size: 512, grass: true, water: true },
   gold: { base: '#9c7a45', spots: ['#b08a4e', '#8a6a3a', '#c9a45a'], n: 60, size: 512, stream: true },
+  spice: { base: '#a99a4c', spots: ['#c08a48', '#8f9a42', '#b9a758', '#c9925a'], n: 80, size: 512, grass: true, trodden: true },
+  lair: { base: '#a8916b', spots: ['#8c7857', '#b8a37c', '#7a6a50', '#968262'], n: 90, size: 512, beach: true },
 };
 function groundTexture(kind, version) {
   const P = PAINT[kind];
@@ -137,6 +141,29 @@ function groundTexture(kind, version) {
       slab(0.4, 0.5, 1.05, '#555a5d', 0.45);
       slab(0, 0, 1, '#a3a5a2', 0.6);
       slab(0.3, 0.35, 0.86, ['#8f9596', '#9b9d98', '#868c90'][(rnd() * 3) | 0], 0.9);
+    }
+  }
+  if (P.trodden) {
+    // the village green: bare earth worn round the middle, and paths out from it
+    for (let i = 0; i < 260; i++) {
+      const path = i % 3 ? (((i * 5) % 5) / 5) * 6.28 + 0.4 : rnd() * 6.28, r = i % 3 ? 20 + rnd() * 85 : rnd() * 52;
+      x.globalAlpha = 0.16; x.fillStyle = i % 2 ? '#c99a62' : '#b9834e';
+      x.beginPath(); x.ellipse(128 + Math.cos(path) * r + (rnd() - 0.5) * 12, 128 + Math.sin(path) * r + (rnd() - 0.5) * 12, 7 + rnd() * 8, 5 + rnd() * 5, path, 0, Math.PI * 2); x.fill();
+    }
+    for (let i = 0; i < 300; i++) { x.globalAlpha = 0.5; x.fillStyle = i % 2 ? '#8a5c34' : '#e0b981'; x.fillRect(rnd() * 256, rnd() * 256, 0.8, 0.8); }
+  }
+  if (P.beach) {
+    // grey shingle and driftwood: footprints, a burnt patch, wrack along the tideline
+    for (let i = 0; i < 1500; i++) {
+      const px = rnd() * 256, py = rnd() * 256, r = 0.5 + rnd() * 1.3;
+      x.globalAlpha = 0.55; x.fillStyle = ['#6d5f4a', '#cbb48a', '#8f8068', '#5c5244', '#ddc9a0'][i % 5];
+      x.beginPath(); x.ellipse(px, py, r * 1.3, r, rnd() * 3, 0, Math.PI * 2); x.fill();
+    }
+    for (let i = 0; i < 60; i++) { const a = rnd() * 6.28, r = rnd() * 22; x.globalAlpha = 0.05; x.fillStyle = '#1c1712'; x.beginPath(); x.ellipse(128 + Math.cos(a) * r, 128 + Math.sin(a) * r, 6 + rnd() * 14, 5 + rnd() * 9, rnd() * 3, 0, Math.PI * 2); x.fill(); }
+    for (let i = 0; i < 46; i++) {
+      const a = (i / 46) * 6.28, r = 104 + Math.sin(a * 5) * 5;
+      x.globalAlpha = 0.6; x.strokeStyle = i % 2 ? '#4e5a34' : '#6b4f33'; x.lineWidth = 1 + rnd();
+      x.beginPath(); x.moveTo(128 + Math.cos(a) * r, 128 + Math.sin(a) * r); x.quadraticCurveTo(128 + Math.cos(a + 0.05) * (r + 6), 128 + Math.sin(a + 0.05) * (r + 6), 128 + Math.cos(a + 0.11) * r, 128 + Math.sin(a + 0.11) * r); x.stroke();
     }
   }
   if (P.dunes) paintSand(x, P.size, SLAB, version);
@@ -696,6 +723,49 @@ function scenery(kind, rnd, top, movers, smoke, version) {
       add(f, ...at(a, 0.45));
       movers.push({ kind: 'leap', o: f, base: top, high: 0.16, phase: rnd() * 5, turn: rnd() * 6 });
     }
+  } else if (kind === 'spice' || kind === 'lair') {
+    // (nothing in the middle: that is where crews come ashore)
+    const facing = (a) => -a - Math.PI / 2; // its front to the middle
+    const taken = [];
+    const stand = (name, a, r, size, room, turn = facing(a)) => { const x = Math.cos(a) * r, z = Math.sin(a) * r; taken.push([x, z, room]); set(name, x, z, size).rotation.y = turn; };
+    const free = (x, z, room) => inTile(x, z) < 0.71 && taken.every(([tx, tz, q]) => Math.hypot(tx - x, tz - z) > q + room);
+    const strew = (list) => {
+      for (const [name, n, size, room, keep] of list) for (let i = 0; i < n; i++) for (let k = 0; k < 12; k++) {
+        const [x, z] = spot(rnd, 0.42, 0.72);
+        if (!free(x, z, room)) continue;
+        set(name, x, z, size * (0.8 + rnd() * 0.4));
+        if (keep) taken.push([x, z, room]);
+        break;
+      }
+    };
+    if (kind === 'spice') {
+      // a spice village: round houses about a green, the market, baskets of spice, palms
+      const PLAN = [
+        { huts: [[0.5, 0.56], [1.25, 0.55], [2.75, 0.56]], stall: 4.05, post: 5.45 },
+        { huts: [[0.2, 0.56], [2.0, 0.55], [2.75, 0.57], [3.5, 0.55]], stall: 5.0, post: 1.1 },
+        { huts: [[1.0, 0.56], [3.2, 0.56], [4.9, 0.56]], stall: 2.1, post: 4.1 },
+        { huts: [[0.9, 0.57], [1.65, 0.55], [4.3, 0.56], [5.05, 0.55]], stall: 3.0, post: 0.05 },
+      ][version];
+      PLAN.huts.forEach(([a, r], i) => stand('roundHut', a, r, 1.12 + (i % 2) * 0.13, 0.15));
+      stand('spiceStall', PLAN.stall, 0.55, 1.2, 0.17);
+      stand('totem', PLAN.post, 0.53, 1.15, 0.05);
+      for (const d of [-0.42, 0.42]) stand('spiceBaskets', PLAN.stall + d, 0.5, 1, 0.06, rnd() * 6);
+      strew([['palm', 5, 0.95, 0.06, true], ['spiceBaskets', 2, 0.85, 0.06, true], ['bush', 5, 0.9, 0.05, true], ['fern', 7, 0.8, 0.03], ['grassTuft', 46, 1, 0.012]]);
+    } else {
+      // a pirate lair: their stockade and lookout, guns, loot, and a ship they burned
+      const PLAN = [
+        { fort: 1.6, wreck: 3.35, guns: [0.45, 5.55], loot: 4.6 },
+        { fort: 4.4, wreck: 0.4, guns: [3.2, 5.6], loot: 1.7 },
+        { fort: 2.9, wreck: 5.2, guns: [1.75, 0.9], loot: 4.1 },
+        { fort: 5.6, wreck: 2.5, guns: [0.5, 1.2], loot: 3.8 },
+      ][version];
+      stand('stockade', PLAN.fort, 0.545, 1.12, 0.22);
+      stand('wreck', PLAN.wreck, 0.565, 1.1, 0.16, -PLAN.wreck - Math.PI / 2);
+      for (const a of PLAN.guns) stand('cannon', a, 0.56, 1.25, 0.09, facing(a) + Math.PI);
+      stand('treasure', PLAN.loot, 0.5, 1.15, 0.09);
+      strew([['palm', 4, 1.0, 0.06, true], ['boulder', 5, 0.75, 0.05, true], ['cragLow', 2, 0.6, 0.07, true], ['desertGrass', 18, 1, 0.012], ['dryBush', 7, 1.1, 0.025]]);
+      smoke.push(new THREE.Vector3(Math.cos(PLAN.fort) * 0.5, top + 0.1, Math.sin(PLAN.fort) * 0.5));
+    }
   }
   return g;
 }
@@ -830,6 +900,7 @@ export function buildIsland(world, board, fx = null, high = true) {
     line.position.y = SEA_Y + 0.075;
     line.renderOrder = 1;
     tile.add(line);
+    if (kind === 'shoal') shoalTile(tile, h);
     if (kind === 'fog') {
       const bank = fogBank(rand(h.id * 13 + 5), movers);
       bank.position.y = SEA_Y;
@@ -838,6 +909,31 @@ export function buildIsland(world, board, fx = null, high = true) {
     }
     tile.userData = { hex: h.id };
     return tile;
+  }
+
+  // Explorers: a shoal is open water with its number afloat in the middle. Fish circle it while
+  // there is a catch to be had; without one the sign goes dull.
+  const shoals = {};
+  function shoalTile(tile, h) {
+    const face = keep(new THREE.MeshStandardMaterial({ map: keep(fishTexture([board.tokens[h.id]], true)), roughness: 0.8, emissive: '#ffd36b', emissiveIntensity: 0 }));
+    const sign = mesh(keep(new THREE.CylinderGeometry(0.27, 0.27, 0.04, 24)), [mat('#2a7fa3'), face, mat('#2a7fa3')]);
+    sign.position.y = SEA_Y + 0.12;
+    sign.rotation.y = faceAngle + Math.PI / 2;
+    tile.add(sign);
+    tokens.push(sign);
+    faces[h.id] = face;
+    const school = new THREE.Group();
+    for (let i = 0; i < 6; i++) {
+      const f = high ? single('carp') : littleFish('#8fb7c9'), a = (i / 6) * Math.PI * 2;
+      school.add(f);
+      movers.push({ kind: 'school', o: f, at: a, r: 0.45 + (i % 2) * 0.1, y: SEA_Y + 0.05, phase: i * 1.7 });
+    }
+    tile.add(school);
+    shoals[h.id] = { school, face };
+  }
+  // full: hex -> is a catch waiting?
+  function setShoals(full) {
+    for (const [hex, s] of Object.entries(shoals)) { const on = !full || full[hex] !== false; s.school.visible = on; s.face.color.set(on ? '#ffffff' : '#8fa3ab'); }
   }
 
   // Rivers: hex id -> the points its river follows over the tile
@@ -883,7 +979,7 @@ export function buildIsland(world, board, fx = null, high = true) {
     deck.push(k); // more tiles of a kind than ways to turn: go round again
     return (turns[hex] = k * SIXTH);
   }
-  board.terrain.forEach((kind, hex) => { if (kind !== 'sea' && kind !== 'fog') { turnOf(hex, kind); versionOf(hex, kind); } });
+  board.terrain.forEach((kind, hex) => { if (window.BOARD.isLand(kind)) { turnOf(hex, kind); versionOf(hex, kind); } });
   function standing(hex, spot, h) {
     const [a] = turned([spot], -(turns[hex] || 0)), p = hexPos(hex, h);
     p.x += a.x; p.z += a.z;
@@ -1016,7 +1112,7 @@ export function buildIsland(world, board, fx = null, high = true) {
       tokens.push(tok);
       tok.rotation.y = faceAngle + Math.PI / 2;
     }
-    for (let k = before; k < smoke.length; k++) { smoke[k].applyAxisAngle(new THREE.Vector3(0, 1, 0), turn).add(tile.position); smoke[k].next = luck(h.id + 500)() * 4; }
+    for (let k = before; k < smoke.length; k++) { smoke[k].applyAxisAngle(new THREE.Vector3(0, 1, 0), turn).add(tile.position); smoke[k].hex = h.id; smoke[k].next = luck(h.id + 500)() * 4; }
     tiles[h.id] = tile;
     const n = board.tokens[h.id];
     if (n) {
@@ -1033,7 +1129,7 @@ export function buildIsland(world, board, fx = null, high = true) {
 
   function makeTile(h) {
     const kind = board.terrain[h.id];
-    const tile = kind === 'sea' || kind === 'fog' ? waterTile(h, kind) : landTile(h, kind);
+    const tile = window.BOARD.isLand(kind) ? landTile(h, kind) : waterTile(h, kind);
     tiles[h.id] = tile;
     root.add(tile);
     return tile;
@@ -1059,6 +1155,7 @@ export function buildIsland(world, board, fx = null, high = true) {
       while (o) { if (o === old) { inOld = true; break; } o = o.parent; }
       if (inOld) movers.splice(i, 1);
     }
+    for (let i = smoke.length - 1; i >= 0; i--) if (smoke[i].hex === hex) smoke.splice(i, 1);
     const tile = makeTile(h);
     return { tile, fog };
   }
@@ -1070,7 +1167,7 @@ export function buildIsland(world, board, fx = null, high = true) {
 
   // harbors: a round sign in the water whose rim touches the coast between the two corners
   // that can use it; each of those corners is marked with a coloured disc
-  const SIGN_R = 0.33;
+  const SIGN_R = 0.33, signs = [];
   const markGeo = keep(new THREE.CylinderGeometry(0.11, 0.11, 0.02, 16));
   g.harborSpots.forEach((spot, i) => {
     const kind = board.harbors[i];
@@ -1089,6 +1186,7 @@ export function buildIsland(world, board, fx = null, high = true) {
     }
     const dock = new THREE.Group();
     dock.position.copy(toWorld(e.x + nx * (SIGN_R + 0.01), e.y + ny * (SIGN_R + 0.01), -0.02));
+    signs.push({ x: dock.position.x, z: dock.position.z, r: SIGN_R + 0.2 });
     const sign = mesh(keep(new THREE.CylinderGeometry(SIGN_R, SIGN_R, 0.04, 24)), [mat('#5b4026'), keep(new THREE.MeshStandardMaterial({ map: keep(signTexture(kind)), roughness: 0.8 })), mat('#5b4026')]);
     sign.position.set(0, 0.07, 0);
     dock.add(sign);
@@ -1241,6 +1339,13 @@ export function buildIsland(world, board, fx = null, high = true) {
         if (a < 1) { m.o.position.y = m.base - 0.03 + Math.sin(a * Math.PI) * m.high; m.o.rotation.set(0, m.turn, (0.5 - a) * 2); }
         continue;
       }
+      if (m.kind === 'school') {
+        // round and round the sign, now and then breaking the surface
+        const a = m.at + t * 0.45, up = Math.max(0, Math.sin(t * 1.1 + m.phase) - 0.7) * 0.3;
+        m.o.position.set(Math.cos(a) * m.r, m.y + up, Math.sin(a) * m.r);
+        m.o.rotation.set(0, -a - Math.PI / 2, Math.sin(t * 6 + m.phase) * 0.08);
+        continue;
+      }
       if (!high && classicMove(m, t)) continue;
       if (m.kind === 'sway') m.o.rotation.z = Math.sin(t * 1.3 + m.phase) * 0.05;
       else if (m.kind === 'mill') m.o.rotation.z = -m.phase - t * m.speed;
@@ -1328,6 +1433,28 @@ export function buildIsland(world, board, fx = null, high = true) {
     return p;
   }
 
+  // Explorers: where the next caravel lies on a tile, given the others' berths there: the
+  // roomiest of a ring of places, clear of harbor signs, a shoal's number and the pirate
+  function berth(hex, others, pirate) {
+    const mid = hexPos(hex, -0.05), blocks = signs.filter((s) => Math.hypot(s.x - mid.x, s.z - mid.z) < 1.3);
+    if (pirate) blocks.push({ x: mid.x, z: mid.z, r: 0.62 });
+    else if (board.terrain[hex] === 'shoal') blocks.push({ x: mid.x, z: mid.z, r: 0.5 });
+    for (const p of others) blocks.push({ x: p.x, z: p.z, r: 0.46 });
+    let best = mid, least = Infinity;
+    for (const [r, n] of [[0, 1], [0.24, 12], [0.46, 12], [0.6, 12]]) for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + 0.3, x = mid.x + Math.cos(a) * r, z = mid.z + Math.sin(a) * r;
+      const cost = blocks.reduce((c, b) => c + Math.max(0, b.r - Math.hypot(b.x - x, b.z - z)), r * 0.12);
+      if (cost < least - 1e-6) { least = cost; best = new THREE.Vector3(x, mid.y, z); }
+    }
+    return best;
+  }
+  // where the i-th crew stands on a lair or in a village (at most 6, round the middle)
+  function crewPos(hex, i) {
+    const p = hexPos(hex, TILE_H - 0.05), a = Math.PI / 2 + [0, 2, 4, 1, 3, 5][i % 6] * (Math.PI / 3);
+    p.x += Math.cos(a) * 0.21; p.z += Math.sin(a) * 0.21;
+    return p;
+  }
+
   // the way to step off the middle of an edge to stay on dry land (either way, inland)
   function landSide(id) {
     const e = g.edges[id];
@@ -1349,5 +1476,5 @@ export function buildIsland(world, board, fx = null, high = true) {
     return toWorld(e.x + dx * k, e.y + dy * k, h);
   }
 
-  return { root, board, dispose, pulse, swap, tiles, vertexPos, edgePos, hexPos, edgeAngle, shipPos, landSide, raiderPos, robberPos, merchantPos, setGlow, pick, face, reveal, dropFog, get glowing() { return glowing; } };
+  return { root, board, dispose, pulse, swap, tiles, vertexPos, edgePos, hexPos, edgeAngle, shipPos, landSide, raiderPos, robberPos, merchantPos, berth, crewPos, setShoals, setGlow, pick, face, reveal, dropFog, get glowing() { return glowing; } };
 }

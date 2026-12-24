@@ -560,7 +560,7 @@ test('the tablet: knights, walls and cards are tapped on the board, then confirm
   const last = (pad) => sent.filter((x) => x.pad === pad && x.msg.t === 'state').pop().msg;
   while (T.state.phase === 'setup') {
     const p = T.pending;
-    assert.equal(!!last(p.seat + 1).pending.city, T.state.setup.index >= 3);
+    assert.equal(last(p.seat + 1).pending.first === 'city', T.state.setup.index >= 3);
     T.tap('vertex', p.spots[0]);
     T.tap('edge', T.pending.roadSpots[0]);
     T.message(p.seat + 1, { t: 'confirm' });

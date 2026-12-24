@@ -8,6 +8,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { TILE_H, PIECE_Y } from './island.js';
 import { woodMaterial, grained } from './grain.js';
 import { realmShape, isRealm, createVoyage } from './realm.js';
+import { fleetShape, isFleet, createFleet } from './fleet.js';
 
 const roofGeo = (w, d, h) => {
   // a pitched roof: a triangular prism
@@ -100,8 +101,10 @@ const HORN = new THREE.MeshStandardMaterial({ color: '#efe3c8', roughness: 0.7 }
 const GHOST_ROBBER = new THREE.MeshStandardMaterial({ color: '#2b2b30', transparent: true, opacity: 0.45, depthWrite: false });
 
 // returns the group and, for buildings, where the chimney top is (for smoke)
-export function shape(kind, color, ghost) {
+// flown: a pirate under a sail of its owner's colour (Explorers)
+export function shape(kind, color, ghost, flown = false) {
   if (isRealm(kind)) return realmShape(kind, color, ghost);
+  if (isFleet(kind)) return fleetShape(kind, color, ghost);
   if (kind === 'metropolis' || kind === 'chase') {
     // for the phone's pictures: a city with its tower; a knight facing the robber
     const g = new THREE.Group();
@@ -172,11 +175,11 @@ export function shape(kind, color, ghost) {
     // the hull in the player's colour with a cream sail; the pirate all in black, bigger
     const pirate = kind === 'pirate';
     const hull = pirate ? (ghost ? GHOST_ROBBER : PIRATE_HULL) : m;
-    const sailMat = ghost ? m : pirate ? BLACK_SAIL : CANVAS;
+    const sailMat = ghost || (pirate && flown) ? m : pirate ? BLACK_SAIL : CANVAS;
     add(GEO.hull, 0, 0, 0, hull).rotation.y = Math.PI / 2;
     add(GEO.mast, 0, 0.22, 0.01, hull);
     add(GEO.sail, 0, 0.25, 0.035, sailMat);
-    add(GEO.pennant, 0, 0.39, 0.01, pirate ? BLACK_SAIL : m).rotation.y = -Math.PI / 2;
+    add(GEO.pennant, 0, 0.39, 0.01, pirate && !flown ? BLACK_SAIL : m).rotation.y = -Math.PI / 2;
     if (pirate) g.scale.setScalar(2);
   }
   g.userData.chimney = chimney;
@@ -203,7 +206,7 @@ export function createPieces(world, island, fx) {
   root.add(shade);
   let shadeHex = -1, shadeFrom = 0;
 
-  function put(obj, kind, at) {
+  function put(obj, kind, at, seat = null) {
     if (kind === 'road' || kind === 'bridge') { obj.position.copy(island.edgePos(at, PIECE_Y)); obj.rotation.y = island.edgeAngle(at); }
     else if (kind === 'camel') {
       // walks beside the road, if there is one
@@ -218,8 +221,36 @@ export function createPieces(world, island, fx) {
       obj.rotation.y = i ? 0.5 : -0.3;
     }
     else if (kind === 'merchant') { obj.position.copy(merchantPos(at)); }
+    else if (kind === 'caravel') { obj.position.copy(island.berth(at, fleet.boats.filter((b) => b.hex === at && b.berth).map((b) => b.berth), pirateAt.includes(at))); obj.rotation.y = Math.atan2(-obj.position.x, -obj.position.z) + 1.1; }
+    // (a settler or a crew bought: over the caravel it goes aboard)
+    else if (kind === 'settler' || kind === 'crew') {
+      if (typeof at === 'string') { const [hex, i] = at.split('.').map(Number); obj.position.copy(island.crewPos(hex, i)); obj.rotation.y = i * 1.1; } else {
+        const b = fleet.boats.find((x) => x.hex === at && x.seat === seat);
+        obj.position.copy(b ? b.obj.position : island.hexPos(at, 0));
+        obj.position.y = 0.42;
+      }
+    }
     else if (kind === 'ship') { obj.position.copy(island.shipPos(at)); obj.rotation.y = island.edgeAngle(at); }
     else obj.position.copy(island.vertexPos(at, PIECE_Y));
+  }
+
+  // Explorers: the caravels, and who has crews ashore. hex -> [seat, ...]: a place each, kept
+  // for as long as they stay
+  const fleet = createFleet(world, root, island, fx);
+  let pirateAt = [];
+  const camps = {};
+  function wantCrews(state, want) {
+    const now = {};
+    for (const [h, band] of Object.entries(state.lairs || {})) now[h] = Object.entries(band).flatMap(([k, n]) => Array(n).fill(+k));
+    for (const [h, seats] of Object.entries(state.friends || {})) now[h] = seats.slice();
+    for (const h of Object.keys(camps)) if (!now[h]) delete camps[h];
+    for (const [h, list] of Object.entries(now)) {
+      const old = camps[h] || [], left = list.slice();
+      const kept = old.map((k) => { const i = left.indexOf(k); if (i < 0) return null; left.splice(i, 1); return k; });
+      for (const k of left) { const gap = kept.indexOf(null); if (gap < 0) kept.push(k); else kept[gap] = k; }
+      camps[h] = kept;
+      kept.forEach((k, i) => { if (k !== null) want.set(`crew:${h}.${i}:${k}`, { kind: 'crew', at: `${h}.${i}`, seat: k }); });
+    }
   }
 
   // the merchant's tent: in front of the number, clear of the robber beside it
@@ -243,16 +274,23 @@ export function createPieces(world, island, fx) {
     }
   }
 
-  // the pirate (Seafarers): off the board until a 7 sends him somewhere, then he sails over
-  const pirate = shape('pirate', '#222', false);
-  pirate.visible = false;
-  root.add(pirate);
-  const sail = { from: null, to: null, start: 0, dur: 1.6 };
-  // the pirate's tile goes dark too, so he can be seen from high up
-  const pirateShade = new THREE.Mesh(GEO.shade, new THREE.MeshBasicMaterial({ color: '#0a0d14', transparent: true, opacity: 0.3, depthWrite: false }));
-  pirateShade.renderOrder = 1;
-  pirateShade.visible = false;
-  root.add(pirateShade);
+  // the pirates: off the board until a 7 sends one somewhere, then he sails over. Seafarers
+  // has one, all in black (key 'all'); in Explorers every seat has its own, under a sail in
+  // its colour. Their tiles go dark (or that colour) too, so they can be seen from high up.
+  const pirates = new Map(); // key -> { obj, shade, from, to, start, dur }
+  function pirateShip(key, color) {
+    const had = pirates.get(key);
+    if (had && had.color === color) return had;
+    if (had) root.remove(had.obj, had.shade);
+    const obj = shape('pirate', color || '#222', false, !!color);
+    const shade = new THREE.Mesh(GEO.shade, new THREE.MeshBasicMaterial({ color: color || '#0a0d14', transparent: true, opacity: color ? 0.38 : 0.3, depthWrite: false }));
+    shade.renderOrder = 1;
+    obj.visible = shade.visible = false;
+    root.add(obj, shade);
+    const p = { obj, shade, color, from: null, to: null, start: 0, dur: 1.6 };
+    pirates.set(key, p);
+    return p;
+  }
   let sailWait = 0; // a cutscene can ask the next voyage to wait for the camera
   const pirateSpot = (hex) => island.hexPos(hex, -0.07);
 
@@ -280,6 +318,7 @@ export function createPieces(world, island, fx) {
     syncScorch(state);
     for (const [e, seat] of Object.entries(state.ships || {})) want.set(`ship:${e}:${seat}`, { kind: 'ship', at: +e, seat });
     for (const [v, b] of Object.entries(state.buildings)) want.set(`${b.kind}:${v}:${b.seat}`, { kind: b.kind, at: +v, seat: b.seat });
+    if (state.caravels) wantCrews(state, want);
     if (state.men) {
       wantRealm(state, want);
       if (!voyage) voyage = createVoyage(world, root, window.BOARD.graph(state.board.size).reach, fx);
@@ -315,22 +354,26 @@ export function createPieces(world, island, fx) {
       fresh.push(w);
     }
     if (fresh.length) world.wake(1.2);
-    // the pirate
-    const ph = state.board.pirate;
-    if (ph === null || ph === undefined) { pirate.visible = false; sail.to = null; pirateShade.visible = false; }
-    else {
-      const to = pirateSpot(ph);
-      if (instant) { pirate.visible = true; pirate.position.copy(to); sail.to = to; sail.from = null; }
-      else if (!pirate.visible || !sail.to || !sail.to.equals(to)) {
-        // the first time he sails in from beyond the edge of the board
-        const from = pirate.visible && sail.to ? pirate.position.clone() : to.clone().add(new THREE.Vector3(to.x >= 0 ? 4 : -4, 0, 0));
-        pirate.visible = true;
-        if (!sail.from) pirate.position.copy(from);
-        sail.from = from; sail.to = to; sail.start = now + sailWait;
-        sailWait = 0;
-        world.wake(sail.start - now + sail.dur + 0.5);
-      }
+    pirateAt = state.pirates ? Object.values(state.pirates) : [state.board.pirate];
+    if (state.caravels) { fleet.sync(state, colors, instant); island.setShoals(state.shoals); }
+    // the pirates
+    const out = state.pirates || (state.board.pirate === null || state.board.pirate === undefined ? {} : { all: state.board.pirate });
+    for (const [key, p] of pirates) if (!(key in out)) { p.obj.visible = p.shade.visible = false; p.to = p.from = null; }
+    for (const [key, hex] of Object.entries(out)) {
+      const p = pirateShip(key, state.pirates ? colors[key] : null), to = pirateSpot(hex);
+      if (instant) { p.obj.visible = true; p.obj.position.copy(to); p.to = to; p.from = null; continue; }
+      if (p.obj.visible && p.to && p.to.equals(to)) continue;
+      // the first time he sails in from beyond the edge of the board
+      const from = p.obj.visible && p.to ? p.obj.position.clone() : to.clone().add(new THREE.Vector3(to.x >= 0 ? 4 : -4, 0, 0));
+      p.obj.visible = true;
+      if (!p.from) p.obj.position.copy(from);
+      p.from = from; p.to = to; p.start = now + sailWait;
+      sailWait = 0;
+      world.wake(p.start - now + p.dur + 0.5);
     }
+    // (Explorers has no robber)
+    robber.visible = state.board.robber !== null;
+    if (!robber.visible) { hop.to = null; shadeHex = -1; return fresh; }
     const target = island.robberPos(state.board.robber, TILE_H - 0.05);
     if (!hop.to || instant) { robber.position.copy(target); hop.to = target.clone(); hop.from = null; setShade(state.board.robber, true); }
     else if (taken) { hop.from = null; hop.to = target.clone(); }
@@ -347,7 +390,7 @@ export function createPieces(world, island, fx) {
     shadeFrom = instant ? -10 : world.time;
   }
 
-  function showGhost(kind, at, color, slot = 0) {
+  function showGhost(kind, at, color, slot = 0, seat = null) {
     // slots 0-1: the actor's piece (setup: a settlement and its road); 2+: one per seat
     // placing in the building window between turns
     if (!ghosts[slot]) ghosts[slot] = { obj: null, key: '' };
@@ -370,7 +413,7 @@ export function createPieces(world, island, fx) {
       ghost.obj = g;
     } else {
       ghost.obj = shape(kind, color, true);
-      put(ghost.obj, kind, at);
+      put(ghost.obj, kind, at, seat);
     }
     ghost.base = ghost.obj.position.y;
     root.add(ghost.obj);
@@ -392,7 +435,7 @@ export function createPieces(world, island, fx) {
     if (kind === 'robber') to.position.copy(island.robberPos(at, TILE_H - 0.05));
     else if (kind === 'pirate') to.position.copy(pirateSpot(at));
     else if (kind === 'pointer') to.position.copy(at);
-    else put(to, kind, at);
+    else put(to, kind, at, slot);
     let x = helds[slot];
     if (!x) {
       let obj;
@@ -425,6 +468,7 @@ export function createPieces(world, island, fx) {
   const smokeAt = new THREE.Vector3();
   const off = world.onFrame((t, dt) => {
     frameHeld(t, dt);
+    fleet.frame(t, dt);
     if (voyage) voyage.frame(t);
     for (const p of placed.values()) {
       if (p.step) {
@@ -478,22 +522,23 @@ export function createPieces(world, island, fx) {
         setShade(hop.hex, false);
       }
     }
-    // the pirate sails across, then rides the swell
-    if (pirate.visible) {
-      if (sail.from && t >= sail.start) {
-        const a = Math.min(1, (t - sail.start) / sail.dur);
+    // a pirate sails across, then rides the swell
+    for (const { 1: p } of pirates) {
+      if (!p.obj.visible) continue;
+      if (p.from && t >= p.start) {
+        const a = Math.min(1, (t - p.start) / p.dur);
         const e = a < 0.5 ? 2 * a * a : 1 - Math.pow(-2 * a + 2, 2) / 2;
-        pirate.position.lerpVectors(sail.from, sail.to, e);
-        const dx = sail.to.x - sail.from.x, dz = sail.to.z - sail.from.z;
-        if (dx || dz) pirate.rotation.y = Math.atan2(dx, dz) - Math.PI / 2;
-        pirateShade.visible = false;
-        if (a >= 1) { sail.from = null; if (fx) fx.dust(pirate.position, 8, '#ffffff'); }
-      } else if (!sail.from) {
-        pirate.position.y = sail.to.y + Math.sin(t * 1.2) * 0.015;
-        pirateShade.visible = true;
-        pirateShade.position.set(sail.to.x, -0.04, sail.to.z);
+        p.obj.position.lerpVectors(p.from, p.to, e);
+        const dx = p.to.x - p.from.x, dz = p.to.z - p.from.z;
+        if (dx || dz) p.obj.rotation.y = Math.atan2(dx, dz) + Math.PI; // (her bow is at -z)
+        p.shade.visible = false;
+        if (a >= 1) { p.from = null; if (fx) fx.dust(p.obj.position, 8, '#ffffff'); }
+      } else if (!p.from) {
+        p.obj.position.y = p.to.y + Math.sin(t * 1.2) * 0.015;
+        p.shade.visible = true;
+        p.shade.position.set(p.to.x, -0.04, p.to.z);
       }
-      pirate.rotation.z = Math.sin(t * 1.1) * 0.05;
+      p.obj.rotation.z = Math.sin(t * 1.1) * 0.05;
     }
     // the shade fades in on the robber's tile
     shade.material.opacity = 0.28 * Math.min(1, (t - shadeFrom) / 0.5);
@@ -511,12 +556,12 @@ export function createPieces(world, island, fx) {
   function ofSeat(seat) {
     const out = [];
     for (const [k, p] of placed) if (k.endsWith(`:${seat}`)) out.push({ kind: p.kind, obj: p.obj });
-    return out;
+    return out.concat(fleet.ofSeat(seat));
   }
   // the pirate's next voyage waits `wait` seconds (a cutscene's camera gets there first);
   // a voyage already waiting starts at world time t instead
   function pirateWait(wait) { sailWait = wait; }
-  function pirateStart(t) { if (sail.from && world.time < sail.start) { sail.start = t; world.wake(t - world.time + sail.dur + 0.5); } }
+  function pirateStart(t) { for (const { 1: p } of pirates) if (p.from && world.time < p.start) { p.start = t; world.wake(t - world.time + p.dur + 0.5); } }
   // a cutscene takes the robber to a tile itself. Hands back what to call when he lands
   // (true) and when the scene is over (either way: it leaves him standing there)
   function robberTake(hex) {
@@ -532,5 +577,5 @@ export function createPieces(world, island, fx) {
     };
   }
 
-  return { get voyage() { return voyage; }, claim, sync, ghost: showGhost, hold, robber, pirate, pirateWait, pirateStart, dispose, find, ofSeat, robberTake };
+  return { get voyage() { return voyage; }, claim, sync, fleet, ghost: showGhost, hold, robber, pirateWait, pirateStart, dispose, find, ofSeat, robberTake };
 }

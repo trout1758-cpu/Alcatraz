@@ -270,7 +270,7 @@
         b.setAttribute('aria-pressed', t.pay === kind);
         goods.appendChild(b);
       };
-      if (v.expansions.rivers) good('coins', `Pay ${COINS} 🪙`, v.options.coinTrades > 0);
+      if (v.expansions.rivers || v.expansions.explorers) good('coins', `Pay ${COINS} 🪙`, v.options.coinTrades > 0);
       if (v.expansions.fishermen) good('fish', `Pay ${FISH} 🐟`, v.options.fish.includes('bank'));
       if (goods.children.length) box.appendChild(goods);
       box.appendChild(tableBox(t.give, t.get, false, t.pay));

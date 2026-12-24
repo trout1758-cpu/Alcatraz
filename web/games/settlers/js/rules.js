@@ -22,6 +22,7 @@
   'use strict';
   const BOARD = root.BOARD || (typeof require === 'function' ? require('./board.js') : null);
   const CITIES = root.CITIES || (typeof require === 'function' ? require('./cities.js') : null);
+  const EXPLORERS = root.EXPLORERS || (typeof require === 'function' ? require('./explorers.js') : null);
   const G = (s) => BOARD.graph(s.board.size); // the island this game is played on
 
   const RES = ['wood', 'brick', 'wool', 'grain', 'ore'];
@@ -35,6 +36,7 @@
     dev: { wool: 1, grain: 1, ore: 1 },
     ship: { wood: 1, wool: 1 },
     bridge: { wood: 1, brick: 2 },
+    ...EXPLORERS.COST, // port, caravel, settler, crew
   };
   const FIGHT = { wool: 1, ore: 1 }; // what it takes to capture a raider
   const DECK = { knight: 14, victoryPoint: 5, roadBuilding: 2, yearOfPlenty: 2, monopoly: 2 };
@@ -72,6 +74,8 @@
   //   cities    Cities & Knights: commodities, city improvements, knights, the barbarians and
   //             progress cards in place of the development cards. All of it is in cities.js.
   //             The second building of the setup is a city.
+  //   explorers Explorers: ports, caravels and what lies under two wide banks of fog. No robber,
+  //             cities or development cards. All of it is in explorers.js.
   //   friendly  the robber (and pirate) may not go where they would touch another player who
   //             has no more points than everyone starts with (2, or 3 with cities).
   const EXPANSIONS = [
@@ -83,6 +87,7 @@
     { id: 'raids', name: 'Barbarian raids', blurb: 'Raiders land on the coast and stop tiles paying. Capture them for points. 1 more point to win.' },
     { id: 'harbormaster', name: 'Harbormaster', blurb: '2 points for the most harbor buildings. 1 more point to win.' },
     { id: 'cities', name: 'Cities & Knights', blurb: 'Improve cities, raise knights and hold off the barbarians. Progress cards replace dev cards. 3 more points to win.' },
+    { id: 'explorers', name: 'Explorers', blurb: 'Sail settlers and crews into the fog. Raid pirate lairs, bring home fish and spices. 7 more points to win.' },
     { id: 'friendly', name: 'Friendly Robber', blurb: 'The robber leaves players alone until they have more than their starting points.' },
   ];
   const FIVE_SIX = { bank: 24, deck: { knight: 6, roadBuilding: 1, yearOfPlenty: 1, monopoly: 1 } };
@@ -94,8 +99,8 @@
   const CAMELS = 22;
   const RAID = { full: 2, trophies: 3 };
   const HARBOR = { min: 3, points: 2 };
-  // points to win: 10, or 12 at sea, 3 more with Cities & Knights, and 1 more for each expansion that hands out more points
-  const winFor = (ex) => (ex.seafarers ? SEA.win : WIN) + ['caravans', 'raids', 'harbormaster'].filter((x) => ex[x]).length + (ex.cities ? CITIES.POINTS : 0);
+  // points to win: 10, or 12 at sea, 7 more with Explorers, 3 more with Cities & Knights, and 1 more for each expansion that hands out more points
+  const winFor = (ex) => (ex.seafarers ? SEA.win : WIN) + (ex.explorers ? EXPLORERS.WIN - WIN : 0) + ['caravans', 'raids', 'harbormaster'].filter((x) => ex[x]).length + (ex.cities ? CITIES.POINTS : 0);
   // the lobby may pick any number in this range instead
   const GOAL = { min: 5, max: 50 };
 
@@ -123,7 +128,8 @@
     const sea = !!ex.seafarers;
     const r = BOARD.rng(opts.seed >>> 0);
     // expansions stack: Seafarers puts whichever island is played (3-4 or 5-6) out at sea
-    const size = sea ? (big ? 'bigsea' : 'sea') : big ? 'big' : 'base';
+    // (Explorers has a wider sea of its own, with or without Seafarers)
+    const size = ex.explorers ? (big ? 'bigvoyage' : 'voyage') : sea ? (big ? 'bigsea' : 'sea') : big ? 'big' : 'base';
     const layout = BOARD.makeLayout({ layout: opts.layout, tokens: opts.tokens, size }, r);
     const fog = layout.hidden || null;
     delete layout.hidden;
@@ -183,6 +189,7 @@
     };
     s.deck = rshuffle(s, deck);
     if (ex.cities) CK.start(s, big);
+    if (ex.explorers) EX.start(s);
     return s;
   }
 
@@ -203,6 +210,7 @@
   const isSea = (s) => !!(s.expansions && s.expansions.seafarers);
   const shipsOf = (s) => s.ships || {};
   const land = (s, h) => BOARD.isLand(s.board.terrain[h]);
+  const water = (s, h) => BOARD.isWater(s.board.terrain[h]);
   // a road needs land on one side of its edge (always so on the plain islands)
   const roadOk = (s, e) => G(s).edges[e].hexes.some((h) => land(s, h));
   // Rivers: the edges a river runs across take a bridge, nothing else
@@ -210,9 +218,11 @@
   const riverHex = (s, h) => !!s.board.rivers && s.board.rivers.some((r) => r.hexes.includes(h));
   // a ship needs water on one side (the board's outer rim counts as water), and the
   // pirate blocks the six edges round his tile
+  // (Explorers: anybody's pirate but that of whoever's turn it is)
+  const pirateIn = (s, hx) => hx.some((h) => h === s.board.pirate || (on(s, 'explorers') && EX.foeAt(s, s.turn, h)));
   function shipOk(s, e) {
     const hx = G(s).edges[e].hexes;
-    if (s.board.pirate !== null && s.board.pirate !== undefined && hx.includes(s.board.pirate)) return false;
+    if (pirateIn(s, hx)) return false;
     return hx.length < 2 || hx.some((h) => !land(s, h));
   }
   const taken = (s, e) => s.roads[e] !== undefined || shipsOf(s)[e] !== undefined;
@@ -246,11 +256,13 @@
   function spots(s, seat, kind) {
     if (s.phase === 'setup') {
       // Seafarers: everyone starts on the home island
-      if (kind === 'settlement') return G(s).vertices.filter((v) => roomFor(s, v.id) && v.hexes.some((h) => G(s).home[h] && land(s, h))).map((v) => v.id);
+      // (Explorers: the first building is a port, so it goes on the coast)
+      if (kind === 'settlement') return G(s).vertices.filter((v) => roomFor(s, v.id) && v.hexes.some((h) => G(s).home[h] && land(s, h)) && (setupPiece(s) !== 'port' || EX.byWater(s, v.id))).map((v) => v.id);
       if (kind === 'road') return s.setup.last === null ? [] : setupRoads(s, s.setup.last);
       return [];
     }
     if (kind in CITIES.TAP) return CK.where(s, seat, kind);
+    if (kind in EXPLORERS.TAP) return EX.where(s, seat, kind);
     if (kind === 'camel') return camelSpots(s);
     if (kind === 'fight') return fightSpots(s, seat);
     if (kind === 'road' || kind === 'bridge') {
@@ -274,6 +286,13 @@
   function setupSeat(s) {
     const n = s.seats.length, i = s.setup.index;
     return i < n ? i : 2 * n - 1 - i;
+  }
+
+  // what goes down now: a settlement, or the port Explorers starts with, or the city Cities &
+  // Knights has for the second one
+  function setupPiece(s) {
+    if (s.setup.index < s.seats.length) return on(s, 'explorers') ? 'port' : 'settlement';
+    return on(s, 'cities') ? 'city' : 'settlement';
   }
 
   function nextSetup(s) {
@@ -301,8 +320,7 @@
     if (s.phase !== 'setup' || s.setup.step !== 'settlement') return 'Not time to place a settlement';
     if (seat !== setupSeat(s)) return 'Not your turn';
     if (!spots(s, seat, 'settlement').includes(a.v)) return "A settlement can't go there";
-    // with Cities & Knights the second building is a city
-    const piece = on(s, 'cities') && s.setup.index >= s.seats.length ? 'city' : 'settlement';
+    const piece = setupPiece(s);
     s.buildings[a.v] = { seat, kind: piece };
     s.seats[seat].pieces[piece]--;
     const gains = hand0();
@@ -314,7 +332,7 @@
     }
     s.setup.step = 'road';
     s.setup.last = a.v;
-    return [{ t: 'build', seat, piece, at: a.v, setup: true }, { t: 'gains', gains: { [seat]: gains } }].concat(earnCoins(s, seat, 'settlement', a.v));
+    return [{ t: 'build', seat, piece, at: a.v, setup: true }, { t: 'gains', gains: { [seat]: gains } }].concat(piece === 'port' ? EX.firstPort(s, seat, a.v) : [], earnCoins(s, seat, 'settlement', a.v), on(s, 'explorers') ? harborsChanged(s) : []);
   };
 
   H.placeRoad = (s, seat, a) => {
@@ -336,7 +354,7 @@
   const builder = (s, seat) => s.phase === 'special' && !!s.special && s.special.open.includes(seat);
   // what may be built in the window: no roads, ships or bridges, which could cut
   // off someone's path out of turn
-  const WINDOW = ['settlement', 'city'];
+  const WINDOW = ['settlement', 'city', 'port'];
   // who acts now: the setup player or whoever's turn it is. In the building window
   // several people act at once, so nobody does (null) until one of them has a camel to
   // place for what they built.
@@ -429,8 +447,8 @@
       }
       startGold(s, 'main');
       const caught = landFish(s, sum);
-      if (caught) { ev.fish = caught.fish; if (caught.boot !== null) return [ev, { t: 'boot', to: caught.boot, from: null }]; }
-      return [ev];
+      if (caught) ev.fish = caught.fish;
+      return [ev].concat(caught && caught.boot !== null ? [{ t: 'boot', to: caught.boot, from: null }] : [], EX.rolled(s, sum, ev));
     }
     s.owed = {};
     s.seats.forEach((p, k) => { if (!p.removed && count(p.hand) > CK.limit(s, k)) s.owed[k] = Math.floor(count(p.hand) / 2); });
@@ -501,16 +519,17 @@
     if (land(s, hex)) {
       for (const v of G(s).hexes[hex].vertices) { const b = buildingAt(s, v); if (b) add(b.seat); }
     } else {
-      for (const e of G(s).hexes[hex].edges) if (shipsOf(s)[e] !== undefined) add(shipsOf(s)[e]);
+      beside(s, hex).forEach(add);
     }
     return out.sort((x, y) => x - y);
   }
 
-  // where the robber may go: any other land tile; with Seafarers the pirate may go to any
+  // where the robber may go (with Explorers there are only the pirates, and the seat moves its own): any other land tile; with Seafarers the pirate may go to any
   // other sea tile instead (never under the fog)
   function robberSpots(s) {
     const all = G(s).hexes.map((h) => h.id).filter((h) => {
       const t = s.board.terrain[h];
+      if (on(s, 'explorers')) return BOARD.isWater(t) && EX.pirateAt(s, h) === null;
       if (t === 'sea') return isSea(s) && !s.bishop && h !== s.board.pirate;
       return BOARD.isLand(t) && h !== s.board.robber;
     });
@@ -519,11 +538,11 @@
     return kind.length ? kind : all;
   }
   // Friendly Robber: a player still on their starting points
-  const sheltered = (s, seat) => score(s, seat) <= (on(s, 'cities') ? 3 : 2);
-  // whose buildings (ships, at sea) touch a tile
+  const sheltered = (s, seat) => score(s, seat) <= 2 + (on(s, 'cities') ? 1 : 0) + (on(s, 'explorers') ? 1 : 0);
+  // whose buildings touch a tile; at sea, whose ships are round it, caravels on it or ports beside it
   function beside(s, h) {
     const own = land(s, h) ? G(s).hexes[h].vertices.map((v) => buildingAt(s, v)).filter(Boolean).map((b) => b.seat)
-      : G(s).hexes[h].edges.map((e) => shipsOf(s)[e]).filter((k) => k !== undefined);
+      : G(s).hexes[h].edges.map((e) => shipsOf(s)[e]).filter((k) => k !== undefined).concat((s.caravels || []).filter((c) => c.hex === h).map((c) => c.seat), s.seats.map((p, k) => k).filter((k) => on(s, 'explorers') && EX.quay(s, k, h)));
     return [...new Set(own)];
   }
 
@@ -533,14 +552,11 @@
     if (!Number.isInteger(a.hex) || a.hex < 0 || a.hex >= G(s).hexes.length) return 'No such hex';
     if (!robberSpots(s).includes(a.hex)) return a.hex === s.board.robber || a.hex === s.board.pirate ? 'The robber has to move to a different hex' : "The robber can't go there";
     const pirate = !land(s, a.hex);
-    if (pirate) s.board.pirate = a.hex; else s.board.robber = a.hex;
+    if (on(s, 'explorers')) s.pirates[seat] = a.hex; else if (pirate) s.board.pirate = a.hex; else s.board.robber = a.hex;
     s.robbed = s.robbed || {};
-    const hit = pirate
-      ? G(s).hexes[a.hex].edges.map((e) => shipsOf(s)[e]).filter((k) => k !== undefined && k !== seat)
-      : G(s).hexes[a.hex].vertices.map((v) => buildingAt(s, v)).filter((b) => b && b.seat !== seat).map((b) => b.seat);
-    for (const k of new Set(hit)) s.robbed[k] = (s.robbed[k] || 0) + 1;
+    for (const k of beside(s, a.hex)) if (k !== seat) s.robbed[k] = (s.robbed[k] || 0) + 1;
     s.victims = victimsAt(s, a.hex, seat);
-    const out = [{ t: pirate ? 'pirate' : 'robber', hex: a.hex }];
+    const out = [{ t: pirate ? 'pirate' : 'robber', seat, hex: a.hex }];
     if (s.bishop) {
       // the Bishop takes a card from everyone there at once
       s.bishop = false;
@@ -591,18 +607,22 @@
     if (!spots(s, seat, a.piece).includes(a.at)) return `A ${a.piece} can't go there`;
     if (!free) move(COST[a.piece], p.hand, s.bank);
     p.pieces[a.piece]--;
+    let extra = [];
     if (a.piece === 'road') s.roads[a.at] = seat;
     else if (a.piece === 'bridge') { s.roads[a.at] = seat; s.bridges[a.at] = seat; }
     else if (a.piece === 'ship') { s.ships[a.at] = seat; s.newShips.push(a.at); }
+    else if (a.piece === 'port') { s.buildings[a.at].kind = 'port'; p.pieces.settlement++; }
+    else if (a.piece in EXPLORERS.TAP) extra = EX.buy(s, seat, a.piece, a.at);
     else if (a.piece === 'settlement') s.buildings[a.at] = { seat, kind: 'settlement' };
     else { s.buildings[a.at].kind = 'city'; p.pieces.settlement++; }
-    const events = [{ t: 'build', seat, piece: a.piece, at: a.at }];
+    if (a.piece === 'port') extra = EX.dockAll(s, seat);
+    const events = [{ t: 'build', seat, piece: a.piece, at: a.at }].concat(extra);
     if (a.piece === 'settlement') events.push(...newIsland(s, seat, a.at));
     if (track(a.piece)) events.push(...discover(s, seat, a.at));
     if (free) freeRoadPlaced(s, seat);
     events.push(...roadsChanged(s));
     events.push(...earnCoins(s, seat, a.piece, a.at));
-    if (!track(a.piece)) events.push(...cityBuilt(s));
+    if (['settlement', 'city', 'port'].includes(a.piece)) events.push(...cityBuilt(s));
     // gold found under the fog is picked first, then back to whatever comes next
     startGold(s, s.phase);
     return events;
@@ -619,18 +639,20 @@
   // a road or ship touching a fog tile turns it over. Land pays its finder one card of
   // its resource (gold: one of their choice); open sea pays nothing.
   function discover(s, seat, e) {
-    if (!isSea(s) || !s.fog) return [];
+    return !s.fog ? [] : G(s).edges[e].hexes.filter((h) => s.board.terrain[h] === 'fog').flatMap((h) => reveal(s, seat, h));
+  }
+  function reveal(s, seat, h) {
     const out = [];
-    for (const h of G(s).edges[e].hexes) {
-      if (s.board.terrain[h] !== 'fog') continue;
-      const t = s.fog.terrain.pop() || 'sea';
+    {
+      const t = (s.fog.at ? s.fog.at[h] : s.fog.terrain.pop()) || 'sea';
       s.board.terrain[h] = t;
-      const token = BOARD.isLand(t) && t !== 'desert' ? s.fog.tokens.pop() || 0 : 0;
+      const token = BOARD.numbered(t) ? s.fog.tokens.pop() || 0 : 0;
       s.board.tokens[h] = token;
       const ev = { t: 'discover', seat, hex: h, terrain: t, token, gains: null, gold: 0 };
       const res = BOARD.RESOURCE_OF[t];
       if (res && s.bank[res] > 0) { s.bank[res]--; s.seats[seat].hand[res]++; ev.gains = { [res]: 1 }; }
       if (t === 'gold' && goldLeft(s) > 0) { s.gold[seat] = (s.gold[seat] || 0) + 1; ev.gold = 1; }
+      if (s.fog.at) { delete s.fog.at[h]; EX.found(s, h); }
       out.push(ev);
     }
     return out;
@@ -662,7 +684,7 @@
   // its ends is open: no building of its owner there and no other ship of theirs
   function movable(s, seat, e) {
     if (shipsOf(s)[e] !== seat || s.newShips.includes(e)) return false;
-    if (s.board.pirate !== null && s.board.pirate !== undefined && G(s).edges[e].hexes.includes(s.board.pirate)) return false;
+    if (pirateIn(s, G(s).edges[e].hexes)) return false;
     return G(s).edges[e].v.some((v) => {
       const b = buildingAt(s, v);
       if (b && b.seat === seat) return false;
@@ -719,7 +741,9 @@
     return out;
   }
   // where fish send the robber: a plain desert if there is one, or else the lake
+  // (with Explorers it's everyone else's pirates that go, off the board)
   function robberHome(s) {
+    if (on(s, 'explorers')) return null;
     const d = s.board.terrain.indexOf('desert');
     return d >= 0 ? d : s.board.terrain.indexOf('lake');
   }
@@ -727,7 +751,7 @@
   function fishUses(s, seat) {
     if (!on(s, 'fishermen') || s.phase !== 'main' || s.turn !== seat) return [];
     const can = {
-      robber: s.board.robber !== robberHome(s),
+      robber: on(s, 'explorers') ? Object.keys(s.pirates).some((k) => +k !== seat) : s.board.robber !== robberHome(s),
       steal: s.seats.some((p, k) => k !== seat && !p.removed && count(p.hand) > 0),
       bank: goldLeft(s) > 0,
       road: freeSpots(s, seat),
@@ -746,7 +770,7 @@
     if (!fishUses(s, seat).includes(a.use)) return "That wouldn't do anything now";
     const ev = { t: 'fish', seat, use: a.use, cost };
     const out = [ev];
-    if (a.use === 'robber') { s.board.robber = robberHome(s); ev.hex = s.board.robber; }
+    if (a.use === 'robber') { s.board.robber = robberHome(s); ev.hex = s.board.robber; if (on(s, 'explorers')) for (const k of Object.keys(s.pirates)) if (+k !== seat) delete s.pirates[k]; }
     else if (a.use === 'steal') {
       if (!live(s, a.victim) || a.victim === seat || !count(s.seats[a.victim].hand)) return 'Pick someone with cards';
       const hand = s.seats[a.victim].hand;
@@ -799,7 +823,7 @@
     return s.baron === was ? [] : [{ t: 'baron', seat: s.baron, from: was }];
   }
   H.coinTrade = (s, seat, a) => {
-    if (!on(s, 'rivers')) return 'No coins in this game';
+    if (!on(s, 'rivers') && !on(s, 'explorers')) return 'No coins in this game';
     if (s.phase !== 'main') return 'Roll the dice first';
     if (!isTurn(s, seat)) return 'Not your turn';
     if (!RES.includes(a.get)) return 'Pick a resource';
@@ -876,7 +900,7 @@
   // ---- Harbormaster -----------------------------------------------------------------------
   function harborPoints(s, seat) {
     let n = 0;
-    for (const h of G(s).harborSpots) for (const v of h.vertices) { const b = buildingAt(s, v); if (b && b.seat === seat) n += b.kind === 'city' ? 2 : 1; }
+    for (const h of G(s).harborSpots) for (const v of h.vertices) { const b = buildingAt(s, v); if (b && b.seat === seat) n += b.kind === 'settlement' ? 1 : 2; }
     return n;
   }
   function harborsChanged(s) {
@@ -999,13 +1023,13 @@
     let n = 0;
     for (const [v, b] of Object.entries(s.buildings)) {
       if (b.seat !== seat) continue;
-      n += b.kind === 'city' ? 2 : 1;
+      n += b.kind === 'settlement' ? 1 : 2;
       if (on(s, 'caravans') && onTrail(s, +v)) n += 1;
     }
     if (on(s, 'rivers') && s.baron === seat) n += 1;
     if (on(s, 'raids')) n += Math.floor(s.seats[seat].trophies / RAID.trophies);
     if (on(s, 'harbormaster') && s.harbormaster === seat) n += HARBOR.points;
-    n += CK.points(s, seat);
+    n += CK.points(s, seat) + EX.points(s, seat);
     if (s.longest === seat) n += 2;
     if (s.army === seat) n += 2;
     if (s.seats[seat].islands) n += SEA.bonus * s.seats[seat].islands.length;
@@ -1189,6 +1213,7 @@
     s.shipMoved = false;
     s.coinTrades = 0;
     CK.newTurn(s);
+    EX.newTurn(s);
     s.turn = firstLive(s, (s.turn + 1) % s.seats.length);
     s.phase = 'roll';
     s.turnNo++;
@@ -1284,6 +1309,8 @@
     const wasTurn = s.phase !== 'setup' && !s.special && s.turn === k;
     const wasSetup = s.phase === 'setup' && setupSeat(s) === k;
     const wasBuilding = !!s.special && s.special.open.includes(k);
+    // (whoever built between turns and still has a camel to place takes it along)
+    if (s.phase === 'caravan' && s.special && actor(s) === k) s.phase = s.afterCaravan;
     move(p.hand, p.hand, s.bank);
     p.devs = []; p.newDevs = [];
     p.removed = true;
@@ -1293,6 +1320,7 @@
     for (const o of s.offers) { o.to = o.to.filter((x) => x !== k); delete o.answers[k]; }
     s.victims = s.victims.filter((x) => x !== k);
     CK.leave(s, k);
+    EX.leave(s, k);
     if (s.boot === k) { s.boot = null; s.fishLeft = FISH_BAG; } // back in the water
     const events = [{ t: 'removed', seat: k }].concat(roadsChanged(s), armyChanged(s), baronChanged(s), harborsChanged(s));
     if (wasSetup) nextSetup(s);
@@ -1342,7 +1370,7 @@
         out = H.autoDiscard(s, -1, { seat: k });
       }
       else if (s.phase === 'gold') break; // others still picking their gold
-      else if (s.phase === 'robber') out = H.moveRobber(s, k, { hex: pick(robberSpots(s).filter((h) => land(s, h))) });
+      else if (s.phase === 'robber') out = H.moveRobber(s, k, { hex: pick(robberSpots(s).filter((h) => land(s, h) || on(s, 'explorers'))) });
       else if (s.phase === 'steal') out = H.steal(s, k, { victim: pick(s.victims), pick: rint(s, 20) });
       else if (s.phase === 'roadBuilding') out = H.endRoadBuilding(s, k);
       else out = endOfTurn(s);
@@ -1369,12 +1397,13 @@
       city: 'A city replaces one of your settlements, and you have none left on the board.',
       ship: 'A ship needs an open water edge next to one of your coastal buildings or the end of one of your ships (not beside the pirate).',
       bridge: 'A bridge goes where a river crosses an edge next to one of your roads or buildings.',
+      ...EX.NOSPOT,
     };
     const whyNot = (piece) => {
       if (!mine) return "It's not your turn.";
       if (s.phase === 'roll') return 'Roll the dice first.';
       if (!main && !special) return 'Finish what you are doing first.';
-      if (special && !WINDOW.includes(piece)) return `${piece === 'ship' ? 'Ships' : piece === 'bridge' ? 'Bridges' : 'Roads'} wait for your own turn: between turns only settlements, cities and development cards.`;
+      if (special && !WINDOW.includes(piece)) return `${{ ship: 'Ships', bridge: 'Bridges', caravel: 'Caravels', settler: 'Settlers', crew: 'Crews' }[piece] || 'Roads'} wait for your own turn: between turns only settlements, cities and development cards.`;
       if (!p.pieces[piece]) return `You have no ${piece === 'city' ? 'cities' : piece + 's'} left.`;
       if (!afford(p.hand, COST[piece])) return `You need ${Object.entries(COST[piece]).map(([r, n]) => `${n} ${r}`).join(', ')}.`;
       if (!spots(s, seat, piece).length) return NOSPOT[piece];
@@ -1397,6 +1426,7 @@
       special: special,
       window: s.phase === 'special' && s.special ? s.special.open.slice() : [],
       cities: CK.view(s, seat, main, special),
+      explorers: EX.view(s, seat, main),
       // built something in this window yet? (the phone's button says Done, else Skip)
       builtInWindow: !!(s.special && s.special.built && s.special.built.includes(seat)),
       mine,
@@ -1423,9 +1453,10 @@
           settlement: canBuild('settlement'),
           city: canBuild('city'),
           bridge: canBuild('bridge'),
+          ...Object.assign({}, ...EXPLORERS.BUILD.map((k) => ({ [k]: canBuild(k) }))),
           ship: sea && (canBuild('ship') || (freeRoad && p.pieces.ship > 0 && spots(s, seat, 'ship').length > 0)),
         },
-        buildWhy: { road: whyNot('road'), settlement: whyNot('settlement'), city: whyNot('city'), ship: sea ? whyNot('ship') : '', bridge: on(s, 'rivers') ? whyNot('bridge') : '' },
+        buildWhy: { road: whyNot('road'), settlement: whyNot('settlement'), city: whyNot('city'), ship: sea ? whyNot('ship') : '', bridge: on(s, 'rivers') ? whyNot('bridge') : '', ...(on(s, 'explorers') ? Object.assign({}, ...EXPLORERS.BUILD.map((k) => ({ [k]: whyNot(k) }))) : {}) },
         fish: fishUses(s, seat),
         fishFrom: on(s, 'fishermen') ? s.seats.map((q, k) => ({ seat: k, cards: count(q.hand) })).filter((x) => x.seat !== seat && x.cards && !s.seats[x.seat].removed) : [],
         bootTo: bootTo(s, seat),
@@ -1452,6 +1483,7 @@
       seat: k,
       vp: score(s, k, { hidden: s.phase === 'over' }),
       cities: CK.badge(s, k),
+      explorers: EX.badge(s, k),
       cards: count(p.hand),
       devs: p.devs.length + p.newDevs.length,
       knights: p.knights,
@@ -1460,7 +1492,7 @@
       islands: p.islands ? p.islands.length : 0,
       fish: on(s, 'fishermen') ? p.fish : null,
       boot: on(s, 'fishermen') && s.boot === k,
-      coins: on(s, 'rivers') ? p.coins : null,
+      coins: on(s, 'rivers') || on(s, 'explorers') ? p.coins : null,
       baron: on(s, 'rivers') && s.baron === k,
       trophies: on(s, 'raids') ? p.trophies : null,
       harbormaster: on(s, 'harbormaster') && s.harbormaster === k,
@@ -1470,8 +1502,14 @@
 
   // ---- Cities & Knights (cities.js) works with the helpers above -------------------
   const CK = CITIES.install({
+    foePirate: (s, seat, h) => EX.foeAt(s, seat, h), chasePirate: (s, seat, v) => EX.chase(s, seat, v),
     H, RES, G, on, land, onLand, count, afford, move, rint, rshuffle, clean, cardsOk, isTurn, live, builder, taken, spots, score, settle,
     roadsChanged, harborsChanged, cityBuilt, discover, startGold, freeSpots, randomCards, RESOURCE_OF: BOARD.RESOURCE_OF,
+  });
+
+  // ---- Explorers (explorers.js), the same way ---------------------------------------
+  const EX = EXPLORERS.install({
+    H, G, on, land, water, move, isTurn, afford, roomFor, reveal, startGold, newIsland, cityBuilt, earnCoins, holder, baronChanged, roadsChanged,
   });
 
   // ---- applying an action ---------------------------------------------------------
@@ -1490,7 +1528,7 @@
     return { ok: true, events: out };
   }
 
-  const RULES = { RES, KINDS, CK, CITIES, BANK, WIN, PIECES, COST, DECK, EXPANSIONS, SEA, FISH_COST, FIGHT, COINS, RAID, HARBOR, GOAL, winFor, winAt, newGame, apply, spots, setupSeat, setupRoads, robberSpots, moveSpots, moveTargets, overrun, harborPoints, actor, acting, rates, roadLength, longestPath, score, view, badges };
+  const RULES = { RES, KINDS, CK, CITIES, EX, EXPLORERS, BANK, WIN, PIECES, COST, DECK, EXPANSIONS, SEA, FISH_COST, FIGHT, COINS, RAID, HARBOR, GOAL, winFor, winAt, newGame, apply, spots, setupSeat, setupPiece, setupRoads, robberSpots, moveSpots, moveTargets, overrun, harborPoints, actor, acting, rates, roadLength, longestPath, score, view, badges };
   if (typeof module === 'object' && module.exports) module.exports = RULES;
   else root.RULES = RULES;
 })(this);
