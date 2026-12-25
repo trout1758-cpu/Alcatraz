@@ -53,6 +53,7 @@
       D5:3 | D5:3 | G4:3 | - G4:2 | G4:3 | D5:3 | - G4:2 | G4:3 |`,
   };
 
+  // <pack-only> (still under copyright, so garbageband-app/stage.js leaves it out)
   // ---- Santa Claus Is Coming to Town: verse, verse, bridge, verse --------------------
   // The harmonies answer the bass (bass on 1 and 3, chords on 2 and 4), then everyone
   // lands together on the last line.
@@ -79,6 +80,7 @@
     },
   };
   const once = (p) => { const { v, b, turn } = SC[p]; return v + turn[0] + v + turn[1] + b + v + turn[2]; };
+  // </pack-only>
 
   // ---- more carols, all old enough to belong to everyone ------------------------------
   // Their harmonies come from the chords: [third, fifth] for each, struck when the chord
@@ -205,6 +207,7 @@
         { id: 'fifths', name: 'Harmony 2', inst: 'chime', verse: SN.fifths },
       ],
     },
+    // <pack-only>
     {
       id: 'santa', title: 'Santa Claus Is Coming to Town', bpm: 132, meter: 4, verses: 1, up: 'G5', pickup: 1,
       look: { a: '#1d8a56', b: '#d8342a' },
@@ -215,6 +218,7 @@
         { id: 'bass', name: 'Bass', inst: 'bass', verse: once('bass') },
       ],
     },
+    // </pack-only>
     ...CAROLS,
   ].map((s) => withVerses(s, s.verses));
   SONGS.withVerses = withVerses;

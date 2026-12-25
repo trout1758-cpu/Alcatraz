@@ -19,7 +19,7 @@
     ws: null, urls: [],
     players: [],      // { id, name, num, online, seen, color, bells: [keys] }
     phase: 'lobby',   // lobby, ready (real chimes: everyone finds their lane), play, wait (phones hand in their taps), over, replay
-    opt: { song: GB_SONGS[0].id, parts: ['melody'], bpm: GB_SONGS[0].bpm, verses: GB_SONGS[0].verses, metro: true, real: true, shift: null, seen: 2 },
+    opt: { song: GB_SONGS[0].id, parts: ['melody'], bpm: GB_SONGS[0].bpm, verses: GB_SONGS[0].verses, metro: true, real: !PACK.solo, shift: null, seen: 2 },
     bells: [],        // the chosen parts' bells
     run: null,        // the song being played (see begin)
     result: null, tape: null, kept: false,
@@ -43,7 +43,7 @@
     S.opt.verses = clampVerses(o.verses) || home().verses;
     S.opt.metro = o.metro !== false;
     // (seen: screens from before the chimes had numbers start with Real chimes on)
-    S.opt.real = o.seen === 2 ? o.real === true : true;
+    S.opt.real = o.seen === 2 ? o.real === true : !PACK.solo;
   })();
 
   function song() { // with the number of verses picked
