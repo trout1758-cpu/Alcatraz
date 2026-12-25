@@ -64,6 +64,56 @@
   };
   const verses = (p) => { const { v, b, up, turn } = SC[p]; return up + v + turn[0] + v + turn[1] + b + v + turn[2]; };
 
+  // ---- more carols, all old enough to belong to everyone ------------------------------
+  // Their harmonies come from the chords: [third, fifth] for each, struck when the chord
+  // is named. "C:2 G:2" is a bar of two chords.
+  const CHORDS = { C: ['E4', 'G4'], F: ['A4', 'C5'], G: ['B4', 'D5'], Dm: ['F4', 'A4'], Am: ['C5', 'E4'], D: ['F#4', 'A4'] };
+  const voice = (chords, i) => chords.replace(/[A-G]m?/g, (c) => CHORDS[c][i]);
+  // Played `times` over. A one-beat pickup comes back at the end of the last bar each
+  // time but the final one, so that bar is written a beat short.
+  function carol(id, title, bpm, meter, look, times, tune, chords, pickup = '') {
+    const again = (body, up) => {
+      if (!up) return Array(times).fill(body).join(' ');
+      const [head, last] = [body.slice(0, body.lastIndexOf('|')), body.slice(body.lastIndexOf('|') + 1)];
+      return `${up} | ` + Array.from({ length: times }, (_, i) => `${head} | ${last} ${i < times - 1 ? up : '-'}`).join(' | ');
+    };
+    return {
+      id, title, bpm, meter, look, pickup: pickup ? 1 : 0,
+      parts: [
+        { id: 'melody', name: 'Melody', inst: 'chime', notes: again(tune, pickup) },
+        { id: 'thirds', name: 'Harmony 1', inst: 'chime', notes: again(voice(chords, 0), pickup && '-') },
+        { id: 'fifths', name: 'Harmony 2', inst: 'chime', notes: again(voice(chords, 1), pickup && '-') },
+      ],
+    };
+  }
+  const CAROLS = [
+    carol('nicholas', 'Jolly Old Saint Nicholas', 132, 4, { a: '#c9302a', b: '#f7f1e3' }, 2,
+      `E5 E5 E5 E5 | D5 D5 D5:2 | C5 C5 C5 C5 | E5:4 | A4 A4 A4 A4 | G4 G4 C5:2 | D5 C5 D5 E5 | D5:4 |
+       E5 E5 E5 E5 | D5 D5 D5:2 | C5 C5 C5 C5 | E5:4 | A4 A4 A4 A4 | G4 G4 C5:2 | D5 C5 D5 E5 | C5:4 |`,
+      `C:4 | G:4 | Am:4 | C:4 | F:4 | C:4 | Dm:4 | G:4 | C:4 | G:4 | Am:4 | C:4 | F:4 | C:4 | G:4 | C:4 |`),
+    carol('joy', 'Joy to the World', 120, 4, { a: '#e0a100', b: '#fff0b8' }, 1,
+      `C6:2 B5:1.5 A5:.5 | G5:3 F5 | E5:2 D5:2 | C5:3 G5 | A5:3 A5 | B5:3 B5 | C6:3 C6 | C6 B5 A5 G5 | G5:1.5 F5:.5 E5 C6 | C6 B5 A5 G5 | G5:1.5 F5:.5 E5 E5 |
+       E5 E5 E5 E5:.5 F5:.5 | G5:3 F5:.5 E5:.5 | D5 D5 D5 D5:.5 E5:.5 | F5:3 E5:.5 D5:.5 | C5 C6:2 A5 | G5:1.5 F5:.5 E5 F5 | E5:2 D5:2 | C5:4 |`,
+      `C:4 | C:4 | C:2 G:2 | C:4 | F:4 | G:4 | C:4 | C:4 | C:4 | C:4 | C:4 | C:4 | C:4 | G:4 | G:4 | C:4 | C:4 | C:2 G:2 | C:4 |`),
+    carol('deck', 'Deck the Halls', 144, 4, { a: '#1d8a56', b: '#ffcf5a' }, 2,
+      `G5:1.5 F5:.5 E5 D5 | C5 D5 E5 C5 | D5:.5 E5:.5 F5:.5 D5:.5 E5:1.5 D5:.5 | C5 B4 C5:2 | G5:1.5 F5:.5 E5 D5 | C5 D5 E5 C5 | D5:.5 E5:.5 F5:.5 D5:.5 E5:1.5 D5:.5 | C5 B4 C5:2 |
+       D5:1.5 E5:.5 F5 D5 | E5:1.5 F5:.5 G5 D5 | E5:.5 F#5:.5 G5 A5:.5 B5:.5 C6 | B5 A5 G5:2 | G5:1.5 F5:.5 E5 D5 | C5 D5 E5 C5 | A5:.5 A5:.5 A5:.5 A5:.5 G5:1.5 F5:.5 | E5 D5 C5:2 |`,
+      `C:4 | C:4 | G:2 C:2 | C G C:2 | C:4 | C:4 | G:2 C:2 | C G C:2 | G:4 | C:4 | C:4 | G D G:2 | C:4 | C:4 | F:2 C:2 | C G C:2 |`),
+    carol('wish', 'We Wish You a Merry Christmas', 150, 3, { a: '#b0307a', b: '#ffd9ec' }, 2,
+      `C5 C5:.5 D5:.5 C5:.5 B4:.5 | A4 A4 A4 | D5 D5:.5 E5:.5 D5:.5 C5:.5 | B4 G4 G4 | E5 E5:.5 F5:.5 E5:.5 D5:.5 | C5 A4 G4:.5 G4:.5 | A4 D5 B4 | C5:2 G4 |
+       C5 C5 C5 | B4:2 B4 | C5 B4 A4 | G4:2 D5 | E5 D5 C5 | G5 G4 G4:.5 G4:.5 | A4 D5 B4 | C5:2`,
+      `C:3 | F:3 | D:3 | G:3 | C:3 | Am:3 | Dm:2 G | C:3 | C:3 | G:3 | D:3 | G:3 | C:3 | C:3 | Dm:2 G | C:2`, 'G4'),
+    carol('noel', 'The First Noel', 112, 3, { a: '#3a5fc8', b: '#fff3c4' }, 1,
+      `C5:1.5 D5:.5 E5:.5 F5:.5 | G5:2 A5:.5 B5:.5 | C6 B5 A5 | G5:2 A5:.5 B5:.5 | C6 B5 A5 | G5 A5 B5 | C6 G5 F5 | E5:2 E5:.5 D5:.5 |
+       C5:1.5 D5:.5 E5:.5 F5:.5 | G5:2 A5:.5 B5:.5 | C6 B5 A5 | G5:2 A5:.5 B5:.5 | C6 B5 A5 | G5 A5 B5 | C6 G5 F5 | E5:2 E5:.5 D5:.5 |
+       C5:1.5 D5:.5 E5:.5 F5:.5 | G5:2 C6:.5 B5:.5 | A5:2 A5 | G5:3 | C6 B5 A5 | G5 A5 B5 | C6 G5 F5 | E5:2`,
+      `C:3 | C:3 | F:3 | C:3 | F:3 | G:3 | C:3 | C:3 | C:3 | C:3 | F:3 | C:3 | F:3 | G:3 | C:3 | C:3 | C:3 | C:3 | F:3 | C:3 | Am:3 | G:3 | C:3 | C:2`, 'E5:.5 D5:.5'),
+    carol('wenceslas', 'Good King Wenceslas', 132, 4, { a: '#6a4fb0', b: '#d9d0f5' }, 1,
+      `C5 C5 C5 D5 | C5 C5 G4:2 | A4 G4 A4 B4 | C5:2 C5:2 | C5 C5 C5 D5 | C5 C5 G4:2 | A4 G4 A4 B4 | C5:2 C5:2 |
+       G5 F5 E5 D5 | E5 D5 C5:2 | A4 G4 A4 B4 | C5:2 C5:2 | G4 G4 A4 B4 | C5 C5 D5:2 | G5 F5 E5 D5 | C5:2 F5:2 | C5:4 |`,
+      `C:4 | C:4 | F:2 G:2 | C:4 | C:4 | C:4 | F:2 G:2 | C:4 | C:4 | C:4 | F:2 G:2 | C:4 | C:2 G:2 | C:2 G:2 | C:4 | C:2 F:2 | C:4 |`),
+  ];
+
   const SONGS = [
     {
       id: 'jingle', title: 'Jingle Bells', bpm: 120, meter: 4, pickup: 0,
@@ -93,6 +143,7 @@
         { id: 'bass', name: 'Bass', inst: 'bass', notes: verses('bass') },
       ],
     },
+    ...CAROLS,
   ];
 
   root.GB_SONGS = SONGS;
