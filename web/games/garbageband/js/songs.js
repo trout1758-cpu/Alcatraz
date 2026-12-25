@@ -176,6 +176,10 @@
        G5:3 | G5:1.5 F#5:.5 E5 | D5:2 B4 | G4:1.5 A4:.5 B4 | C5:2 A4 | A4:1.5 G#4:.5 A4 | B4:2 G#4 | E4:3 | G5:3 | G5:1.5 F#5:.5 E5 | D5:2 B4 | G4:1.5 A4:.5 B4 | C5:1.5 B4:.5 A4 | G#4:1.5 F#4:.5 G#4 | A4:3 | A4:2`,
       `Am:3 | Am:3 | G:3 | G:3 | Am:3 | Am:3 | E:3 | E:3 | Am:3 | Am:3 | G:3 | G:3 | Am:3 | E:3 | Am:3 | Am:3 |
        C:3 | C:3 | G:3 | G:3 | Am:3 | Am:3 | E:3 | E:3 | C:3 | C:3 | G:3 | G:3 | Am:3 | E:3 | Am:3 | Am:2`, 'A4'),
+    carol('torch', 'Bring a Torch, Jeannette, Isabella', 168, 3, { a: '#e0701f', b: '#3a2145' }, 1,
+      `G5:2 C5 | C5 B4 C5 | D5 E5 F5 | E5:2 D5 | G5:2 C5 | C5 B4 C5 | D5 E5 D5 | C5:3 | G5:2 G5 | G5 F5 E5 | E5 D5 C5 | C5:2 B4 | A4 B4 C5 |
+       G4:2 G4 | F5:2 F5 | E5:2 D5 | C5:3 | D5:3 | E5 F5 E5 | D5:2 G5 | E5:2 D5 | C5:3 | D5:3 | E5 F5 E5 | D5:2 G5 | C5:3 |`,
+      `C:3 | Am:3 | Dm:3 | C:2 G | C:3 | Am:3 | G:3 | C:3 | C:3 | C:3 | C:3 | Dm:2 G | F:3 | C:3 | F:3 | C:2 G | Am:3 | G:3 | C:3 | G:3 | C:2 G | Am:3 | G:3 | C:3 | G:3 | C:3 |`),
     carol('ode', 'Ode to Joy', 126, 4, { a: '#e05a1f', b: '#ffe9c9' }, 1,
       `E5 E5 F5 G5 | G5 F5 E5 D5 | C5 C5 D5 E5 | E5:1.5 D5:.5 D5:2 | E5 E5 F5 G5 | G5 F5 E5 D5 | C5 C5 D5 E5 | D5:1.5 C5:.5 C5:2 |
        D5 D5 E5 C5 | D5 E5:.5 F5:.5 E5 C5 | D5 E5:.5 F5:.5 E5 D5 | C5 D5 G4:2 | E5 E5 F5 G5 | G5 F5 E5 D5 | C5 C5 D5 E5 | D5:1.5 C5:.5 C5:2 |`,
