@@ -38,6 +38,25 @@ test('a pickup comes before the first beat', () => {
   assert.equal(GB.songBeats(s), 128);
 });
 
+test('real chimes in another key: the same song, every note moved', () => {
+  const s = song('jingle');
+  assert.deepEqual(GB.bells(s, ['melody'], 120, 2).map((b) => b.name), ['D', 'E', 'F♯', 'G', 'A']);
+  assert.deepEqual(GB.strikes(s, ['melody'], 2).map((n) => n.beat), GB.strikes(s, ['melody']).map((n) => n.beat));
+});
+
+test('on the family’s chimes, every note of every song is one they have', () => {
+  const { lo, hi } = GB.CHIMES;
+  assert.equal(hi - lo + 1, 28);
+  for (const s of SONGS) {
+    for (const parts of [all(s), ...all(s).map((p) => [p])]) for (let k = -12; k <= 14; k++) {
+      for (const n of GB.strikes(s, parts, k, GB.CHIMES)) assert.ok(n.midi >= lo && n.midi <= hi && n.inst === 'chime');
+    }
+    // in the song's own chime key nothing but the bass changes octave
+    const parts = all(s).filter((p) => p !== 'bass'), k = GB.chimeKey(s, parts);
+    assert.deepEqual(GB.strikes(s, parts, k, GB.CHIMES), GB.strikes(s, parts, k), s.id);
+  }
+});
+
 test('two parts on the same pitch at the same moment make one strike', () => {
   for (const s of SONGS) {
     const at = GB.strikes(s, all(s)).map((n) => n.beat + n.key);

@@ -27,7 +27,7 @@
     // lanes: [{ who, name, color, bell: 'E', shade, notes: [ms] }], grouped by player
     // o: { title, length (ms), beat (ms), meter }
     setup(lanes, o) {
-      this.o = o;
+      this.o = o;               // o.big: chunkier tiles, to read from across the room
       this.lanes = lanes.map((l) => {
         const base = l.shade === 1 ? mix(l.color, '#ffffff', 0.34) : l.shade === 2 ? mix(l.color, '#000000', 0.22) : mix(l.color, '#ffffff', 0);
         const hex = '#' + base.match(/\d+/g).map((n) => (+n).toString(16).padStart(2, '0')).join('');
@@ -40,7 +40,7 @@
       this.groups = [];
       this.lanes.forEach((l, i) => {
         const g = this.groups[this.groups.length - 1];
-        if (g && g.who === l.who) g.to = i; else this.groups.push({ who: l.who, name: l.name, color: l.color, from: i, to: i, streak: 0 });
+        if (g && g.who === l.who) g.to = i; else this.groups.push({ who: l.who, name: l.name, sub: l.sub, color: l.color, from: i, to: i, streak: 0 });
       });
       this.bits = []; this.words = []; this.banner = null; this.bandStreak = 0;
       this.size();
@@ -203,6 +203,12 @@
       this.words = this.words.filter((w) => w.i !== i);
       this.words.push({ i, text, color, x, y, at: now });
     }
+    // a tile lands by itself (playing along on real chimes)
+    land(i, note, now) {
+      this.mark(i, note, 'hit');
+      this.strike(i, now, 'perfect', 0);
+      this.words = [];
+    }
     mark(i, note, state) { this.lanes[i].state.set(note, state); }
     miss(i, note) { this.mark(i, note, 'miss'); }
     // who: a player's streak grew or ended; big ones get a shout
@@ -258,7 +264,7 @@
     }
 
     tiles(now) {
-      const g = this.g, n = this.lanes.length, size = 0.0085;
+      const g = this.g, n = this.lanes.length, size = this.o.big ? 0.0125 : 0.0085;
       // furthest first, so near tiles cover far ones
       const list = [];
       this.lanes.forEach((l, i) => {
@@ -269,7 +275,7 @@
       const gap = 0.09 / n;
       for (const [t, i, k] of list) {
         const l = this.lanes[i], z = (t - now) / LEAD, missed = l.state.get(k) === 'miss';
-        const s1 = scale(z + size), s2 = scale(z - size), up = this.H * 0.034;
+        const s1 = scale(z + size), s2 = scale(z - size), up = this.H * (this.o.big ? 0.042 : 0.034);
         const ul = this.u(i) + gap, ur = this.u(i + 1) - gap;
         const y1 = this.y(s1) - up * s1, y2 = this.y(s2) - up * s2;
         const xl1 = this.x(ul, s1), xr1 = this.x(ur, s1), xl2 = this.x(ul, s2), xr2 = this.x(ur, s2);
@@ -346,9 +352,10 @@
         const pop = sh !== null && sh < 0.2 ? Math.sin((sh / 0.2) * Math.PI) * 0.12 : 0;
         g.save(); g.translate(x + w / 2, y); g.scale(1 + pop, 1 + pop);
         g.fillStyle = p.color; round(g, -w / 2, -H * 0.027, w, H * 0.054, H * 0.012); g.fill();
-        const px = Math.min(H * 0.034, w / Math.max(4, p.name.length * 0.62));
+        const px = Math.min(H * (this.o.big ? 0.048 : 0.034), w / Math.max(4, p.name.length * 0.62));
         g.fillStyle = INK; g.font = `800 ${px}px ${FONT}`; g.fillText(p.name, 0, px * 0.06, w * 0.94);
         g.restore();
+        if (p.sub) { g.fillStyle = '#fff'; g.font = `600 ${H * 0.024}px ${FONT}`; g.fillText(p.sub, x + w / 2, H * 0.963, w * 1.05); }
         if (p.streak >= 3) {
           const big = sh !== null, q = Math.min(H * (big ? 0.044 : 0.032), w * 0.3);
           g.font = `400 ${q}px ${MARK}`; g.lineWidth = q * 0.2; g.strokeStyle = INK; g.lineJoin = 'round';

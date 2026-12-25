@@ -116,6 +116,9 @@
     $('songs').innerHTML = st.songs.map((s) => `<button class="sw song" role="radio" data-song="${s.id}" aria-checked="${s.id === st.opt.song}">${esc(s.title)}</button>`).join('');
     $('parts').innerHTML = st.parts.map((p) => `<button class="sw" data-part="${p.id}" aria-pressed="${st.opt.parts.includes(p.id)}">${esc(p.name)}</button>`).join('');
     $('bpm-n').textContent = st.opt.bpm;
+    $('real').setAttribute('aria-pressed', String(st.opt.real));
+    $('key').classList.toggle('hidden', !st.opt.real);
+    $('key-n').textContent = st.key;
     $('metro').setAttribute('aria-pressed', String(st.opt.metro));
   }
 
@@ -199,13 +202,13 @@
     S.pads = key;
     $('pads').className = `pads n${st.pads.length}`;
     $('pads').innerHTML = st.pads.length
-      ? st.pads.map((p) => `<div class="pad" role="button" data-key="${p.key}" style="--c:${SHADES[p.shade](st.color)}"><span>${esc(p.bell).replace(/\d+$/, '<sub>$&</sub>')}</span></div>`).join('')
-      : '<p>You’re in for the next song.</p>';
+      ? st.pads.map((p) => `<div class="pad" role="button" data-key="${p.key}" style="--c:${p.color || SHADES[p.shade](st.color)}"><span>${esc(p.bell).replace(/\d+$/, '<sub>$&</sub>')}</span></div>`).join('')
+      : st.real ? '' : '<p>You’re in for the next song.</p>';
   }
 
   $('pads').addEventListener('pointerdown', (e) => {
     const el = e.target.closest('.pad');
-    if (!el) return;
+    if (!el || (S.st && S.st.real)) return; // real chimes: these are just your notes to look at
     SOUND.wake();
     SOUND.ring(el.dataset.key); // first of all, the sound
     // the moment the finger landed, not the moment this code got to run
@@ -280,6 +283,10 @@
   $('faster').addEventListener('click', () => send({ t: 'opt', bpm: S.st.opt.bpm + 4 }));
   $('bpm').addEventListener('click', () => send({ t: 'opt', bpm: 0 }));
   $('metro').addEventListener('click', () => send({ t: 'opt', metro: !S.st.opt.metro }));
+  $('real').addEventListener('click', () => send({ t: 'opt', real: !S.st.opt.real }));
+  $('lower').addEventListener('click', () => send({ t: 'opt', key: -1 }));
+  $('higher').addEventListener('click', () => send({ t: 'opt', key: 1 }));
+  $('key-home').addEventListener('click', () => send({ t: 'opt', key: 0 }));
   $('start').addEventListener('click', () => send({ t: 'start' }));
   $('again').addEventListener('click', () => send({ t: 'again' }));
   $('lobby').addEventListener('click', () => send({ t: 'lobby' }));
