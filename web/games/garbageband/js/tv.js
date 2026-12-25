@@ -212,15 +212,15 @@
   // ---- playing -------------------------------------------------------------------------------
   const road = new Highway($('road'));
   // Real chimes with a lot of them get a second road under the first, so lanes stay wide:
-  // the lower chimes on top, then on from left to right.
+  // the higher chimes on top, the lower ones below.
   const road2 = new Highway($('road2')), ROW = 10;
-  let cut = Infinity; // the first lane on the second road
+  let cut = Infinity; // with two roads, the first lane on the top one
   function layRoads(lanes, look) {
     const two = look.big && lanes.length > ROW;
     cut = two ? Math.ceil(lanes.length / 2) : Infinity;
     $('stage').classList.toggle('two', !!two);
-    road.setup(lanes.slice(0, cut), Object.assign({ rows: two ? 2 : 1 }, look));
-    if (two) road2.setup(lanes.slice(cut), Object.assign({ rows: 2 }, look, { title: '' }));
+    road.setup(two ? lanes.slice(cut) : lanes, Object.assign({ rows: two ? 2 : 1 }, look));
+    if (two) road2.setup(lanes.slice(0, cut), Object.assign({ rows: 2 }, look, { title: '' }));
   }
   function drawRoads(now) { road.draw(now); if (cut < Infinity) road2.draw(now); }
 
@@ -501,7 +501,7 @@
         road.strike(i, now, null, 0);
       }
     }
-    if (r.real) r.lanes.forEach((l, i) => { while (l.next < l.notes.length && l.notes[l.next] <= now) (i < cut ? road.land(i, l.next++, now) : road2.land(i - cut, l.next++, now)); });
+    if (r.real) r.lanes.forEach((l, i) => { while (l.next < l.notes.length && l.notes[l.next] <= now) (cut === Infinity ? road.land(i, l.next++, now) : i < cut ? road2.land(i, l.next++, now) : road.land(i - cut, l.next++, now)); });
     drawRoads(now);
   })();
 
