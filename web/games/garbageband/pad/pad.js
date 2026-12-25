@@ -102,7 +102,7 @@
   function drawLobby(st) {
     $('me-name').textContent = st.name;
     const held = (k) => st.players.filter((p) => p.bells.includes(k)).map((p) => p.color);
-    const cell = (b, colors, cls = '') => `<div class="bell ${cls}" data-key="${b.key}">${BELL.card(b, colors)}</div>`;
+    const cell = (b, colors, cls = '') => `<div class="bell ${cls}" data-key="${b.key}">${BELL.card(b, colors, st.opt.real)}</div>`;
     $('bank').classList.toggle('many', st.bells.length > 10);
     $('bank').innerHTML = st.bells.map((b) => cell(b, held(b.key), st.mine.includes(b.key) ? 'mine' : '')).join('');
     $('bar').innerHTML = [0, 1, 2].map((i) => {
