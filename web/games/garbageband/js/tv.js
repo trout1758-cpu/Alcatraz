@@ -583,6 +583,7 @@
       $('parts').innerHTML = s.parts.map((q) => `<button class="can" data-part="${q.id}"><i></i>${esc(q.name)}</button>`).join('');
       $('songs').classList.toggle('many', GB_SONGS.length > 4);
       $('songs').classList.toggle('lots', GB_SONGS.length > 10);
+      $('songs').classList.toggle('packed', GB_SONGS.length > 15);
       if (had) $('songs').querySelector(`[data-song="${had}"]`).focus();
     }
     for (const b of $('songs').children) b.setAttribute('aria-checked', String(b.dataset.song === o.song));
