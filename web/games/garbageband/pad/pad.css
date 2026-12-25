@@ -68,9 +68,9 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .sw[aria-checked="true"] { background: var(--paper); color: var(--ink); }
 .sw.song { font: 400 18px/1.1 'Permanent Marker', cursive; }
 .tempo { display: flex; background: #0004; border-radius: 10px; min-height: 48px; }
-.tempo button { flex: 1; font-weight: 800; font-size: 24px; min-width: 48px; }
-.tempo #bpm, .tempo #key-home { font-size: 13px; color: var(--dim); display: flex; align-items: baseline; justify-content: center; gap: 9px; padding-top: 9px; }
-.tempo b { font: 400 25px/1 'Permanent Marker', cursive; color: var(--bulb); }
+.tempo button { flex: 1; font-weight: 800; font-size: 24px; min-width: 40px; padding: 0; }
+.tempo #bpm, .tempo #key-home, .tempo #verses { font-size: 13px; color: var(--dim); display: flex; align-items: baseline; justify-content: center; gap: 6px; padding-top: 9px; }
+.tempo b { font: 400 23px/1 'Permanent Marker', cursive; color: var(--bulb); padding-right: 3px; }
 .wait-text { color: var(--dim); text-align: center; margin-top: auto; padding-bottom: 8px; }
 
 /* your own bells are bigger than the bank's */

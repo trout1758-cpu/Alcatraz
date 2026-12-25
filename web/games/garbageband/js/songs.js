@@ -7,10 +7,26 @@
 //
 // When two parts strike the same pitch at the same moment it's one tap, so the
 // parts share bells wherever they can.
+//
+// Notes are written for one verse. song.verses is how many are played unless someone
+// picks another number, and withVerses(song, n) is the same song with n of them.
 (function (root) {
   'use strict';
 
-  // ---- Jingle Bells (the chorus, twice through): five chimes carry the tune ------
+  // The same verse n times, one straight after the other. A one-beat pickup comes back at
+  // the end of the last bar each time but the final one, so that bar is written a beat short.
+  function repeat(verse, up, n) {
+    if (!up) return Array(n).fill(verse).join(' ');
+    const cut = verse.lastIndexOf('|'), head = verse.slice(0, cut), last = verse.slice(cut + 1);
+    return `${up} | ` + Array.from({ length: n }, (_, i) => `${head} | ${last} ${i < n - 1 ? up : '-'}`).join(' | ');
+  }
+  // up: the melody's pickup, if there is one (the other parts rest)
+  const withVerses = (song, n) => Object.assign({}, song, {
+    verses: n,
+    parts: song.parts.map((p) => Object.assign({}, p, { notes: repeat(p.verse, song.up && (p.id === 'melody' ? song.up : '-'), n) })),
+  });
+
+  // ---- Jingle Bells (the chorus, twice through: five chimes carry the tune ------
   const JB = {
     melodyA: 'E5 E5 E5:2 | E5 E5 E5:2 | E5 G5 C5:1.5 D5:.5 | E5:4 | F5 F5 F5:1.5 F5:.5 | F5 E5 E5 E5:.5 E5:.5 |',
     melody1: ' E5 D5 D5 E5 | D5:2 G5:2 |',
@@ -22,7 +38,7 @@
     fifths1: ' A4:2 A4:2 | G4:2 G4:2 |',
     fifths2: ' D5:2 D5:2 | G4:4 |',
   };
-  const twice = (p) => [1, 2].map(() => JB[p + 'A'] + JB[p + '1'] + JB[p + 'A'] + JB[p + '2']).join(' ');
+  const chorus = (p) => JB[p + 'A'] + JB[p + '1'] + JB[p + 'A'] + JB[p + '2'];
 
   // ---- Silent Night ----------------------------------------------------------------
   const SN = {
@@ -44,45 +60,38 @@
     melody: {
       v: `E5:.5 F5:.5 G5 G5 G5 | A5:.5 B5:.5 C6 C6:2 | E5:.5 F5:.5 G5 G5 G5 | A5:.5 G5:.5 F5 F5:2 | E5 G5 C5 E5 | D5:2 F5 B4 | C5:4 |`,
       b: `D6 C6 B5 C6 | A5:2 A5 C6 | D6 C6 B5 C6 | A5:3 D6 | E6 D6 C#6 D6 | B5 B5 B5 B5 | C6 D6 C6 B5:.5 A5:.5 | G5:3 G5 |`,
-      up: 'G5 |', turn: ['-:3 G5 |', '-:3 C6 |', 'C6 -:3 |'],
+      turn: ['-:3 G5 |', '-:3 C6 |', 'C6 -:2'],
     },
     thirds: {
       v: '- E4 - E4 | - A4 - A4 | - E4 - E4 | - A4 - A4 | E4:2 C5:2 | F4:2 B4:2 | E4:2 C5:2 |',
       b: '- E4 - E4 | - A4 - A4 | - E4 - E4 | - A4 - A4 | - F#4 - F#4 | - B4 - B4 | F4:2 F4:2 | B4:2 B4:2 |',
-      up: '- |', turn: ['F4:2 B4:2 |', 'F4:2 B4:2 |', 'E4 -:3 |'],
+      turn: ['F4:2 B4:2 |', 'F4:2 B4:2 |', 'E4 -:2'],
     },
     fifths: {
       v: '- G4 - G4 | - C5 - C5 | - G4 - G4 | - C5 - C5 | G4:2 E4:2 | A4:2 D5:2 | G4:2 E4:2 |',
       b: '- G4 - G4 | - C5 - C5 | - G4 - G4 | - C5 - C5 | - A4 - A4 | - D5 - D5 | A4:2 A4:2 | D5:2 D5:2 |',
-      up: '- |', turn: ['A4:2 D5:2 |', 'A4:2 D5:2 |', 'G4 -:3 |'],
+      turn: ['A4:2 D5:2 |', 'A4:2 D5:2 |', 'G4 -:2'],
     },
     bass: {
       v: 'C3:1.5 C3:.5 G2:2 | F3:1.5 F3:.5 C3:2 | C3:1.5 C3:.5 G2:2 | F3:1.5 F3:.5 C3:2 | C3:2 A2:2 | D3:2 G2:2 | C3:2 A2:2 |',
       b: 'C3:1.5 C3:.5 G2:2 | F3:1.5 F3:.5 C3:2 | C3:1.5 C3:.5 G2:2 | F3:1.5 F3:.5 C3:2 | D3:1.5 D3:.5 A2:2 | G2:1.5 G2:.5 D3:2 | D3:2 A2:2 | G2:2 G2 G2 |',
-      up: '- |', turn: ['D3:2 G2:2 |', 'D3:2 G2:2 |', 'C3 -:3 |'],
+      turn: ['D3:2 G2:2 |', 'D3:2 G2:2 |', 'C3 -:2'],
     },
   };
-  const verses = (p) => { const { v, b, up, turn } = SC[p]; return up + v + turn[0] + v + turn[1] + b + v + turn[2]; };
+  const once = (p) => { const { v, b, turn } = SC[p]; return v + turn[0] + v + turn[1] + b + v + turn[2]; };
 
   // ---- more carols, all old enough to belong to everyone ------------------------------
   // Their harmonies come from the chords: [third, fifth] for each, struck when the chord
   // is named. "C:2 G:2" is a bar of two chords.
   const CHORDS = { C: ['E4', 'G4'], F: ['A4', 'C5'], G: ['B4', 'D5'], Dm: ['F4', 'A4'], Am: ['C5', 'E4'], D: ['F#4', 'A4'], E: ['G#4', 'B4'] };
   const voice = (chords, i) => chords.replace(/[A-G]m?/g, (c) => CHORDS[c][i]);
-  // Played `times` over. A one-beat pickup comes back at the end of the last bar each
-  // time but the final one, so that bar is written a beat short.
-  function carol(id, title, bpm, meter, look, times, tune, chords, pickup = '') {
-    const again = (body, up) => {
-      if (!up) return Array(times).fill(body).join(' ');
-      const [head, last] = [body.slice(0, body.lastIndexOf('|')), body.slice(body.lastIndexOf('|') + 1)];
-      return `${up} | ` + Array.from({ length: times }, (_, i) => `${head} | ${last} ${i < times - 1 ? up : '-'}`).join(' | ');
-    };
+  function carol(id, title, bpm, meter, look, verses, tune, chords, up = '') {
     return {
-      id, title, bpm, meter, look, pickup: pickup ? 1 : 0,
+      id, title, bpm, meter, look, verses, up, pickup: up ? 1 : 0,
       parts: [
-        { id: 'melody', name: 'Melody', inst: 'chime', notes: again(tune, pickup) },
-        { id: 'thirds', name: 'Harmony 1', inst: 'chime', notes: again(voice(chords, 0), pickup && '-') },
-        { id: 'fifths', name: 'Harmony 2', inst: 'chime', notes: again(voice(chords, 1), pickup && '-') },
+        { id: 'melody', name: 'Melody', inst: 'chime', verse: tune },
+        { id: 'thirds', name: 'Harmony 1', inst: 'chime', verse: voice(chords, 0) },
+        { id: 'fifths', name: 'Harmony 2', inst: 'chime', verse: voice(chords, 1) },
       ],
     };
   }
@@ -175,35 +184,36 @@
 
   const SONGS = [
     {
-      id: 'jingle', title: 'Jingle Bells', bpm: 120, meter: 4, pickup: 0,
+      id: 'jingle', title: 'Jingle Bells', bpm: 120, meter: 4, verses: 2, pickup: 0,
       look: { a: '#d8342a', b: '#ffcf5a' },
       parts: [
-        { id: 'melody', name: 'Melody', inst: 'chime', notes: twice('melody') },
-        { id: 'thirds', name: 'Harmony 1', inst: 'chime', notes: twice('thirds') },
-        { id: 'fifths', name: 'Harmony 2', inst: 'chime', notes: twice('fifths') },
+        { id: 'melody', name: 'Melody', inst: 'chime', verse: chorus('melody') },
+        { id: 'thirds', name: 'Harmony 1', inst: 'chime', verse: chorus('thirds') },
+        { id: 'fifths', name: 'Harmony 2', inst: 'chime', verse: chorus('fifths') },
       ],
     },
     {
-      id: 'silent', title: 'Silent Night', bpm: 88, meter: 3, pickup: 0,
+      id: 'silent', title: 'Silent Night', bpm: 88, meter: 3, verses: 1, pickup: 0,
       look: { a: '#2d4fa8', b: '#dfe9ff' },
       parts: [
-        { id: 'melody', name: 'Melody', inst: 'chime', notes: SN.melody },
-        { id: 'thirds', name: 'Harmony 1', inst: 'chime', notes: SN.thirds },
-        { id: 'fifths', name: 'Harmony 2', inst: 'chime', notes: SN.fifths },
+        { id: 'melody', name: 'Melody', inst: 'chime', verse: SN.melody },
+        { id: 'thirds', name: 'Harmony 1', inst: 'chime', verse: SN.thirds },
+        { id: 'fifths', name: 'Harmony 2', inst: 'chime', verse: SN.fifths },
       ],
     },
     {
-      id: 'santa', title: 'Santa Claus Is Coming to Town', bpm: 132, meter: 4, pickup: 1,
+      id: 'santa', title: 'Santa Claus Is Coming to Town', bpm: 132, meter: 4, verses: 1, up: 'G5', pickup: 1,
       look: { a: '#1d8a56', b: '#d8342a' },
       parts: [
-        { id: 'melody', name: 'Melody', inst: 'chime', notes: verses('melody') },
-        { id: 'thirds', name: 'Harmony 1', inst: 'chime', notes: verses('thirds') },
-        { id: 'fifths', name: 'Harmony 2', inst: 'chime', notes: verses('fifths') },
-        { id: 'bass', name: 'Bass', inst: 'bass', notes: verses('bass') },
+        { id: 'melody', name: 'Melody', inst: 'chime', verse: once('melody') },
+        { id: 'thirds', name: 'Harmony 1', inst: 'chime', verse: once('thirds') },
+        { id: 'fifths', name: 'Harmony 2', inst: 'chime', verse: once('fifths') },
+        { id: 'bass', name: 'Bass', inst: 'bass', verse: once('bass') },
       ],
     },
     ...CAROLS,
-  ];
+  ].map((s) => withVerses(s, s.verses));
+  SONGS.withVerses = withVerses;
 
   root.GB_SONGS = SONGS;
   if (typeof module !== 'undefined') module.exports = SONGS;

@@ -118,6 +118,8 @@
     if (pick) $('songs').scrollLeft = pick.offsetLeft - ($('songs').clientWidth - pick.offsetWidth) / 2;
     $('parts').innerHTML = st.parts.map((p) => `<button class="sw" data-part="${p.id}" aria-pressed="${st.opt.parts.includes(p.id)}">${esc(p.name)}</button>`).join('');
     $('bpm-n').textContent = st.opt.bpm;
+    $('verses-n').textContent = st.opt.verses;
+    $('verses-word').textContent = st.opt.verses === 1 ? 'Verse' : 'Verses';
     $('real').setAttribute('aria-pressed', String(st.opt.real));
     $('key').classList.toggle('hidden', !st.opt.real);
     $('key-n').textContent = st.key;
@@ -284,6 +286,9 @@
   $('slower').addEventListener('click', () => send({ t: 'opt', bpm: S.st.opt.bpm - 4 }));
   $('faster').addEventListener('click', () => send({ t: 'opt', bpm: S.st.opt.bpm + 4 }));
   $('bpm').addEventListener('click', () => send({ t: 'opt', bpm: 0 }));
+  $('fewer').addEventListener('click', () => send({ t: 'opt', verses: Math.max(1, S.st.opt.verses - 1) }));
+  $('more').addEventListener('click', () => send({ t: 'opt', verses: S.st.opt.verses + 1 }));
+  $('verses').addEventListener('click', () => send({ t: 'opt', verses: 0 }));
   $('metro').addEventListener('click', () => send({ t: 'opt', metro: !S.st.opt.metro }));
   $('real').addEventListener('click', () => send({ t: 'opt', real: !S.st.opt.real }));
   $('lower').addEventListener('click', () => send({ t: 'opt', key: -1 }));
