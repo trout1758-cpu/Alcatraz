@@ -8,7 +8,6 @@
   const DEEP = 9;           // how strongly things shrink with distance
   const INK = '#24172b';
   const FONT = 'Rubik, system-ui, sans-serif', MARK = "'Permanent Marker', cursive";
-  const scale = (z) => 1 / (1 + Math.max(-0.09, z) * DEEP);
 
   // light and dark versions of a player's color
   function mix(hex, to, k) {
@@ -27,7 +26,13 @@
     // lanes: [{ who, name, color, bell: 'E', shade, notes: [ms] }], grouped by player
     // o: { title, length (ms), beat (ms), meter }
     setup(lanes, o) {
-      this.o = o;               // o.big: chunkier tiles, to read from across the room
+      // o.big: wide lanes seen more from above, with big numbers, to read from across the
+      // room. o.rows: how many of these roads share the screen, one above the other.
+      this.o = o;
+      this.deep = o.big ? 2.5 : DEEP;
+      // a tile's length; shorter where a bell repeats so fast that they'd run together
+      const gaps = lanes.flatMap((l) => l.notes.slice(1).map((t, i) => t - l.notes[i]));
+      this.long = o.big ? Math.min(0.033, (Math.min(...gaps, 1e9) / LEAD) * 0.4) : 0.0085;
       this.lanes = lanes.map((l) => {
         const base = l.shade === 1 ? mix(l.color, '#ffffff', 0.34) : l.shade === 2 ? mix(l.color, '#000000', 0.22) : mix(l.color, '#ffffff', 0);
         const hex = '#' + base.match(/\d+/g).map((n) => (+n).toString(16).padStart(2, '0')).join('');
@@ -53,21 +58,24 @@
       if (this.W === W && this.H === H && this.drawn === this.lanes) return;
       this.W = this.cv.width = this.bg.width = W;
       this.H = this.cv.height = this.bg.height = H;
-      this.hy = H * 0.24;
-      this.ny = H * 0.8;
-      const n = Math.max(1, this.lanes.length);
-      this.hw = Math.min(W * 0.415, n * W * 0.062 + W * 0.03);
+      const n = Math.max(1, this.lanes.length), two = this.o.rows > 1;
+      this.hz = H * (this.o.big ? (two ? 0.15 : 0.2) : 0.24);   // where the ground meets the garage
+      this.ny = H * (this.o.big ? (two ? 0.73 : 0.77) : 0.8);
+      // the point everything shrinks toward: in big mode the road ends well before it
+      this.hy = this.o.big ? (this.hz - this.s(1) * this.ny) / (1 - this.s(1)) : this.hz;
+      this.hw = Math.min(W * 0.415, n * W * (this.o.big ? 0.085 : 0.062) + W * 0.03);
       this.drawn = this.lanes;
       this.paint();
     }
 
+    s(z) { return 1 / (1 + Math.max(-0.09, z) * this.deep); }   // how big things look at depth z
     y(s) { return this.hy + (this.ny - this.hy) * s; }
     x(u, s) { return this.W / 2 + u * this.hw * s; }       // u: -1 left edge of the road, 1 right edge
     u(i) { return -1 + (2 * i) / Math.max(1, this.lanes.length); }
 
     // ---- what never moves: sky, wall, garage, road --------------------------------------
     paint() {
-      const g = this.bg.getContext('2d'), { W, H, hy } = this;
+      const g = this.bg.getContext('2d'), { W, H, hz: hy } = this;
       const sky = g.createLinearGradient(0, 0, 0, hy);
       sky.addColorStop(0, '#120b24'); sky.addColorStop(1, '#3b2150');
       g.fillStyle = sky; g.fillRect(0, 0, W, H);
@@ -87,12 +95,12 @@
       li.addColorStop(0, '#ffc35acc'); li.addColorStop(0.18, '#ffb04a55'); li.addColorStop(1, '#ffb04a00');
       g.fillStyle = li; g.fillRect(0, 0, W, H);
       this.roadBed(g);
-      this.junk(g);
+      if (!this.o.big) this.junk(g);
     }
 
     // brick walls running away down both sides of the alley
     walls(g, rnd) {
-      const { W, hy } = this;
+      const { W, hz: hy } = this;
       const at = (side, s, up) => [W / 2 + side * (W * 0.1 + W * 0.62 * s), hy + (this.ny - hy) * s * 0.9 - up * s * this.H * 0.9];
       for (const side of [-1, 1]) {
         g.beginPath();
@@ -121,7 +129,7 @@
     }
 
     garage(g) {
-      const { W, H, hy } = this, w = W * 0.085, h = H * 0.13;
+      const { W, H, hz: hy } = this, w = Math.max(W * 0.085, this.o.big ? this.hw * this.s(1) * 1.1 : 0), h = H * 0.13;
       g.fillStyle = '#2b1838'; g.fillRect(W / 2 - w * 1.5, hy - h * 1.55, w * 3, h * 1.55 + H * 0.02);
       g.fillStyle = '#1d1029'; g.beginPath(); g.moveTo(W / 2 - w * 1.75, hy - h * 1.5); g.lineTo(W / 2, hy - h * 2.2); g.lineTo(W / 2 + w * 1.75, hy - h * 1.5); g.fill();
       const l = g.createLinearGradient(0, hy - h, 0, hy);
@@ -132,7 +140,7 @@
     }
 
     roadBed(g) {
-      const { H } = this, far = scale(1), near = 1.36;
+      const { H } = this, far = this.s(1), near = 1.36;
       const quad = (u1, u2, s1, s2) => { g.beginPath(); g.moveTo(this.x(u1, s1), this.y(s1)); g.lineTo(this.x(u2, s1), this.y(s1)); g.lineTo(this.x(u2, s2), this.y(s2)); g.lineTo(this.x(u1, s2), this.y(s2)); g.closePath(); };
       // a slab of old plywood with a front edge, so the road looks like a thing
       quad(-1.05, 1.05, far, near); g.fillStyle = '#0d0716'; g.fill();
@@ -230,7 +238,7 @@
       // the beat, as lines across the road; a brighter one starts each bar
       const b0 = Math.ceil((now - 200) / o.beat), b1 = Math.floor((now + LEAD) / o.beat);
       for (let b = b1; b >= b0; b--) {
-        const s = scale((b * o.beat - now) / LEAD), bar = ((b % o.meter) + o.meter) % o.meter === 0;
+        const s = this.s((b * o.beat - now) / LEAD), bar = ((b % o.meter) + o.meter) % o.meter === 0;
         g.globalAlpha = Math.min(1, 1.3 - (b * o.beat - now) / LEAD) * (bar ? 0.55 : 0.2);
         g.fillStyle = '#fff';
         const h = Math.max(1, (bar ? 0.006 : 0.003) * H * s);
@@ -243,12 +251,14 @@
       this.names(now);
       this.top(now);
       if (o.signs !== null && o.signs !== undefined && now < o.signs + 500) this.signs(now);
-      if (now < 0) this.count(now);
+      // counting in, at the start or (o.from: the beat to come back in on) after a pause
+      const from = (o.from || 0) * o.beat;
+      if (now < from) this.count(now - from);
     }
 
     // before the first tiles: a big sign standing on every lane, so people find theirs
     signs(now) {
-      const g = this.g, H = this.H, s = 0.92, w = Math.min((this.hw * 2 * s / this.lanes.length) * 0.9, H * 0.24), h = Math.min(w * 1.2, H * 0.26);
+      const g = this.g, H = this.H, s = 0.92, w = Math.min((this.hw * 2 * s / this.lanes.length) * 0.9, H * 0.36), h = Math.min(w * 1.2, H * 0.34);
       const gone = Math.max(0, (now - this.o.signs) / 500), y = this.y(s) - H * 0.012;
       g.globalAlpha = 1 - gone; g.textAlign = 'center'; g.textBaseline = 'middle';
       this.lanes.forEach((l, i) => {
@@ -280,7 +290,7 @@
     }
 
     tiles(now) {
-      const g = this.g, n = this.lanes.length, size = this.o.big ? 0.0125 : 0.0085;
+      const g = this.g, n = this.lanes.length, size = this.long;
       // furthest first, so near tiles cover far ones
       const list = [];
       this.lanes.forEach((l, i) => {
@@ -291,7 +301,7 @@
       const gap = 0.09 / n;
       for (const [t, i, k] of list) {
         const l = this.lanes[i], z = (t - now) / LEAD, missed = l.state.get(k) === 'miss';
-        const s1 = scale(z + size), s2 = scale(z - size), up = this.H * (this.o.big ? 0.042 : 0.034);
+        const s1 = this.s(z + size), s2 = this.s(z - size), up = this.H * (this.o.big ? 0.05 : 0.034);
         const ul = this.u(i) + gap, ur = this.u(i + 1) - gap;
         const y1 = this.y(s1) - up * s1, y2 = this.y(s2) - up * s2;
         const xl1 = this.x(ul, s1), xr1 = this.x(ur, s1), xl2 = this.x(ul, s2), xr2 = this.x(ur, s2);
@@ -361,22 +371,23 @@
     names(now) {
       const g = this.g, n = this.lanes.length, H = this.H, laneW = (this.hw * 2) / n;
       g.textAlign = 'center'; g.textBaseline = 'middle';
-      const y = H * 0.905;
+      const big = this.o.big, two = this.o.rows > 1;
+      const y = H * (big ? 0.91 : 0.905), hh = H * (big ? (two ? 0.15 : 0.11) : 0.054);
       for (const p of this.groups) {
         const x1 = this.x(this.u(p.from), 1.18), x2 = this.x(this.u(p.to + 1), 1.18), w = x2 - x1 - W4(this.W), x = x1 + W4(this.W) / 2;
         const sh = p.shout && now >= p.shout.at && now - p.shout.at < 1500 ? (now - p.shout.at) / 1500 : null;
         const pop = sh !== null && sh < 0.2 ? Math.sin((sh / 0.2) * Math.PI) * 0.12 : 0;
         g.save(); g.translate(x + w / 2, y); g.scale(1 + pop, 1 + pop);
-        g.fillStyle = p.color; round(g, -w / 2, -H * 0.027, w, H * 0.054, H * 0.012); g.fill();
-        const px = Math.min(H * (this.o.big ? 0.048 : 0.034), w / Math.max(4, p.name.length * 0.62));
+        g.fillStyle = p.color; round(g, -w / 2, -hh / 2, w, hh, H * 0.012); g.fill();
+        const px = Math.min(big ? hh * 0.9 : H * 0.034, w / Math.max(big ? 1.3 : 4, p.name.length * 0.62));
         g.fillStyle = INK; g.font = `800 ${px}px ${FONT}`; g.fillText(p.name, 0, px * 0.06, w * 0.94);
         g.restore();
-        if (p.sub) { g.fillStyle = '#fff'; g.font = `600 ${H * 0.024}px ${FONT}`; g.fillText(p.sub, x + w / 2, H * 0.963, w * 1.05); }
+        if (p.sub) { g.fillStyle = '#fff'; g.font = `600 ${H * 0.024}px ${FONT}`; g.fillText(p.sub, x + w / 2, H * 0.985, w * 1.05); }
         if (p.streak >= 3) {
-          const big = sh !== null, q = Math.min(H * (big ? 0.044 : 0.032), w * 0.3);
+          const loud = sh !== null, q = Math.min(H * (loud ? 0.044 : 0.032), w * 0.3);
           g.font = `400 ${q}px ${MARK}`; g.lineWidth = q * 0.2; g.strokeStyle = INK; g.lineJoin = 'round';
-          const text = big && w > H * 0.2 ? `${p.shout.n} in a row!` : `×${p.streak}`;
-          g.strokeText(text, x + w / 2, H * 0.963, w * 1.05); g.fillStyle = big ? '#ffbe4d' : '#fff'; g.fillText(text, x + w / 2, H * 0.963, w * 1.05);
+          const text = loud && w > H * 0.2 ? `${p.shout.n} in a row!` : `×${p.streak}`;
+          g.strokeText(text, x + w / 2, H * 0.963, w * 1.05); g.fillStyle = loud ? '#ffbe4d' : '#fff'; g.fillText(text, x + w / 2, H * 0.963, w * 1.05);
         }
       }
       function W4(W) { return Math.min(W * 0.006, laneW * 0.1); }
@@ -384,7 +395,8 @@
 
     // the song's name, how far along it is, the whole band's streak
     top(now) {
-      const { g, W, H, o } = this;
+      const { g, W, o } = this, H = this.H * (o.rows || 1);
+      if (!o.title) return;
       g.textBaseline = 'middle'; g.textAlign = 'left';
       g.fillStyle = '#120a1cb0'; round(g, W * 0.02, H * 0.03, W * 0.25, H * 0.085, H * 0.014); g.fill();
       g.fillStyle = '#f4e8d0'; g.font = `400 ${H * 0.034}px ${MARK}`; g.fillText(o.title, W * 0.032, H * 0.062, W * 0.225);
@@ -408,8 +420,9 @@
 
     // 1, 2, 3, 4
     count(now) {
-      const { g, W, H, o } = this, b = Math.floor(now / o.beat), n = b + o.count + 1;
-      if (n < 1) return;
+      const { g, W, H, o } = this, b = Math.floor(now / o.beat), at = b + o.count + 1;
+      if (at < 1) return;
+      const n = o.big ? ((at - 1) % o.meter) + 1 : at;
       const k = now / o.beat - b, px = H * 0.3 * (1.15 - 0.15 * Math.min(1, k * 4));
       g.globalAlpha = 1 - k * 0.75; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.font = `400 ${px}px ${MARK}`; g.lineWidth = px * 0.1; g.strokeStyle = INK; g.lineJoin = 'round';
