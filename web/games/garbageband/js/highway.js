@@ -242,7 +242,23 @@
       this.flying(now);
       this.names(now);
       this.top(now);
+      if (o.signs !== null && o.signs !== undefined && now < o.signs + 500) this.signs(now);
       if (now < 0) this.count(now);
+    }
+
+    // before the first tiles: a big sign standing on every lane, so people find theirs
+    signs(now) {
+      const g = this.g, H = this.H, s = 0.92, w = Math.min((this.hw * 2 * s / this.lanes.length) * 0.9, H * 0.24), h = Math.min(w * 1.2, H * 0.26);
+      const gone = Math.max(0, (now - this.o.signs) / 500), y = this.y(s) - H * 0.012;
+      g.globalAlpha = 1 - gone; g.textAlign = 'center'; g.textBaseline = 'middle';
+      this.lanes.forEach((l, i) => {
+        const x = this.x((this.u(i) + this.u(i + 1)) / 2, s), px = Math.min(h * 0.72, (w * 0.86) / Math.max(1.15, l.bell.length * 0.6));
+        g.fillStyle = l.side; round(g, x - w / 2, y - h + h * 0.06, w, h, w * 0.12); g.fill();
+        g.fillStyle = l.top; round(g, x - w / 2, y - h, w, h, w * 0.12); g.fill();
+        g.strokeStyle = l.lit; g.lineWidth = Math.max(1, H * 0.004); g.stroke();
+        g.fillStyle = INK; g.font = `800 ${px}px ${FONT}`; g.fillText(l.bell, x, y - h / 2 + px * 0.05);
+      });
+      g.globalAlpha = 1;
     }
 
     lights(now) {
