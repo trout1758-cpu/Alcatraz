@@ -211,6 +211,18 @@
 
   // ---- playing -------------------------------------------------------------------------------
   const road = new Highway($('road'));
+  // Real chimes with a lot of them get a second road under the first, so lanes stay wide:
+  // the lower chimes on top, then on from left to right.
+  const road2 = new Highway($('road2')), ROW = 10;
+  let cut = Infinity; // the first lane on the second road
+  function layRoads(lanes, look) {
+    const two = look.big && lanes.length > ROW;
+    cut = two ? Math.ceil(lanes.length / 2) : Infinity;
+    $('stage').classList.toggle('two', !!two);
+    road.setup(lanes.slice(0, cut), Object.assign({ rows: two ? 2 : 1 }, look));
+    if (two) road2.setup(lanes.slice(cut), Object.assign({ rows: 2 }, look, { title: '' }));
+  }
+  function drawRoads(now) { road.draw(now); if (cut < Infinity) road2.draw(now); }
 
   // the lanes: one for each player's each bell, side by side, low to high
   function makeLanes(sng, parts, bpm, holders) {
@@ -251,7 +263,7 @@
       S.phase = 'ready';
       SOUND.wake();
       render();
-      road.setup(lanes, look);
+      layRoads(lanes, look);
       broadcast();
       $('go').focus();
       return;
@@ -264,11 +276,36 @@
     };
     S.phase = 'play';
     S.result = S.tape = null;
-    road.setup(lanes, look);
+    layRoads(lanes, look);
     SOUND.wake();
     render();
     broadcast();
+    if (S.opt.real) $('pause').focus();
     if (S.opt.metro) setTimeout(() => { if (S.phase === 'play' && SOUND.ctx && SOUND.ctx.state !== 'running') PACK.toast('Click once to hear the metronome', 5000); }, 500);
+  }
+
+  // Pausing a song on real chimes. It comes back in on the next beat, after counting
+  // everyone in again; what has already landed doesn't land twice. (Not in the phone
+  // game: its recording is one unbroken take.)
+  function pause() {
+    const r = S.run;
+    if (S.phase !== 'play' || !r.real || r.paused !== undefined) return;
+    r.paused = performance.now() - r.t0;
+    render();
+    $('resume').focus();
+  }
+  function resume() {
+    const r = S.run;
+    if (S.phase !== 'play' || r.paused === undefined) return;
+    const from = Math.max(0, Math.ceil(r.paused / r.beat));
+    r.tick = from - r.count;
+    r.t0 = performance.now() - r.tick * r.beat + 900;
+    road.o.from = from;
+    if (cut < Infinity) road2.o.from = from;
+    delete r.paused;
+    SOUND.wake();
+    render();
+    $('pause').focus();
   }
 
   const SHOUTS = [5, 10, 15, 20, 30, 40, 50, 75, 100, 150, 200];
@@ -396,7 +433,7 @@
     SOUND.wake();
     SOUND.prepare([...new Set(lanes.map((l) => l.key))]);
     const last = Math.max(...GB.strikes(sng, tape.parts).map((n) => n.beat)) * beat;
-    road.setup(lanes, { title: sng.title, length: last, beat, meter: sng.meter, count: 0 });
+    layRoads(lanes, { title: sng.title, length: last, beat, meter: sng.meter, count: 0 });
     S.run = { t0: performance.now() + 1600, beat, meter: sng.meter, count: 0, lanes, tape, next: 0, shown: 0, from, end: Math.max(last, tape.taps[tape.taps.length - 1][1]) + 2600 };
     S.phase = 'replay';
     render();
@@ -418,7 +455,7 @@
   // the sound side runs on a timer of its own, a little ahead of the picture
   setInterval(() => {
     const r = S.run, c = SOUND.ctx;
-    if (!r) return;
+    if (!r || r.paused !== undefined) return;
     const now = performance.now() - r.t0;
     if (S.phase === 'play') {
       while (r.tick * r.beat < now + 200) {
@@ -452,9 +489,9 @@
   (function frame() {
     requestAnimationFrame(frame);
     const r = S.run;
-    if (S.phase === 'ready') road.draw(performance.now() - 1e8); // long before the first beat
+    if (S.phase === 'ready') drawRoads(performance.now() - 1e8); // long before the first beat
     if (!r || (S.phase !== 'play' && S.phase !== 'replay' && S.phase !== 'wait')) return;
-    const now = performance.now() - r.t0;
+    const now = r.paused !== undefined ? r.paused : performance.now() - r.t0;
     if (S.phase === 'replay') {
       const taps = r.tape.taps;
       while (r.shown < taps.length && taps[r.shown][1] <= now) {
@@ -464,8 +501,8 @@
         road.strike(i, now, null, 0);
       }
     }
-    if (r.real) r.lanes.forEach((l, i) => { while (l.next < l.notes.length && l.notes[l.next] <= now) road.land(i, l.next++, now); });
-    road.draw(now);
+    if (r.real) r.lanes.forEach((l, i) => { while (l.next < l.notes.length && l.notes[l.next] <= now) (i < cut ? road.land(i, l.next++, now) : road2.land(i - cut, l.next++, now)); });
+    drawRoads(now);
   })();
 
   // ---- what phones see ---------------------------------------------------------------------------
@@ -531,6 +568,9 @@
     $('lobby').classList.toggle('hidden', S.phase !== 'lobby');
     $('stage').classList.toggle('hidden', !['ready', 'play', 'wait', 'replay'].includes(S.phase));
     $('ready').classList.toggle('hidden', S.phase !== 'ready');
+    const live = S.phase === 'play' && S.run.real, held = live && S.run.paused !== undefined;
+    $('pause').classList.toggle('hidden', !live || held);
+    $('paused').classList.toggle('hidden', !held);
     $('after').classList.toggle('hidden', S.phase !== 'over');
     document.body.classList.toggle('on-stage', ['ready', 'play', 'wait', 'replay'].includes(S.phase));
     if (S.phase === 'over') drawAfter();
@@ -632,6 +672,9 @@
   $('key-home').addEventListener('click', () => setOpt({ key: 0 }));
   $('band').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) removePlayer(b.dataset.id); });
   $('go').addEventListener('click', start);
+  $('pause').addEventListener('click', pause);
+  $('resume').addEventListener('click', resume);
+  $('quit').addEventListener('click', toLobby);
   $('start').addEventListener('click', start);
   $('listen').addEventListener('click', () => replay(S.tape, 'over'));
   $('keep').addEventListener('click', keep);
