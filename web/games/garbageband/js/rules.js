@@ -59,7 +59,9 @@
     return (m) => { while (m < lo) m += 12; while (m > hi) m -= 12; return m; };
   }
   // the family's chimes: 28 of them, every half step up from G4
+  // They're numbered from the lowest: 1 to 28.
   const CHIMES = { lo: 67, hi: 94 };
+  const chimeNumber = (midi) => midi - CHIMES.lo + 1;
   // The key that puts the chosen parts on the chimes as written, as close to home as
   // it can be (C, then F, G, D and so on). A bass line may move octaves on its own.
   function chimeKey(song, partIds, set = CHIMES) {
@@ -244,7 +246,7 @@
     reset() { this.s = []; }
   }
 
-  const GB = { NAMES, CHIMES, chimeKey, MAX_PLAYERS, MAX_BELLS, BPM, WINDOWS, REACH, midi, readPart, strikes, songBeats, bells, nextBell, reassign, takeBell, dropBell, rate, judge, screenLag, results, nearest, stars, Clock };
+  const GB = { NAMES, CHIMES, chimeNumber, chimeKey, MAX_PLAYERS, MAX_BELLS, BPM, WINDOWS, REACH, midi, readPart, strikes, songBeats, bells, nextBell, reassign, takeBell, dropBell, rate, judge, screenLag, results, nearest, stars, Clock };
   root.GB = GB;
   if (typeof module !== 'undefined') module.exports = GB;
 })(typeof window !== 'undefined' ? window : globalThis);

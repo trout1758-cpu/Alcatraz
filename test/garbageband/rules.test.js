@@ -47,6 +47,7 @@ test('real chimes in another key: the same song, every note moved', () => {
 test('on the family’s chimes, every note of every song is one they have', () => {
   const { lo, hi } = GB.CHIMES;
   assert.equal(hi - lo + 1, 28);
+  assert.deepEqual([GB.midi('G4'), GB.midi('C5'), GB.midi('Bb6')].map(GB.chimeNumber), [1, 6, 28]);
   for (const s of SONGS) {
     for (const parts of [all(s), ...all(s).map((p) => [p])]) for (let k = -12; k <= 14; k++) {
       for (const n of GB.strikes(s, parts, k, GB.CHIMES)) assert.ok(n.midi >= lo && n.midi <= hi && n.inst === 'chime');
