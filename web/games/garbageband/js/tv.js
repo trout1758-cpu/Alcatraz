@@ -19,12 +19,15 @@
     ws: null, urls: [],
     players: [],      // { id, name, num, online, seen, color, bells: [keys] }
     phase: 'lobby',   // lobby, ready (real chimes: everyone finds their lane), play, wait (phones hand in their taps), over, replay
-    opt: { song: GB_SONGS[0].id, parts: ['melody'], bpm: GB_SONGS[0].bpm, metro: true, real: true, shift: null, seen: 2 },
+    opt: { song: GB_SONGS[0].id, parts: ['melody'], bpm: GB_SONGS[0].bpm, verses: GB_SONGS[0].verses, metro: true, real: true, shift: null, seen: 2 },
     bells: [],        // the chosen parts' bells
     run: null,        // the song being played (see begin)
     result: null, tape: null, kept: false,
     timer: 0,
   };
+  const MAX_VERSES = 8;
+  const home = () => GB_SONGS.find((s) => s.id === S.opt.song); // the song as it comes
+  let made = null;
   (function remember() {
     const o = store.get(PREFS, null);
     if (!o || !GB_SONGS.some((s) => s.id === o.song)) return;
@@ -32,12 +35,18 @@
     S.opt.parts = song().parts.map((p) => p.id).filter((id) => (o.parts || []).includes(id));
     if (!S.opt.parts.length) S.opt.parts = ['melody'];
     S.opt.bpm = clampBpm(o.bpm) || song().bpm;
+    S.opt.verses = clampVerses(o.verses) || home().verses;
     S.opt.metro = o.metro !== false;
     // (seen: screens from before the chimes had numbers start with Real chimes on)
     S.opt.real = o.seen === 2 ? o.real === true : true;
   })();
 
-  function song() { return GB_SONGS.find((s) => s.id === S.opt.song); }
+  function song() { // with the number of verses picked
+    const s = home(), n = S.opt.verses;
+    if (!made || made.id !== s.id || made.verses !== n) made = GB_SONGS.withVerses(s, n);
+    return made;
+  }
+  function clampVerses(n) { n = Math.round(+n); return n ? Math.max(1, Math.min(MAX_VERSES, n)) : 0; }
   function clampBpm(n) { n = Math.round(+n); return n ? Math.max(GB.BPM[0], Math.min(GB.BPM[1], n)) : 0; }
   // Real chimes: the family plays its own chimes along with the picture. Phones stay
   // silent and nothing is scored or recorded. Every note lands on a chime they have
@@ -179,6 +188,7 @@
     if (m.song && m.song !== o.song && GB_SONGS.some((s) => s.id === m.song)) {
       o.song = m.song;
       o.bpm = song().bpm;
+      o.verses = home().verses;
       o.shift = null;
       // the same parts as before, where this song has them
       o.parts = song().parts.map((p) => p.id).filter((id) => o.parts.includes(id));
@@ -190,6 +200,7 @@
       if (next.length) o.parts = next;
     }
     if (m.bpm !== undefined) o.bpm = clampBpm(m.bpm) || song().bpm;
+    if (m.verses !== undefined) o.verses = clampVerses(m.verses) || home().verses;
     if (typeof m.metro === 'boolean') o.metro = m.metro;
     if (typeof m.real === 'boolean') o.real = m.real;
     if (m.key === 0) o.shift = null;
@@ -270,7 +281,7 @@
     }
     S.run = {
       id: Math.random().toString(36).slice(2, 9), t0: performance.now() + lead, beat, meter: s.meter, count,
-      first, end: last + Math.max(1800, beat * 2), lanes, real: S.opt.real, metro: S.opt.metro, bpm: S.opt.bpm, title: s.title, song: s.id, parts: S.opt.parts.slice(),
+      first, end: last + Math.max(1800, beat * 2), lanes, real: S.opt.real, metro: S.opt.metro, bpm: S.opt.bpm, title: s.title, song: s.id, verses: s.verses, parts: S.opt.parts.slice(),
       taps: new Map(),         // player id -> Map(tap id -> [bell, ms])
       errs: [], lag: 0, done: new Set(), band: 0, streaks: {}, tick: -count,
     };
@@ -389,7 +400,7 @@
     S.kept = false;
     // the recording: who had which bell, and every tap to a tenth of a millisecond
     S.tape = {
-      id: r.id, at: Date.now(), song: r.song, title: r.title, bpm: r.bpm, parts: r.parts, score: S.result.band.score,
+      id: r.id, at: Date.now(), song: r.song, title: r.title, bpm: r.bpm, verses: r.verses, parts: r.parts, score: S.result.band.score,
       band: S.players.filter((p) => r.lanes.some((l) => l.who === p.id)).map((p) => ({ id: p.id, name: p.name, color: p.color, bells: r.lanes.filter((l) => l.who === p.id).map((l) => l.key) })),
       taps: taps.map(([i, ms]) => [i, Math.round(ms * 10) / 10]),
     };
@@ -427,8 +438,9 @@
 
   function replay(tape, from) {
     if (!tape || !tape.taps.length) { PACK.toast('Nobody rang a bell that time.'); return; }
-    const sng = GB_SONGS.find((s) => s.id === tape.song);
+    let sng = GB_SONGS.find((s) => s.id === tape.song);
     if (!sng) return;
+    if (tape.verses) sng = GB_SONGS.withVerses(sng, tape.verses); // (older recordings have the usual number)
     const lanes = makeLanes(sng, tape.parts, tape.bpm, tape.band), beat = 60000 / tape.bpm;
     SOUND.wake();
     SOUND.prepare([...new Set(lanes.map((l) => l.key))]);
@@ -589,6 +601,8 @@
     for (const b of $('songs').children) b.setAttribute('aria-checked', String(b.dataset.song === o.song));
     for (const b of $('parts').children) b.setAttribute('aria-pressed', String(o.parts.includes(b.dataset.part)));
     $('bpm-n').textContent = o.bpm;
+    $('verses-n').textContent = o.verses;
+    $('verses-word').textContent = o.verses === 1 ? 'Verse' : 'Verses';
     $('metro').setAttribute('aria-pressed', String(o.metro));
     $('tapes').classList.toggle('hidden', !store.get(TAPES, []).length);
 
@@ -666,6 +680,9 @@
   $('slower').addEventListener('click', () => setOpt({ bpm: S.opt.bpm - 4 }));
   $('faster').addEventListener('click', () => setOpt({ bpm: S.opt.bpm + 4 }));
   $('bpm').addEventListener('click', () => setOpt({ bpm: 0 }));
+  $('fewer').addEventListener('click', () => setOpt({ verses: Math.max(1, S.opt.verses - 1) }));
+  $('more').addEventListener('click', () => setOpt({ verses: S.opt.verses + 1 }));
+  $('verses').addEventListener('click', () => setOpt({ verses: 0 }));
   $('metro').addEventListener('click', () => setOpt({ metro: !S.opt.metro }));
   $('real').addEventListener('click', () => setOpt({ real: !S.opt.real }));
   $('lower').addEventListener('click', () => setOpt({ key: -1 }));
