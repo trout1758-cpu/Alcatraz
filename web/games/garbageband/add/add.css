@@ -1,0 +1,26 @@
+/* Garbage Band — adding a song from a phone or a computer. */
+body { overflow: auto; -webkit-user-select: auto; user-select: auto; }
+main { max-width: 640px; margin: 0 auto; padding: 20px max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left)); }
+h1 { font: 400 44px/1 'Permanent Marker', cursive; color: var(--bulb); margin-bottom: 18px; }
+form { display: grid; gap: 16px; }
+label { display: grid; gap: 6px; }
+.trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-items: end; }
+textarea { font: 600 18px/1.5 ui-monospace, Menlo, Consolas, monospace; width: 100%; padding: 12px; border: 0; border-radius: 10px; background: var(--paper); color: var(--ink); resize: vertical; }
+#type { display: grid; gap: 8px; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: #0004; border-radius: 12px; padding: 5px; }
+.tabs button { min-height: 46px; border-radius: 9px; font-weight: 600; color: var(--dim); }
+.tabs [aria-selected="true"] { background: var(--bin); color: #fff; }
+.head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+.help { background: var(--panel); border-radius: 10px; padding: 12px 14px; display: grid; gap: 6px; }
+.pick { position: relative; place-items: center; min-height: 60px; align-content: center; border: 2px dashed #ffffff50; border-radius: 12px; }
+.pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+#lines { list-style: none; padding: 0; display: grid; gap: 6px; }
+#lines li { display: flex; gap: 8px; }
+#lines button { min-height: 50px; border-radius: 10px; background: #ffffff14; font-weight: 600; }
+#lines .on { flex: 1; text-align: left; padding: 6px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+#lines .on[aria-pressed="true"] { background: var(--bin); }
+#lines small { color: var(--dim); font-weight: 400; } #lines [aria-pressed="true"] small { color: #fff; }
+#lines .try { padding: 0 16px; }
+.do { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; align-items: start; }
+.oops { background: #a3271d; border-radius: 10px; padding: 12px 14px; font-weight: 600; }
+.done { background: var(--bin); border-radius: 10px; padding: 14px; font-weight: 600; margin-top: 16px; }

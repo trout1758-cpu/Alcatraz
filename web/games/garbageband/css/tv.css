@@ -54,6 +54,10 @@ button:focus-visible { outline: 4px solid var(--bulb); outline-offset: 4px; }
 .songs.packed { gap: 1.1vh .7vw; }
 .songs.packed .flyer { width: calc(16.66% - .6vw); min-height: 8.4vh; padding: .6em .5em .2em; font-size: clamp(12.5px, 1.08vw, 22px); }
 
+.songs.stuffed { gap: .8vh .6vw; }
+.songs.stuffed .flyer { width: calc(14.28% - .52vw); min-height: 6.9vh; padding: .5em .45em .1em; font-size: clamp(11.5px, .95vw, 19px); }
+.songs.stuffed .art { height: .18em; margin-bottom: .25em; }
+
 .mixer { display: flex; flex-wrap: wrap; align-items: center; gap: 1.6vh 1.4vw; }
 .parts { display: flex; flex-wrap: wrap; gap: 1vw; }
 /* a switch is a trash can: lid on when it's off, open when it's on */
@@ -166,3 +170,6 @@ button:focus-visible { outline: 4px solid var(--bulb); outline-offset: 4px; }
 .tape-sheet .play { flex: 1; text-align: left; padding: .7em .8em; background: #24172b14; border-radius: 8px; }
 .tape-sheet small { font-weight: 400; }
 .tape-sheet .pack-big { align-self: flex-end; }
+
+.add-how { display: flex; gap: 1.6em; align-items: center; } .add-how canvas { width: clamp(150px, 17vw, 260px); image-rendering: pixelated; flex: none; }
+.add-sheet li { background: #24172b14; border-radius: 8px; padding: .4em .8em; } .add-sheet li b { flex: 1; }
