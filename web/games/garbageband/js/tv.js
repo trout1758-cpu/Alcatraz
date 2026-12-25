@@ -19,7 +19,7 @@
     ws: null, urls: [],
     players: [],      // { id, name, num, online, seen, color, bells: [keys] }
     phase: 'lobby',   // lobby, play, wait (phones hand in their taps), over, replay
-    opt: { song: GB_SONGS[0].id, parts: ['melody'], bpm: GB_SONGS[0].bpm, metro: true, real: false, shift: null },
+    opt: { song: GB_SONGS[0].id, parts: ['melody'], bpm: GB_SONGS[0].bpm, metro: true, real: true, shift: null, seen: 2 },
     bells: [],        // the chosen parts' bells
     run: null,        // the song being played (see begin)
     result: null, tape: null, kept: false,
@@ -33,7 +33,8 @@
     if (!S.opt.parts.length) S.opt.parts = ['melody'];
     S.opt.bpm = clampBpm(o.bpm) || song().bpm;
     S.opt.metro = o.metro !== false;
-    S.opt.real = o.real === true;
+    // (seen: screens from before the chimes had numbers start with Real chimes on)
+    S.opt.real = o.seen === 2 ? o.real === true : true;
   })();
 
   function song() { return GB_SONGS.find((s) => s.id === S.opt.song); }
@@ -542,10 +543,14 @@
     $('key').classList.toggle('hidden', !o.real);
     $('key-n').textContent = keyName();
 
+    $('get-out').classList.toggle('hidden', !o.real);
+    $('get-out').textContent = `Get out these ${S.bells.length} chimes`;
+    $('rack').classList.toggle('plain', o.real);
+    $('bell-info').classList.toggle('hidden', o.real);
     $('rack').classList.toggle('many', S.bells.length > 14);
     $('rack').innerHTML = S.bells.map((b) => {
       const who = S.players.filter((p) => p.bells.includes(b.key));
-      return `<div class="bell">${BELL.card(b, o.real ? [chimeColor(b.midi)] : who.map((p) => p.color))}<span class="who">${who.map((p) => esc(p.name)).join(', ')}</span></div>`;
+      return `<div class="bell">${BELL.card(b, o.real ? [chimeColor(b.midi)] : who.map((p) => p.color), o.real)}<span class="who">${who.map((p) => esc(p.name)).join(', ')}</span></div>`;
     }).join('');
   }
 

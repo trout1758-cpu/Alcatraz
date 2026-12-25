@@ -17,7 +17,8 @@
       '<path d="M22 17c-4 5-4 14-5 21" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none" opacity=".55"/><path d="M5 52h50" stroke="#0004" stroke-width="4" stroke-linecap="round"/></svg>';
   }
   const name = (b) => `${b.name}${b.oct === null ? '' : `<sub>${b.oct}</sub>`}`;
-  const card = (b, colors) => `<span class="bell-pic">${svg(b, colors)}<b class="bell-name ${b.inst === 'bass' ? 'low' : ''}">${name(b)}</b></span>` +
-    `<span class="bell-stats"><span>×${b.count}</span><b class="level" style="--lv:${LEVEL[b.level]}" aria-label="difficulty ${b.level} of 5">${b.level}</b></span>`;
+  // plain: just the bell and its name, with no other numbers to mix it up with
+  const card = (b, colors, plain) => `<span class="bell-pic">${svg(b, colors)}<b class="bell-name ${b.inst === 'bass' ? 'low' : ''}">${name(b)}</b></span>` + (plain ? '' :
+    `<span class="bell-stats"><span>×${b.count}</span><b class="level" style="--lv:${LEVEL[b.level]}" aria-label="difficulty ${b.level} of 5">${b.level}</b></span>`);
   window.BELL = { svg, card, name, LEVEL };
 })();
