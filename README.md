@@ -10,6 +10,7 @@ Open the app on the TV (or a computer, or an Android tablet), tap a game on the 
 | [Settlers](docs/games/settlers.md) | Tabletop island trading game: a tablet lies flat with a 3D island, phones are your hands of cards. Also in the box: [Westbound](docs/games/westbound.md), a railroad race across a map of the United States | 2 to 6 (CPUs can fill seats) |
 | [Ricochet Rumble](docs/games/ricochet.md) | Tank battles with bouncing shells: free-for-all, teams, survival and a co-op campaign. Phones, Wii Remotes, gamepads or keyboard | 1 to 4 (CPU tanks can fill spots) |
 | [Game of Farms](docs/games/farms.md) | Farm-year board game: roll through the year, bring in the harvests, buy land on a bank loan, grow the biggest farm | 2 to 6 (CPUs can fill seats) |
+| [Garbage Band](docs/games/garbageband.md) | Play a song together, one bell each: tiles roll toward you, you tap, and your phone rings. No backing track | 1 to 12 |
 
 More games are on the way; each one lives in its own folder (see [Adding a game](#adding-a-game)).
 
@@ -116,6 +117,7 @@ web/                     everything the TV and the phones load (what the app upd
   games/cutitout/        Cut It Out! (see docs/games/cutitout.md)
   games/settlers/        Settlers (see docs/games/settlers.md)
   games/westbound/       Westbound, the railroad game inside Settlers (see docs/games/westbound.md)
+  games/garbageband/     Garbage Band (see docs/games/garbageband.md)
   games/ricochet/        Ricochet Rumble (see docs/games/ricochet.md)
 app/                     the Windows and Mac app (Electron): window, local server, updates
   lib/server.js          the local web server and phone relay

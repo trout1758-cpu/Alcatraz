@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Garbage Band</title>
+<link rel="stylesheet" href="../../shared/pack.css">
+<link rel="stylesheet" href="css/tv.css">
+</head>
+<body>
+
+<section id="lobby" class="screen">
+  <h1 class="logo" aria-label="Garbage Band"><span>Garbage</span> <span>Band</span></h1>
+
+  <div class="setup">
+    <div id="songs" class="songs" role="radiogroup" aria-label="Song"></div>
+    <div class="mixer">
+      <div id="parts" class="parts" role="group" aria-label="Parts"></div>
+      <div class="tempo" role="group" aria-label="Tempo">
+        <button id="slower" aria-label="Slower">−</button>
+        <button id="bpm" class="bpm" title="Back to the song’s own tempo"><b id="bpm-n">120</b><small>BPM</small></button>
+        <button id="faster" aria-label="Faster">+</button>
+      </div>
+      <button id="metro" class="can" aria-pressed="true"><i></i>Metronome</button>
+      <button id="tapes" class="tapes hidden">Recordings</button>
+    </div>
+  </div>
+
+  <aside class="door">
+    <div class="join">
+      <canvas id="qr" width="220" height="220"></canvas>
+      <div>
+        <h2>Scan to join</h2>
+        <p id="join-url" class="url">…</p>
+        <p id="join-warn" class="warn hidden">Phones can't join from this window. Start the pack with <b>start-game</b> so the phone server runs.</p>
+      </div>
+    </div>
+    <ol id="band" class="band"></ol>
+    <button id="start" class="go" disabled data-first>Play</button>
+  </aside>
+
+  <div class="line">
+    <button id="bell-info" class="info" aria-label="About the bells">i</button>
+    <div id="rack" class="rack"></div>
+  </div>
+</section>
+
+<section id="stage" class="screen hidden"><canvas id="road"></canvas></section>
+
+<section id="after" class="screen hidden">
+  <div class="poster">
+    <div class="band-score">
+      <p id="r-song" class="r-song"></p>
+      <p class="r-big"><b id="r-score">0</b><span>%</span></p>
+      <div id="r-stars" class="stars"></div>
+    </div>
+    <ol id="r-list" class="r-list"></ol>
+  </div>
+  <div class="after-buttons">
+    <button id="listen" class="pack-big">Listen to it</button>
+    <button id="keep" class="pack-big quiet">Save recording</button>
+  </div>
+  <div id="end-buttons"></div>
+</section>
+
+<div id="tape-box" class="tape-box hidden">
+  <div class="tape-sheet">
+    <h2>Recordings</h2>
+    <ol id="tape-list"></ol>
+    <button id="tape-close" class="pack-big">Close</button>
+  </div>
+</div>
+
+<template id="rules">
+  <p>The band plays the song together, one bell at a time. The only music you hear is the bells you ring.</p>
+  <ul>
+    <li>Your bells sit in the lanes with your color and name. Tap a bell on your phone when its tile reaches the lid at the front.</li>
+    <li>Turn your phone's volume up. Your bell rings the moment you tap, right or wrong, early or late.</li>
+    <li><b>Perfect</b>, <b>Great</b> and <b>OK</b> taps score points. Taps with no tile cost a few.</li>
+    <li>Afterwards you can listen to exactly what you played, and save it.</li>
+  </ul>
+  <h3>Bells</h3>
+  <p>Drag bells from the top of your phone down to your bar, up to three each. Two people can ring the same bell.</p>
+</template>
+<template id="bell-rules">
+  <p><b>×12</b> is how many times the bell rings in the song.</p>
+  <p>The colored number is how hard it is to play, next to the song's other bells: <b class="lv1">1</b> is the easiest and <b class="lv5">5</b> is the hardest.</p>
+  <p>Drag bells to your bar on your phone, up to three each.</p>
+</template>
+<div id="tip" class="tip hidden"></div>
+
+<script src="../../shared/qrcode.js"></script>
+<script src="../../shared/pack.js"></script>
+<script src="js/songs.js"></script>
+<script src="js/rules.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/bell.js"></script>
+<script src="js/highway.js"></script>
+<script src="js/tv.js"></script>
+</body>
+</html>

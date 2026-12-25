@@ -58,4 +58,15 @@ window.PACK_GAMES = [
     cover: 'games/farms/cover.svg',
     box: { bg: '#a8322a', edge: '#6e1d17', ink: '#f7eed6', font: "'Abril Fatface', Georgia, serif" },
   },
+  {
+    id: 'garbageband',
+    title: 'Garbage Band',
+    kind: 'Play-it-together music game',
+    players: [1, 12],
+    minutes: '2–5',
+    tagline: 'Everyone rings a bell or two. Together it’s a song, more or less.',
+    about: 'Each phone is a bell with one note of the song. Tiles roll down the alley in your color; tap when yours lands and your phone rings. There’s no backing track, so the tune is only as good as the band. Listen back to exactly what you played, and save the good ones.',
+    cover: 'games/garbageband/cover.svg',
+    box: { bg: '#3a2145', edge: '#1d8a76', ink: '#ffbe4d', font: "'Permanent Marker', Bungee, sans-serif" },
+  },
 ];
