@@ -203,8 +203,8 @@
   }
   function refreshBells() {
     S.bells = GB.bells(song(), S.opt.parts, S.opt.bpm, shift(), chimes());
-    // they have two or three of every letter, so always say which
-    if (S.opt.real) for (const b of S.bells) b.oct = Math.floor(b.midi / 12) - 1;
+    // the family's chimes go by number, not by letter
+    if (S.opt.real) for (const b of S.bells) Object.assign(b, { name: String(GB.chimeNumber(b.midi)), oct: null });
     GB.reassign(S.bells, S.players);
   }
 

@@ -23,7 +23,7 @@ A song for up to **12 players**, one bell at a time, like a family playing tunes
 
 ## Real chimes
 
-A switch in the lobby (TV or host's phone) for playing along on chimes of your own. Every note in the song gets a lane with its letter, and tiles land by themselves. Each chime has its own color, the same in every song (low ones darker, high ones paler). Phones aren't needed; any that join show their player's notes and stay silent. Nothing is scored or recorded, and the song ends in the lobby. The family's set is 28 chimes, every half step up from G4 (`CHIMES` in `rules.js`): the song picks a key that fits them, and any note that still falls outside moves by octaves. **Key** changes it by hand.
+A switch in the lobby (TV or host's phone) for playing along on chimes of your own. Every note in the song gets a lane with its chime's number (1 is the lowest, 28 the highest), and tiles land by themselves. Each chime has its own color, the same in every song (low ones darker, high ones paler). Phones aren't needed; any that join show their player's notes and stay silent. Nothing is scored or recorded, and the song ends in the lobby. The family's set is 28 chimes, every half step up from G4 (`CHIMES` in `rules.js`): the song picks a key that fits them, and any note that still falls outside moves by octaves. **Key** changes it by hand.
 
 ## Timing
 

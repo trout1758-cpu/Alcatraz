@@ -204,7 +204,7 @@
     S.pads = key;
     $('pads').className = `pads n${st.pads.length}`;
     $('pads').innerHTML = st.pads.length
-      ? st.pads.map((p) => `<div class="pad" role="button" data-key="${p.key}" style="--c:${p.color || SHADES[p.shade](st.color)}"><span>${esc(p.bell).replace(/\d+$/, '<sub>$&</sub>')}</span></div>`).join('')
+      ? st.pads.map((p) => `<div class="pad" role="button" data-key="${p.key}" style="--c:${p.color || SHADES[p.shade](st.color)}"><span>${esc(p.bell).replace(/^(\D+)(\d+)$/, '$1<sub>$2</sub>')}</span></div>`).join('')
       : st.real ? '' : '<p>You’re in for the next song.</p>';
   }
 
