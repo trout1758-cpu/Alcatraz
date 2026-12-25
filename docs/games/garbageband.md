@@ -1,0 +1,51 @@
+# Garbage Band
+
+*Part of the [Harris Party Pack](../../README.md).*
+
+A song for up to **12 players**, one bell at a time, like a family playing tunes on homemade chimes. Colored tiles roll down an alley toward the front of the big screen. When yours reaches the trash can lid, tap, and **your phone** rings your note. There is no backing track: the only music is what the band plays.
+
+## The lobby
+
+- **Song**, **parts** (melody, harmony lines, and whatever else a song has), **tempo** and **metronome**. The TV and the host's phone (the crown) can both change them. Tapping the BPM number goes back to the song's own tempo.
+- **Bells.** Everyone who joins gets a bell nobody has yet, the melody's and the busiest first. On the phone, **drag** a bell from the bank down to your bar to take it, onto one of yours to swap it, or off the bar to let it go. Up to **3 bells** each. Two people may share a bell. Tapping a bell rings it.
+- Each bell shows how many times it rings and a **difficulty from 1 to 5** (blue, green, yellow, orange, red), next to the song's other bells. It counts how fast the notes come, the quickest repeat, notes off the beat and uneven gaps, at the chosen tempo.
+- A bell nobody holds (plain brass) just isn't played.
+
+## Playing
+
+- Each player's bells are lanes side by side in their color, low to high, in the same order as the pads on their phone.
+- One bar is counted in (two when the tempo is quick). The song never slows down or stops.
+- The metronome is a soft wood block from the TV. It isn't in the recording.
+- **Perfect** is within 50 ms, **Great** 95 ms, **OK** 150 ms. A tap with no tile near it costs a few points and ends a streak.
+- Someone who joins during a song is in for the next one.
+
+## Timing
+
+- A tap rings on the phone at once; nothing waits for the network.
+- Each phone times its own taps. It keeps checking its clock against the TV's (the quickest of many small round trips), so Wi-Fi delay doesn't count. At the end it hands in its whole list, so a tap lost on the way still counts.
+- TVs show the picture a little late, by the same amount for everyone. The middle of the whole band's timing errors is taken as that delay and is allowed for in the **scores** only.
+- **The recording is the raw taps.** Nothing is nudged toward the beat, including wrong and extra notes.
+
+## Afterwards
+
+The band's score, each player's score and best streak, and:
+
+- **Listen to it** plays the recording out of the TV with the tiles.
+- **Save recording** keeps it on this screen (**Recordings** in the lobby, the latest 40).
+- **Save the recording to this phone** makes a WAV file on any player's phone.
+
+## Adding a song
+
+Songs are in `web/games/garbageband/js/songs.js`, written as notes and beats: `E5` is one beat, `E5:1.5` a beat and a half, `-` a rest, `|` a bar line. The tests check that every bar adds up. The game works out the bells, their counts and their difficulty by itself. When two parts strike the same pitch at the same moment it's one tap, so parts that share pitches need fewer bells.
+
+## Files
+
+```
+js/songs.js     the songs
+js/rules.js     bells, difficulty, who gets which, judging, the clock (no screen, no sound)
+js/sound.js     the chime, the bass, the metronome, and turning a recording into a sound file
+js/bell.js      a bell's picture
+js/highway.js   the alley, the road and the tiles (canvas 2D)
+js/tv.js        the TV: lobby, clock, scores, recordings
+pad/            the phone
+```

@@ -1,0 +1,97 @@
+/* Garbage Band — a player's phone: a bank of bells to drag from, then big pads to hit. */
+@font-face { font-family: 'Permanent Marker'; src: url('../../../shared/fonts/permanent-marker.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Rubik'; src: url('../../../shared/fonts/rubik-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Rubik'; src: url('../../../shared/fonts/rubik-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Rubik'; src: url('../../../shared/fonts/rubik-800.woff2') format('woff2'); font-weight: 800; font-display: swap; }
+:root { --night: #1b1230; --panel: #33214a; --paper: #f4e8d0; --ink: #24172b; --bulb: #ffbe4d; --bin: #1d8a76; --dim: #c0afc9; --me: #ffbe4d; }
+* { box-sizing: border-box; min-width: 0; margin: 0; }
+html, body { height: 100%; }
+body {
+  background: var(--night); color: var(--paper); font: 16px/1.4 Rubik, system-ui, sans-serif; overflow: hidden; overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none;
+}
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+button:focus-visible { outline: 3px solid var(--bulb); outline-offset: 2px; }
+.hidden { display: none !important; }
+.screen { position: fixed; inset: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
+.go { width: 100%; background: var(--bulb); color: #2c1603; font: 400 26px/1 'Permanent Marker', cursive; border-radius: 12px; padding: 14px; box-shadow: 0 5px 0 #a86a12; min-height: 54px; }
+.go:active { transform: translateY(3px); box-shadow: 0 2px 0 #a86a12; }
+.quiet { min-height: 50px; padding: 12px 16px; border-radius: 12px; font-weight: 600; box-shadow: inset 0 0 0 2px #ffffff40; }
+
+.logo { font: 400 58px/.9 'Permanent Marker', cursive; color: var(--bulb); transform: rotate(-3deg); margin: 9vh 0 3vh; }
+.logo span { display: block; color: #6fe0c4; }
+#join-form { display: grid; gap: 12px; max-width: 460px; }
+label { font-weight: 600; }
+input { font: inherit; font-size: 18px; padding: 13px; border-radius: 10px; border: 0; background: var(--paper); color: var(--ink); width: 100%; -webkit-user-select: text; user-select: text; }
+
+header { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; }
+.me { display: flex; align-items: center; gap: 9px; min-height: 44px; font-weight: 800; font-size: 19px; }
+.me i { width: 18px; height: 18px; border-radius: 50%; background: var(--me); }
+.rename { display: flex; gap: 8px; flex: 1; } .rename input { padding: 9px 12px; } .rename button { padding: 0 14px; font-weight: 800; color: var(--bulb); }
+.info { flex: none; width: 44px; height: 44px; display: grid; place-items: center; position: relative; font: italic 700 16px/1 Georgia, serif; color: #ffffffa8; }
+.info::before { content: ''; position: absolute; inset: 7px; border: 2px solid #ffffff55; border-radius: 50%; }
+
+/* the bank of bells on top, your own bar under it */
+.bells { display: grid; gap: 14px; }
+.bank { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px 4px; }
+.bell { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; touch-action: none; cursor: grab; border-radius: 10px; padding: 2px; }
+.bell-pic { position: relative; width: 100%; max-width: 64px; pointer-events: none; }
+.bell-pic svg { display: block; width: 100%; overflow: visible; }
+.bell-name { position: absolute; left: 0; right: 0; top: 40%; text-align: center; font: 800 21px/1 Rubik, sans-serif; color: var(--ink); }
+.bell-name sub { font-size: .55em; vertical-align: baseline; }
+.bell-stats { display: flex; align-items: center; gap: 5px; font-weight: 600; font-size: 13px; pointer-events: none; }
+.level { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--lv); color: #1c1026; font-weight: 800; }
+.bank .bell.mine { opacity: .3; }
+.bell.lifted { opacity: .25; }
+.bell.ring .bell-pic { animation: swing .4s ease-out; transform-origin: 50% 8%; }
+@keyframes swing { 25% { transform: rotate(12deg); } 60% { transform: rotate(-8deg); } }
+.ghost { position: fixed; z-index: 50; width: 78px; pointer-events: none; transform: translate(-50%, -62%) scale(1.15); filter: drop-shadow(0 10px 10px #0008); }
+.bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 10px; border-radius: 14px; background: var(--panel); box-shadow: inset 0 0 0 3px var(--me); }
+.bar.over { background: #4a3168; }
+.slot { min-height: 104px; display: grid; place-items: center; border-radius: 10px; border: 2px dashed #ffffff30; }
+.slot.full { border-color: transparent; }
+.slot.over { background: #ffffff22; border-color: var(--bulb); }
+
+.host { display: grid; gap: 12px; margin-top: auto; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+.row > * { flex: 1 1 auto; }
+.sw { min-height: 46px; padding: 8px 12px; border-radius: 10px; background: #ffffff14; color: var(--dim); font-weight: 600; }
+.sw[aria-pressed="true"] { background: var(--bin); color: #fff; }
+.sw[aria-checked="true"] { background: var(--paper); color: var(--ink); }
+.sw.song { font: 400 18px/1.1 'Permanent Marker', cursive; }
+.tempo { display: flex; background: #0004; border-radius: 10px; min-height: 48px; }
+.tempo button { flex: 1; font-weight: 800; font-size: 24px; min-width: 48px; }
+.tempo #bpm { font-size: 13px; color: var(--dim); display: flex; align-items: baseline; justify-content: center; gap: 9px; padding-top: 9px; }
+.tempo b { font: 400 25px/1 'Permanent Marker', cursive; color: var(--bulb); }
+.wait-text { color: var(--dim); text-align: center; margin-top: auto; padding-bottom: 8px; }
+
+/* your own bells are bigger than the bank's */
+.bar .bell-pic { max-width: 84px; } .bar .bell-name { font-size: 27px; } .bar .slot { min-height: 124px; }
+
+/* playing: the whole screen is your bells */
+#play { position: fixed; inset: 0; background: var(--night); }
+.pads { position: absolute; inset: 0; display: flex; gap: 6px; padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)); touch-action: none; }
+.pad { flex: 1; display: grid; place-items: center; border-radius: 22px; background: var(--c); color: var(--ink); font: 800 min(26vw, 30vh)/1 Rubik, sans-serif; touch-action: none; box-shadow: inset 0 -14px 0 #0003, inset 0 6px 0 #ffffff55; transition: filter .22s ease-out; }
+.pads.n1 .pad { font-size: min(50vw, 50vh); }
+.pad.hit { filter: brightness(1.55); transform: translateY(5px); transition: none; }
+.pad sub { font-size: .4em; vertical-align: baseline; }
+.pads p { margin: auto; color: var(--dim); padding: 24px; text-align: center; font-size: 18px; }
+
+#after { align-items: center; justify-content: center; text-align: center; }
+#after > * { width: 100%; max-width: 440px; }
+.a-title { font: 400 28px/1 'Permanent Marker', cursive; }
+.a-score { font: 400 108px/1 'Permanent Marker', cursive; color: var(--me); } .a-score b { font-weight: 400; } .a-score span { font-size: .45em; }
+.stars { display: flex; justify-content: center; gap: 6px; } .stars svg { width: 40px; }
+.counts { list-style: none; padding: 0; display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 16px; color: var(--dim); } .counts b { color: var(--paper); }
+#a-host { display: grid; gap: 12px; }
+
+.overlay { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: #0d0716d0; padding: 20px; }
+.card { background: var(--paper); color: var(--ink); border-radius: 14px; padding: 22px; width: min(420px, 100%); max-height: 90vh; overflow: auto; display: grid; gap: 14px; }
+.card h2 { font: 400 28px/1 'Permanent Marker', cursive; } .card ul { padding-left: 1.1em; display: grid; gap: 8px; }
+.offline { position: fixed; z-index: 55; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); background: #d8342a; color: #fff; font-weight: 600; padding: 8px 16px; border-radius: 999px; }
+
+@media (orientation: landscape) {
+  #wait { display: grid; grid-template-columns: 1.3fr 1fr; grid-template-rows: auto 1fr; } #wait header { grid-column: 1 / -1; }
+  .host { margin-top: 0; align-content: start; } .bar .slot { min-height: 88px; } .bar .bell-pic, .bell-pic { max-width: 52px; }
+}
+@media (prefers-reduced-motion: reduce) { .bell.ring .bell-pic { animation: none; } }

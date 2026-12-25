@@ -1,0 +1,597 @@
+// Garbage Band — the TV. Runs the lobby (song, parts, tempo, who has which bell),
+// the clock everyone plays to, the picture, the scores and the recording.
+// It makes no music while you play: every bell rings on the phone that tapped it.
+// A tap arrives with the time the phone measured, already on this page's clock, so
+// Wi-Fi delay never counts against anyone, and it's recorded exactly as it was.
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const COLORS = ['#ff5148', '#4a93ff', '#3fcf6a', '#ffd12e', '#b06cff', '#ff8a24', '#2ed3cb', '#ff7fc0', '#a8e03a', '#c98a55', '#93b4ff', '#efe6f5'];
+  const ME = 'garbageband', TAPES = 'gb-tapes', PREFS = 'gb-prefs';
+  const SOUND = window.GBSound;
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const store = {
+    get(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  };
+
+  const S = {
+    ws: null, urls: [],
+    players: [],      // { id, name, num, online, seen, color, bells: [keys] }
+    phase: 'lobby',   // lobby, play, wait (phones hand in their taps), over, replay
+    opt: { song: GB_SONGS[0].id, parts: ['melody'], bpm: GB_SONGS[0].bpm, metro: true },
+    bells: [],        // the chosen parts' bells
+    run: null,        // the song being played (see begin)
+    result: null, tape: null, kept: false,
+    timer: 0,
+  };
+  (function remember() {
+    const o = store.get(PREFS, null);
+    if (!o || !GB_SONGS.some((s) => s.id === o.song)) return;
+    S.opt.song = o.song;
+    S.opt.parts = song().parts.map((p) => p.id).filter((id) => (o.parts || []).includes(id));
+    if (!S.opt.parts.length) S.opt.parts = ['melody'];
+    S.opt.bpm = clampBpm(o.bpm) || song().bpm;
+    S.opt.metro = o.metro !== false;
+  })();
+
+  function song() { return GB_SONGS.find((s) => s.id === S.opt.song); }
+  function clampBpm(n) { n = Math.round(+n); return n ? Math.max(GB.BPM[0], Math.min(GB.BPM[1], n)) : 0; }
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const host = () => S.players.find((p) => p.online) || null;
+  const label = (b) => b.name + (b.oct === null ? '' : b.oct);
+
+  // ---- connection to the local server ----------------------------------------------------
+  function connect() {
+    if (!/^https?:$/.test(location.protocol)) { $('join-warn').classList.remove('hidden'); return; }
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=game`);
+    ws.binaryType = 'arraybuffer';
+    S.ws = ws;
+    ws.onmessage = (e) => onMessage(e.data);
+    ws.onclose = () => {
+      if (S.ws !== ws) return;
+      S.ws = null;
+      for (const p of S.players) { p.online = false; p.num = 0; }
+      render();
+      setTimeout(connect, 2000);
+    };
+    ws.onerror = () => { $('join-warn').classList.remove('hidden'); };
+  }
+
+  function send(p, obj) {
+    if (!p.num || !S.ws || S.ws.readyState !== 1) return;
+    const body = enc.encode(JSON.stringify(obj));
+    const out = new Uint8Array(body.length + 1);
+    out[0] = p.num;
+    out.set(body, 1);
+    S.ws.send(out);
+  }
+
+  function onMessage(data) {
+    const got = performance.now();
+    if (typeof data === 'string') {
+      let m;
+      try { m = JSON.parse(data); } catch (e) { return; }
+      if (m.t === 'hello') { S.urls = m.urls || []; $('join-warn').classList.add('hidden'); drawJoin(); }
+      else if (m.t === 'join') join(m);
+      else if (m.t === 'leave') leave(m.pad);
+      return;
+    }
+    const u8 = new Uint8Array(data);
+    const p = S.players.find((q) => q.num === u8[0]);
+    if (!p) return;
+    let m;
+    try { m = JSON.parse(dec.decode(u8.subarray(1))); } catch (e) { return; }
+    p.seen = got;
+    if (!p.online) { p.online = true; render(); broadcast(); }
+    fromPhone(p, m, got);
+  }
+
+  const cleanName = (n, fallback) => String(n || '').replace(/\s+/g, ' ').trim().slice(0, 16) || fallback;
+
+  function join(m) {
+    const elsewhere = PACK.wrongGame(m, ME);
+    if (elsewhere) { send({ num: m.pad }, elsewhere); return; }
+    let p = m.id && S.players.find((q) => q.id === m.id);
+    if (p) Object.assign(p, { num: m.pad, online: true, seen: performance.now() });
+    else {
+      if (S.players.length >= GB.MAX_PLAYERS) { send({ num: m.pad }, { t: 'reject', why: 'full' }); return; }
+      const used = new Set(S.players.map((q) => q.color));
+      p = { id: m.id || 'pad' + m.pad, name: cleanName(m.name, 'Player ' + (S.players.length + 1)), num: m.pad, online: true, seen: performance.now(), color: COLORS.find((c) => !used.has(c)), bells: [] };
+      const k = GB.nextBell(S.bells, S.players);
+      S.players.push(p);
+      if (k) p.bells = [k];
+    }
+    render();
+    broadcast();
+    if (S.phase === 'over' && S.tape) sendTape(p);
+  }
+
+  function leave(num) {
+    const p = S.players.find((q) => q.num === num);
+    if (!p) return;
+    p.online = false;
+    p.num = 0;
+    // a phone that drops in the lobby gets a few seconds to come back
+    setTimeout(() => { if (!p.online && S.phase === 'lobby') drop(p); }, 8000);
+    render();
+    broadcast();
+  }
+
+  function drop(p) {
+    const i = S.players.indexOf(p);
+    if (i < 0) return;
+    S.players.splice(i, 1);
+    render();
+    broadcast();
+  }
+
+  function removePlayer(id) {
+    const p = S.players.find((q) => q.id === id);
+    if (!p || S.phase !== 'lobby') return;
+    send(p, { t: 'reject', why: 'removed' });
+    drop(p);
+  }
+
+  function fromPhone(p, m, got) {
+    switch (m.t) {
+      case 'hb': return;
+      case 'ping': send(p, { t: 'pong', c: m.c, s: got }); return;
+      case 'tap': tap(p, m); return;
+      case 'taps': handIn(p, m); return;
+      case 'name': p.name = cleanName(m.name, p.name); render(); broadcast(); return;
+      case 'take':
+        if (S.phase === 'lobby' && GB.takeBell(S.bells, p, m.k, m.swap)) { render(); broadcast(); } else sendTo(p);
+        return;
+      case 'drop':
+        if (S.phase === 'lobby' && GB.dropBell(p, m.k)) { render(); broadcast(); } else sendTo(p);
+        return;
+    }
+    if (p !== host()) return;
+    if (m.t === 'opt') setOpt(m);
+    else if (m.t === 'start') start();
+    else if (m.t === 'again' && S.phase === 'over') again();
+    else if (m.t === 'lobby' && (S.phase === 'over' || S.phase === 'replay')) toLobby();
+    else if (m.t === 'listen' && S.phase === 'over') replay(S.tape, 'over');
+    else if (m.t === 'stop' && S.phase === 'replay') stopReplay();
+  }
+
+  // ---- the lobby's options, from the TV or the host's phone -------------------------------
+  function setOpt(m) {
+    if (S.phase !== 'lobby') return;
+    const o = S.opt;
+    if (m.song && m.song !== o.song && GB_SONGS.some((s) => s.id === m.song)) {
+      o.song = m.song;
+      o.bpm = song().bpm;
+      // the same parts as before, where this song has them
+      o.parts = song().parts.map((p) => p.id).filter((id) => o.parts.includes(id));
+      if (!o.parts.length) o.parts = [song().parts[0].id];
+    }
+    if (m.part) {
+      const on = !o.parts.includes(m.part);
+      const next = song().parts.map((p) => p.id).filter((id) => (id === m.part ? on : o.parts.includes(id)));
+      if (next.length) o.parts = next;
+    }
+    if (m.bpm !== undefined) o.bpm = clampBpm(m.bpm) || song().bpm;
+    if (typeof m.metro === 'boolean') o.metro = m.metro;
+    store.set(PREFS, o);
+    refreshBells();
+    render();
+    broadcast();
+  }
+  function refreshBells() {
+    S.bells = GB.bells(song(), S.opt.parts, S.opt.bpm);
+    GB.reassign(S.bells, S.players);
+  }
+
+  // ---- playing -------------------------------------------------------------------------------
+  const road = new Highway($('road'));
+
+  // the lanes: one for each player's each bell, side by side, low to high
+  function makeLanes(sng, parts, bpm, holders) {
+    const ms = 60000 / bpm, all = GB.strikes(sng, parts), bells = GB.bells(sng, parts, bpm);
+    const lanes = [];
+    holders.forEach((h) => h.bells.forEach((key, i) => {
+      const b = bells.find((q) => q.key === key);
+      if (b) lanes.push({ who: h.id, name: h.name, color: h.color, key, bell: label(b), shade: i, notes: all.filter((n) => n.key === key).map((n) => n.beat * ms) });
+    }));
+    return lanes;
+  }
+
+  function start() {
+    if (S.phase !== 'lobby' && S.phase !== 'over') return;
+    const here = S.players.filter((p) => p.online);
+    if (!here.length) return;
+    GB.reassign(S.bells, S.players);
+    begin(here);
+  }
+
+  function begin(here) {
+    const s = song(), beat = 60000 / S.opt.bpm;
+    const lanes = makeLanes(s, S.opt.parts, S.opt.bpm, here);
+    const last = Math.max(...GB.strikes(s, S.opt.parts).map((n) => n.beat)) * beat;
+    // a bar to count everyone in (two when it's quick), after a moment to look up
+    const bars = s.meter * beat < 1700 ? 2 : 1, count = s.meter * bars;
+    const lead = Math.max(count * beat + 900, Highway.LEAD + 400);
+    S.run = {
+      id: Math.random().toString(36).slice(2, 9), t0: performance.now() + lead, beat, meter: s.meter, count,
+      end: last + Math.max(1800, beat * 2), lanes, metro: S.opt.metro, bpm: S.opt.bpm, title: s.title, song: s.id, parts: S.opt.parts.slice(),
+      taps: new Map(),         // player id -> Map(tap id -> [bell, ms])
+      errs: [], lag: 0, done: new Set(), band: 0, streaks: {}, tick: -count,
+    };
+    S.phase = 'play';
+    S.result = S.tape = null;
+    road.setup(lanes, { title: s.title, length: last, beat, meter: s.meter, count });
+    SOUND.wake();
+    render();
+    broadcast();
+    if (S.opt.metro) setTimeout(() => { if (S.phase === 'play' && SOUND.ctx && SOUND.ctx.state !== 'running') PACK.toast('Click once to hear the metronome', 5000); }, 500);
+  }
+
+  const SHOUTS = [5, 10, 15, 20, 30, 40, 50, 75, 100, 150, 200];
+
+  // A tap: { run, n: tap id, k: bell, at: ms from the first beat }
+  function tap(p, m) {
+    const r = S.run;
+    if (!r || m.run !== r.id || S.phase !== 'play' || !keepTap(r, p, m.n, m.k, m.at)) return;
+    const i = r.lanes.findIndex((l) => l.who === p.id && l.key === m.k);
+    const lane = r.lanes[i], view = road.lanes[i], now = performance.now() - r.t0;
+    // what everyone's timing says about how late this screen runs (see GB.screenLag)
+    const near = GB.nearest(lane.notes, [m.at], 220);
+    if (near.length) { r.errs.push(near[0]); if (r.errs.length > 40) r.errs.shift(); r.lag = GB.screenLag(r.errs); }
+    let best = -1, err = 0;
+    lane.notes.forEach((t, k) => {
+      const e = m.at - r.lag - t;
+      if (Math.abs(e) <= GB.REACH && !view.state.has(k) && (best < 0 || Math.abs(e) < Math.abs(err))) { best = k; err = e; }
+    });
+    if (best >= 0) {
+      road.mark(i, best, 'hit');
+      road.strike(i, now, GB.rate(err).id, err);
+      const n = r.streaks[p.id] = (r.streaks[p.id] || 0) + 1;
+      road.streak(p.id, n, now, SHOUTS.includes(n));
+      r.band++;
+      if (r.band >= 25 && r.band % 25 === 0) road.shout(`${r.band} in a row, band!`, now);
+    } else {
+      road.strike(i, now, null, 0);
+      // bells rung before the song starts don't break anything
+      if (m.at > lane.notes[0] - 400) slip(p.id, now);
+    }
+    road.bandStreak = r.band;
+  }
+
+  function slip(id, now) {
+    const r = S.run;
+    r.streaks[id] = 0;
+    r.band = 0;
+    road.streak(id, 0, now, false);
+    road.bandStreak = 0;
+  }
+
+  // Into the recording, exactly when it was tapped. False if we have it already.
+  function keepTap(r, p, n, k, at) {
+    if (typeof at !== 'number' || !isFinite(at) || at < -600 || at > r.end + 500) return false;
+    if (!r.lanes.some((l) => l.who === p.id && l.key === k)) return false;
+    if (!r.taps.has(p.id)) r.taps.set(p.id, new Map());
+    const mine = r.taps.get(p.id), fresh = !mine.has(n);
+    if (mine.size < 4000 || !fresh) mine.set(String(n), [k, at]);
+    return fresh;
+  }
+
+  // At the end each phone hands in its own list of taps, timed with everything it has
+  // learned about our clock. Taps lost to bad Wi-Fi turn up here too.
+  function handIn(p, m) {
+    const r = S.run;
+    if (!r || m.run !== r.id || !Array.isArray(m.list) || (S.phase !== 'play' && S.phase !== 'wait')) return;
+    for (const t of m.list) if (Array.isArray(t)) keepTap(r, p, t[0], t[1], t[2]);
+    if (S.phase !== 'wait') return;
+    r.done.add(p.id);
+    if (S.players.every((q) => !q.online || r.done.has(q.id) || !r.lanes.some((l) => l.who === q.id))) finish();
+  }
+
+  function songOver() {
+    S.phase = 'wait';
+    for (const p of S.players) send(p, { t: 'finish', run: S.run.id });
+    S.timer = setTimeout(finish, 1800);
+  }
+
+  function finish() {
+    if (S.phase !== 'wait') return;
+    clearTimeout(S.timer);
+    const r = S.run;
+    const taps = [];
+    const lanes = r.lanes.map((l, i) => {
+      const mine = [...(r.taps.get(l.who) || new Map()).values()].filter((t) => t[0] === l.key).map((t) => t[1]).sort((a, b) => a - b);
+      for (const ms of mine) taps.push([i, ms]);
+      return { who: l.who, notes: l.notes, taps: mine };
+    });
+    taps.sort((a, b) => a[1] - b[1]);
+    S.result = GB.results(lanes);
+    S.kept = false;
+    // the recording: who had which bell, and every tap to a tenth of a millisecond
+    S.tape = {
+      id: r.id, at: Date.now(), song: r.song, title: r.title, bpm: r.bpm, parts: r.parts, score: S.result.band.score,
+      band: S.players.filter((p) => r.lanes.some((l) => l.who === p.id)).map((p) => ({ id: p.id, name: p.name, color: p.color, bells: r.lanes.filter((l) => l.who === p.id).map((l) => l.key) })),
+      taps: taps.map(([i, ms]) => [i, Math.round(ms * 10) / 10]),
+    };
+    S.run = null;
+    S.phase = 'over';
+    render();
+    broadcast();
+    for (const p of S.players) sendTape(p);
+    $('listen').focus();
+  }
+
+  // so a phone can keep the recording too: [bell, ms] for every tap
+  function sendTape(p) {
+    const keys = S.tape.band.flatMap((b) => b.bells);
+    send(p, { t: 'tape', title: S.tape.title, taps: S.tape.taps.map(([i, ms]) => [keys[i], ms]) });
+  }
+
+  function again() { S.phase = 'over'; start(); }
+
+  function toLobby() {
+    clearTimeout(S.timer);
+    hush();
+    S.phase = 'lobby';
+    S.run = S.result = S.tape = null;
+    S.players = S.players.filter((p) => p.online);
+    GB.reassign(S.bells, S.players);
+    render();
+    broadcast();
+    $('start').focus();
+  }
+
+  // ---- listening back: the same road, the real taps, out of the TV -----------------------------
+  let playing = [];
+  function hush() { for (const n of playing) { try { n.src.stop(); } catch (e) { /* done */ } } playing = []; }
+
+  function replay(tape, from) {
+    if (!tape || !tape.taps.length) { PACK.toast('Nobody rang a bell that time.'); return; }
+    const sng = GB_SONGS.find((s) => s.id === tape.song);
+    if (!sng) return;
+    const lanes = makeLanes(sng, tape.parts, tape.bpm, tape.band), beat = 60000 / tape.bpm;
+    SOUND.wake();
+    SOUND.prepare([...new Set(lanes.map((l) => l.key))]);
+    const last = Math.max(...GB.strikes(sng, tape.parts).map((n) => n.beat)) * beat;
+    road.setup(lanes, { title: sng.title, length: last, beat, meter: sng.meter, count: 0 });
+    S.run = { t0: performance.now() + 1600, beat, meter: sng.meter, count: 0, lanes, tape, next: 0, shown: 0, from, end: Math.max(last, tape.taps[tape.taps.length - 1][1]) + 2600 };
+    S.phase = 'replay';
+    render();
+    broadcast();
+  }
+  function stopReplay() {
+    hush();
+    const from = S.run ? S.run.from : 'over';
+    S.run = null;
+    S.phase = from;
+    render();
+    broadcast();
+    (from === 'over' ? $('listen') : $('start')).focus();
+  }
+
+  // ms on the song's clock -> a time on the sound card's
+  const audioAt = (ms) => { const c = SOUND.ctx; return Math.max(c.currentTime, c.currentTime + (S.run.t0 + ms - performance.now()) / 1000 - (c.outputLatency || 0)); };
+
+  // the sound side runs on a timer of its own, a little ahead of the picture
+  setInterval(() => {
+    const r = S.run, c = SOUND.ctx;
+    if (!r) return;
+    const now = performance.now() - r.t0;
+    if (S.phase === 'play') {
+      while (r.tick * r.beat < now + 200) {
+        const ms = r.tick * r.beat;
+        if (r.metro && c && c.state === 'running' && ms > now - 30 && ms < r.end - 1200) SOUND.tock(audioAt(ms), ((r.tick % r.meter) + r.meter) % r.meter === 0);
+        r.tick++;
+      }
+      misses(r, now);
+      if (now > r.end) songOver();
+    } else if (S.phase === 'replay') {
+      const taps = r.tape.taps;
+      while (r.next < taps.length && taps[r.next][1] < now + 200) {
+        const [i, ms] = taps[r.next++];
+        if (c && c.state === 'running' && ms > now - 60) { playing.push(SOUND.ring(r.lanes[i].key, audioAt(ms), 0.45)); if (playing.length > 60) playing.shift(); }
+      }
+      if (now > r.end) stopReplay();
+    }
+  }, 40);
+
+  // tiles nobody tapped in time (with a moment's grace for taps still on their way)
+  function misses(r, now) {
+    r.lanes.forEach((l, i) => {
+      const st = road.lanes[i].state;
+      for (let k = l.seen || 0; k < l.notes.length && l.notes[k] < now - GB.REACH - Math.max(0, r.lag) - 120; k++) {
+        l.seen = k + 1;
+        if (!st.has(k)) { road.miss(i, k); slip(l.who, now); }
+      }
+    });
+  }
+
+  (function frame() {
+    requestAnimationFrame(frame);
+    const r = S.run;
+    if (!r || (S.phase !== 'play' && S.phase !== 'replay' && S.phase !== 'wait')) return;
+    const now = performance.now() - r.t0;
+    if (S.phase === 'replay') {
+      const taps = r.tape.taps;
+      while (r.shown < taps.length && taps[r.shown][1] <= now) {
+        const [i, ms] = taps[r.shown++], st = road.lanes[i].state;
+        const k = r.lanes[i].notes.findIndex((t, j) => !st.has(j) && Math.abs(ms - t) <= 200);
+        if (k >= 0) road.mark(i, k, 'hit');
+        road.strike(i, now, null, 0);
+      }
+    }
+    road.draw(now);
+  })();
+
+  // ---- what phones see ---------------------------------------------------------------------------
+  function stateFor(p) {
+    const h = host(), r = S.run, s = song();
+    const st = {
+      t: 'state', phase: S.phase, name: p.name, color: p.color, mine: p.bells, host: p === h, hostName: h ? h.name : '',
+      title: s.title,
+    };
+    if (S.phase === 'lobby') {
+      st.opt = S.opt;
+      st.songs = GB_SONGS.map((q) => ({ id: q.id, title: q.title }));
+      st.parts = s.parts.map((q) => ({ id: q.id, name: q.name }));
+      st.bells = S.bells;
+      st.players = S.players.map((q) => ({ name: q.name, color: q.color, bells: q.bells, online: q.online }));
+    }
+    if (S.phase === 'play') {
+      st.run = { id: r.id, t0: r.t0, end: r.end };
+      st.pads = r.lanes.filter((l) => l.who === p.id).map((l) => ({ key: l.key, bell: l.bell, shade: l.shade }));
+    }
+    if (S.phase === 'over' && S.result) {
+      st.band = S.result.band.score;
+      const q = S.result.players[p.id];
+      if (q) st.me = { score: q.score, streak: q.streak, counts: q.counts, stars: GB.stars(q.score) };
+    }
+    return st;
+  }
+  const sendTo = (p) => send(p, stateFor(p));
+  function broadcast() { for (const p of S.players) if (p.online) sendTo(p); }
+
+  setInterval(() => {
+    const now = performance.now();
+    let changed = false;
+    for (const p of S.players) {
+      if (!p.num) continue;
+      send(p, { t: 'hb' });
+      const away = now - p.seen > 5000;
+      if (away === p.online) { p.online = !away; changed = true; }
+    }
+    if (changed) { render(); broadcast(); }
+  }, 1000);
+
+  // ---- drawing the lobby and the results --------------------------------------------------------------
+  function drawJoin() {
+    const url = PACK.joinUrl(S.urls[0], ME);
+    $('join-url').textContent = url.replace(/^http:\/\//, '') || '…';
+    const cv = $('qr'), g = cv.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, cv.width, cv.height);
+    if (!url) return;
+    const qr = qrcode(0, 'M');
+    qr.addData(url);
+    qr.make();
+    const n = qr.getModuleCount(), cell = Math.floor(cv.width / (n + 4)), off = Math.floor((cv.width - cell * n) / 2);
+    g.fillStyle = '#24172b';
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) g.fillRect(off + c * cell, off + r * cell, cell, cell);
+  }
+
+  let built = '';
+  function render() {
+    $('lobby').classList.toggle('hidden', S.phase !== 'lobby');
+    $('stage').classList.toggle('hidden', !['play', 'wait', 'replay'].includes(S.phase));
+    $('after').classList.toggle('hidden', S.phase !== 'over');
+    document.body.classList.toggle('on-stage', ['play', 'wait', 'replay'].includes(S.phase));
+    if (S.phase === 'over') drawAfter();
+    if (S.phase !== 'lobby') return;
+    const o = S.opt, s = song();
+    if (built !== s.id) {
+      built = s.id;
+      const had = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.song : null;
+      $('songs').innerHTML = GB_SONGS.map((q, i) => `<button class="flyer" role="radio" data-song="${q.id}" style="--tilt:${[-1.6, 1.2, -0.7][i % 3]}deg;--a:${q.look.a};--b:${q.look.b}"><span class="art"></span>${esc(q.title)}</button>`).join('');
+      $('parts').innerHTML = s.parts.map((q) => `<button class="can" data-part="${q.id}"><i></i>${esc(q.name)}</button>`).join('');
+      if (had) $('songs').querySelector(`[data-song="${had}"]`).focus();
+    }
+    for (const b of $('songs').children) b.setAttribute('aria-checked', String(b.dataset.song === o.song));
+    for (const b of $('parts').children) b.setAttribute('aria-pressed', String(o.parts.includes(b.dataset.part)));
+    $('bpm-n').textContent = o.bpm;
+    $('metro').setAttribute('aria-pressed', String(o.metro));
+    $('tapes').classList.toggle('hidden', !store.get(TAPES, []).length);
+
+    const h = host();
+    $('band').innerHTML = S.players.map((p) => `<li class="${p.online ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span><span class="pack-seat-name">${esc(p.name)}</span>${p === h ? PACK.CROWN : ''}` +
+      `<button class="pack-remove" data-id="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">✕</button></li>`).join('');
+    $('band').classList.toggle('many', S.players.length > 8);
+    $('start').disabled = !h;
+
+    $('rack').innerHTML = S.bells.map((b) => {
+      const who = S.players.filter((p) => p.bells.includes(b.key));
+      return `<div class="bell">${BELL.card(b, who.map((p) => p.color))}<span class="who">${who.map((p) => esc(p.name)).join(', ')}</span></div>`;
+    }).join('');
+  }
+
+  const STAR = (on) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3 6.600 7.100.8-5.300 4.800 1.500 7L12 17.700 5.700 21.200l1.500-7L1.900 9.400 9 8.600z" fill="${on ? '#ffb01f' : 'none'}" stroke="#24172b" stroke-width="1.600" stroke-linejoin="round"/></svg>`;
+  const starRow = (score) => Array.from({ length: 5 }, (_, i) => STAR(i < GB.stars(score))).join('');
+
+  function drawAfter() {
+    const r = S.result;
+    if (!r || !S.tape) return;
+    $('r-song').textContent = S.tape.title;
+    $('r-score').textContent = r.band.score;
+    $('r-stars').innerHTML = starRow(r.band.score);
+    const rows = S.tape.band.map((p) => Object.assign({ name: p.name, color: p.color }, r.players[p.id])).sort((a, b) => b.score - a.score);
+    const streak = Math.max(...rows.map((q) => q.streak));
+    const tight = Math.min(...rows.map((q) => (q.spread !== null && q.counts.miss <= q.notes / 2 ? q.spread : Infinity)));
+    $('r-list').innerHTML = rows.map((q) => {
+      const b = [];
+      if (rows.length > 1 && q.streak === streak && streak >= 5) b.push(`<span class="badge">${streak} in a row</span>`);
+      if (rows.length > 1 && q.spread === tight) b.push('<span class="badge" style="background:#d8342a">Best timing</span>');
+      return `<li><span class="dot" style="background:${q.color}"></span><span>${esc(q.name)}</span><span>${b.join(' ')}</span><span class="stars">${starRow(q.score)}</span><span class="pct">${q.score}%</span></li>`;
+    }).join('');
+    $('keep').disabled = S.kept;
+    $('keep').textContent = S.kept ? 'Saved' : 'Save recording';
+  }
+
+  // ---- saved recordings, kept on this screen ------------------------------------------------------------
+  function keep() {
+    if (!S.tape || S.kept) return;
+    const list = store.get(TAPES, []);
+    list.unshift(S.tape);
+    if (!store.set(TAPES, list.slice(0, 40))) { PACK.toast('There’s no room left to save it.'); return; }
+    S.kept = true;
+    render();
+  }
+  function drawTapes() {
+    const list = store.get(TAPES, []);
+    $('tape-list').innerHTML = list.map((t) => `<li><button class="play" data-play="${esc(t.id)}">▶ <b>${esc(t.title)}</b> <small>${new Date(t.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}, ${esc(t.band.map((b) => b.name).join(', '))}</small></button><span>${t.score}%</span><button class="pack-remove" data-del="${esc(t.id)}" aria-label="Delete">✕</button></li>`).join('');
+    if (!list.length) $('tape-box').classList.add('hidden');
+  }
+  $('tapes').addEventListener('click', () => { drawTapes(); $('tape-box').classList.remove('hidden'); $('tape-close').focus(); });
+  $('tape-close').addEventListener('click', () => { $('tape-box').classList.add('hidden'); $('tapes').focus(); });
+  $('tape-list').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const list = store.get(TAPES, []);
+    if (b.dataset.play) { $('tape-box').classList.add('hidden'); replay(list.find((t) => t.id === b.dataset.play), 'lobby'); }
+    else if (b.dataset.sure) { store.set(TAPES, list.filter((t) => t.id !== b.dataset.del)); drawTapes(); render(); }
+    else { b.dataset.sure = '1'; b.textContent = 'Delete?'; b.style.width = 'auto'; b.style.padding = '0 10px'; }
+  });
+
+  // ---- buttons ---------------------------------------------------------------------------------------------
+  $('songs').addEventListener('click', (e) => { const b = e.target.closest('[data-song]'); if (b) setOpt({ song: b.dataset.song }); });
+  $('parts').addEventListener('click', (e) => { const b = e.target.closest('[data-part]'); if (b) setOpt({ part: b.dataset.part }); });
+  $('slower').addEventListener('click', () => setOpt({ bpm: S.opt.bpm - 4 }));
+  $('faster').addEventListener('click', () => setOpt({ bpm: S.opt.bpm + 4 }));
+  $('bpm').addEventListener('click', () => setOpt({ bpm: 0 }));
+  $('metro').addEventListener('click', () => setOpt({ metro: !S.opt.metro }));
+  $('band').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) removePlayer(b.dataset.id); });
+  $('start').addEventListener('click', start);
+  $('listen').addEventListener('click', () => replay(S.tape, 'over'));
+  $('keep').addEventListener('click', keep);
+  $('bell-info').addEventListener('click', (e) => { e.stopPropagation(); $('tip').classList.toggle('hidden'); });
+  $('tip').appendChild($('bell-rules').content.cloneNode(true));
+  document.addEventListener('click', () => $('tip').classList.add('hidden'));
+  for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => SOUND.wake());
+
+  PACK.bar($('lobby'), { rules: $('rules') });
+  PACK.endButtons($('end-buttons'), { again, lobby: toLobby });
+  $('end-buttons').querySelector('[data-first]').removeAttribute('data-first');
+  PACK.gameBack({
+    where: () => (S.phase === 'play' || S.phase === 'wait' ? 'game' : S.phase === 'over' || S.phase === 'replay' ? 'end' : $('tape-box').classList.contains('hidden') ? 'lobby' : 'end'),
+    end: () => {
+      if (S.phase === 'replay') stopReplay();
+      else if (S.phase === 'lobby') $('tape-box').classList.add('hidden');
+      else toLobby();
+    },
+  });
+
+  refreshBells();
+  render();
+  connect();
+  // the marker letters on the road need their font loaded first
+  if (document.fonts) document.fonts.load("20px 'Permanent Marker'");
+  window.GB_TV = S;
+})();

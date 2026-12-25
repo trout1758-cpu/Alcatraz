@@ -1,0 +1,134 @@
+/* Garbage Band — the TV. An alley band on a winter night: paper stuck to a garage
+   door, a clothesline of bells, trash can lids for a drum kit. */
+:root {
+  --night: #1b1230; --brick: #3a2145; --mortar: #2a1836; --card: #d9ab6f; --card-2: #b98448; --ink: #24172b;
+  --paper: #f4e8d0; --bulb: #ffbe4d; --bin: #1d8a76; --bin-2: #136052; --dim: #c0afc9;
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; margin: 0; }
+body { overflow: hidden; background: var(--night); color: var(--paper); font: clamp(15px, 1.15vw, 22px)/1.4 Rubik, system-ui, sans-serif; }
+h1, h2, p, ol { margin: 0; padding: 0; }
+ol { list-style: none; }
+button { font: inherit; color: inherit; border: 0; cursor: pointer; background: none; }
+button:focus-visible { outline: 4px solid var(--bulb); outline-offset: 4px; }
+.hidden { display: none !important; }
+.screen { position: fixed; inset: 0; }
+
+/* ---- the lobby ---- */
+#lobby {
+  display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 27vw, 540px); grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "logo door" "setup door" "line line"; gap: 2vh 3vw; padding: 3vh 4vw 2.5vh;
+  background:
+    radial-gradient(60% 55% at 34% 30%, #ffbe4d2e, transparent 70%),
+    linear-gradient(#1b123000 60%, #150d26 100%),
+    repeating-linear-gradient(0deg, var(--mortar) 0 4px, transparent 4px 52px),
+    repeating-linear-gradient(90deg, var(--mortar) 0 4px, transparent 4px 118px),
+    var(--brick);
+}
+.logo {
+  grid-area: logo; font: 400 clamp(46px, 6.6vw, 128px)/.86 'Permanent Marker', cursive; color: var(--bulb);
+  transform: rotate(-3deg); transform-origin: left; padding: .12em 0 .05em; text-shadow: .045em .05em 0 #0009, 0 0 .4em #ffbe4d44;
+}
+.logo span + span { color: #6fe0c4; }
+.setup { grid-area: setup; display: flex; flex-direction: column; justify-content: center; gap: 3.4vh; }
+
+/* songs are flyers taped to the wall */
+.songs { display: flex; gap: 2vw; }
+.flyer {
+  position: relative; width: clamp(170px, 17vw, 330px); padding: 1.5em 1em 1.1em; background: var(--paper); color: var(--ink); text-align: left;
+  transform: rotate(var(--tilt, -1.5deg)); box-shadow: 0 10px 22px #0007; font: 400 clamp(24px, 2.35vw, 46px)/1 'Permanent Marker', cursive;
+  opacity: .62; transition: transform .16s ease-out, opacity .16s;
+}
+.flyer::before { content: ''; position: absolute; top: -.35em; left: 34%; width: 32%; height: .62em; background: #cfd3c9cc; transform: rotate(-3deg); }
+.flyer small { display: block; font: 600 clamp(14px, 1vw, 19px)/1.2 Rubik, sans-serif; margin-top: .8em; opacity: .75; }
+.flyer .art { display: block; height: .32em; margin-bottom: .5em; background: repeating-linear-gradient(115deg, var(--a) 0 .5em, var(--b) .5em 1em); }
+.flyer[aria-checked="true"] { opacity: 1; transform: rotate(var(--tilt, -1.5deg)) scale(1.05); box-shadow: 0 0 0 5px var(--bulb), 0 16px 30px #0009; }
+
+.mixer { display: flex; flex-wrap: wrap; align-items: center; gap: 1.6vh 1.4vw; }
+.parts { display: flex; flex-wrap: wrap; gap: 1vw; }
+/* a switch is a trash can: lid on when it's off, open when it's on */
+.can {
+  display: flex; align-items: center; gap: .6em; padding: .62em 1.1em .62em .8em; border-radius: 10px; font-weight: 600; font-size: 1.1em;
+  background: #ffffff14; color: var(--dim); min-height: 52px;
+}
+.can i { position: relative; width: 1.15em; height: 1.1em; margin-top: .3em; background: currentColor; clip-path: polygon(0 0, 100% 0, 86% 100%, 14% 100%); }
+.can { position: relative; }
+.can::before { content: ''; position: absolute; left: .7em; top: calc(50% - .72em); width: 1.36em; height: .26em; border-radius: .2em; background: currentColor; transition: transform .16s; transform-origin: 0 100%; }
+.can[aria-pressed="true"] { background: var(--bin); color: #fff; box-shadow: inset 0 -5px 0 var(--bin-2); }
+.can[aria-pressed="true"]::before { transform: rotate(-32deg) translateY(-.08em); }
+.tempo { display: flex; align-items: stretch; background: #0004; border-radius: 12px; overflow: hidden; min-height: 60px; }
+.tempo button { padding: 0 .7em; font-size: 1.7em; font-weight: 800; }
+.tempo button:not(.bpm):hover { background: #ffffff1c; }
+.tempo .bpm { font-size: 1em; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 .3em; min-width: 5em; }
+.bpm b { font: 400 1.9em/1 'Permanent Marker', cursive; color: var(--bulb); }
+.bpm small { font-size: .72em; font-weight: 600; color: var(--dim); }
+
+/* the garage door on the right: the QR code and the band */
+.door { grid-area: door; margin-top: 84px; display: flex; flex-direction: column; gap: 1.6vh; min-height: 0; padding: 1.2vw; border-radius: 8px 8px 0 0;
+  background: repeating-linear-gradient(#4b3a5c 0 11vh, #34273f 11vh calc(11vh + 5px)); box-shadow: 0 0 0 8px #150d22, 0 20px 50px #0008; }
+.join { display: flex; gap: 1vw; align-items: center; background: var(--paper); color: var(--ink); padding: .8vw; border-radius: 4px; transform: rotate(.6deg); }
+.join canvas { width: clamp(110px, 9.6vw, 190px); height: auto; aspect-ratio: 1; flex: none; image-rendering: pixelated; }
+.join h2 { font: 400 clamp(20px, 1.7vw, 34px)/1 'Permanent Marker', cursive; }
+.url { font-weight: 600; overflow-wrap: anywhere; margin-top: .5em; font-size: .86em; }
+.warn { color: #a3271d; font-size: .8em; }
+.band { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: min-content; gap: .45em .7em; align-content: start; overflow: hidden; }
+.band li { display: flex; align-items: center; gap: .5em; background: #150d2299; border-radius: 8px; padding: .4em .55em; font-weight: 600; }
+.band .dot { flex: none; width: .9em; height: .9em; border-radius: 50%; }
+.band.many { font-size: .88em; gap: .3em .5em; } .band.many li { padding: .16em .45em; } .band.many .pack-remove { width: 24px; height: 24px; line-height: 24px; }
+.band .off { opacity: .45; }
+.go {
+  background: var(--bulb); color: #2c1603; font: 400 clamp(28px, 2.7vw, 50px)/1 'Permanent Marker', cursive; border-radius: 10px;
+  padding: .42em; box-shadow: 0 6px 0 #a86a12;
+}
+.go:active { transform: translateY(4px); box-shadow: 0 2px 0 #a86a12; }
+.go:disabled { background: #6d5c78; color: #2a1c33; box-shadow: 0 6px 0 #463852; cursor: default; }
+
+/* the bells hang on a clothesline */
+.line { grid-area: line; position: relative; padding-top: 14px; }
+.line::before { content: ''; position: absolute; left: -4vw; right: -4vw; top: 12px; height: 26px; border-top: 4px solid #e8dcc4; border-radius: 50% 50% 0 0 / 18px; }
+.rack { display: flex; justify-content: center; gap: clamp(4px, .7vw, 16px); }
+.bell { flex: 0 1 clamp(70px, 8vw, 150px); display: flex; flex-direction: column; align-items: center; gap: .15em; }
+.bell-pic { position: relative; width: min(100%, 11.5vh); }
+.bell-pic svg { display: block; width: 100%; overflow: visible; }
+.bell-name { position: absolute; left: 0; right: 0; top: 41%; text-align: center; font: 800 clamp(20px, 2.1vw, 42px)/1 Rubik, sans-serif; color: var(--ink); }
+.bell-name sub { font-size: .5em; vertical-align: baseline; }
+.bell-stats { display: flex; align-items: center; gap: .45em; font-weight: 600; }
+.level { display: inline-grid; place-items: center; width: 1.45em; height: 1.45em; border-radius: 50%; background: var(--lv); color: #1c1026; font-weight: 800; font-size: .95em; }
+.who { max-width: 100%; font-size: .85em; font-weight: 600; color: var(--dim); text-align: center; line-height: 1.15; height: 2.3em; overflow: hidden; }
+.info { position: absolute; right: -1.6vw; bottom: .2em; width: 2em; height: 2em; border-radius: 50%; border: 2px solid #ffffff55; color: #ffffffa8; font: italic 700 1em/1 Georgia, serif; z-index: 2; }
+.tip { position: fixed; right: 3vw; bottom: 9vh; z-index: 60; width: min(420px, 80vw); background: var(--paper); color: var(--ink); border-radius: 8px; padding: 1em 1.2em; box-shadow: 0 20px 50px #000a; }
+.tip p + p { margin-top: .6em; }
+.lv1 { color: #1c6fc4; } .lv5 { color: #c9301f; }
+
+/* ---- playing ---- */
+#road { width: 100%; height: 100%; display: block; }
+
+/* ---- afterwards: a gig poster ---- */
+#after { background: radial-gradient(80% 70% at 50% 30%, #3a2145, var(--night) 75%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; padding: 90px 4vw 3vh; }
+.poster { display: flex; gap: 3vw; align-items: center; width: min(100%, 1500px); min-height: 0; background: var(--paper); color: var(--ink); padding: 2.4vh 2.6vw; box-shadow: 0 24px 60px #000a; transform: rotate(-.4deg); }
+.band-score { flex: none; text-align: center; min-width: 24vw; }
+.r-song { font: 400 clamp(24px, 2.4vw, 46px)/1 'Permanent Marker', cursive; }
+.r-big { font: 400 clamp(90px, 11vw, 210px)/1 'Permanent Marker', cursive; color: #d8342a; }
+.r-big b { font-weight: 400; } .r-big span { font-size: .45em; }
+.stars { display: flex; justify-content: center; gap: .2em; }
+.stars svg { width: clamp(28px, 2.8vw, 54px); } .r-list .stars svg { width: 1.25em; }
+.r-list { flex: 1; display: grid; gap: .3em; }
+.r-list li { display: grid; grid-template-columns: 1.1em minmax(0, 1fr) auto auto 3.4em; gap: .8em; align-items: center; font-weight: 600; font-size: clamp(16px, 1.45vw, 28px); border-bottom: 2px solid #24172b1f; padding: .28em 0; }
+.r-list li > span:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r-list .dot { width: 1em; height: 1em; border-radius: 50%; }
+.r-list .pct { text-align: right; font-weight: 800; }
+.badge { background: var(--bin); color: #fff; border-radius: 6px; padding: .15em .55em; font-size: .72em; }
+.after-buttons { display: flex; gap: 14px; }
+@media (max-height: 620px) { .poster { padding: 1vh 2vw; } .r-list li { padding: .05em 0; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ---- saved recordings ---- */
+.tapes { padding: .62em 1.1em; min-height: 52px; font-weight: 600; font-size: 1.1em; border-radius: 10px; box-shadow: inset 0 0 0 2px #ffffff40; }
+.tape-box { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: #0d0716cc; }
+.tape-sheet { width: min(820px, 92vw); max-height: 86vh; display: flex; flex-direction: column; gap: 1em; background: var(--paper); color: var(--ink); padding: 1.6em; }
+.tape-sheet h2 { font: 400 clamp(28px, 2.6vw, 48px)/1 'Permanent Marker', cursive; }
+.tape-sheet ol { overflow: auto; display: grid; gap: .4em; }
+.tape-sheet li { display: flex; align-items: center; gap: .8em; font-weight: 700; }
+.tape-sheet .play { flex: 1; text-align: left; padding: .7em .8em; background: #24172b14; border-radius: 8px; }
+.tape-sheet small { font-weight: 400; }
+.tape-sheet .pack-big { align-self: flex-end; }

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1b1230">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<title>Garbage Band</title>
+<link rel="stylesheet" href="pad.css">
+</head>
+<body>
+
+<section id="join" class="screen">
+  <h1 class="logo">Garbage <span>Band</span></h1>
+  <form id="join-form">
+    <label for="name">Your name</label>
+    <input id="name" maxlength="16" autocomplete="nickname" placeholder="Name" required>
+    <button class="go" type="submit">Join</button>
+  </form>
+</section>
+
+<section id="wait" class="screen hidden">
+  <header>
+    <button id="me" class="me" aria-label="Change your name"><i id="me-dot"></i><span id="me-name"></span></button>
+    <form id="rename-form" class="rename hidden"><input id="rename" maxlength="16" aria-label="Your name"><button type="submit">OK</button></form>
+    <button id="info" class="info" aria-label="How to play">i</button>
+  </header>
+  <div class="bells">
+    <div id="bank" class="bank" aria-label="The song’s bells"></div>
+    <div id="bar" class="bar" aria-label="Your bells"></div>
+  </div>
+  <div id="host" class="host hidden">
+    <div id="songs" class="row" role="radiogroup" aria-label="Song"></div>
+    <div id="parts" class="row" role="group" aria-label="Parts"></div>
+    <div class="row">
+      <div class="tempo"><button id="slower" aria-label="Slower">−</button><button id="bpm"><b id="bpm-n"></b><small>BPM</small></button><button id="faster" aria-label="Faster">+</button></div>
+      <button id="metro" class="sw">Metronome</button>
+    </div>
+    <button id="start" class="go">Play</button>
+  </div>
+  <p id="wait-text" class="wait-text hidden"></p>
+</section>
+
+<section id="play" class="hidden"><div id="pads" class="pads"></div></section>
+
+<section id="after" class="screen hidden">
+  <p id="a-title" class="a-title"></p>
+  <p class="a-score"><b id="a-score"></b><span>%</span></p>
+  <div id="a-stars" class="stars"></div>
+  <ul id="a-counts" class="counts"></ul>
+  <button id="save" class="quiet hidden">Save the recording to this phone</button>
+  <div id="a-host" class="hidden">
+    <button id="again" class="go">Play again</button>
+    <div class="row"><button id="listen" class="quiet">Listen to it</button><button id="lobby" class="quiet">Back to lobby</button></div>
+  </div>
+  <p id="a-wait" class="wait-text hidden"></p>
+</section>
+
+<div id="sheet" class="overlay hidden"><div class="card">
+  <h2>How to play</h2>
+  <ul>
+    <li>Turn your volume up. Your bells ring from this phone.</li>
+    <li>Drag bells down to your bar, up to three. Tap one to hear it. Drag one back up to let it go.</li>
+    <li><b>×12</b> is how many times a bell rings. The colored number is how hard it is, from 1 to 5.</li>
+    <li>In the song, tap your bell when its tile reaches the trash can lid.</li>
+  </ul>
+  <button id="sheet-close" class="go">Got it</button>
+</div></div>
+<div id="note-msg" class="overlay hidden"><div class="card"><h2 id="note-title"></h2><p id="note-text"></p><button id="note-retry" class="go">Try again</button></div></div>
+<div id="offline" class="offline hidden">Reconnecting…</div>
+
+<script src="../../../shared/phone.js"></script>
+<script src="../js/rules.js"></script>
+<script src="../js/sound.js"></script>
+<script src="../js/bell.js"></script>
+<script src="pad.js"></script>
+</body>
+</html>
