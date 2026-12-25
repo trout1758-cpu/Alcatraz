@@ -215,7 +215,7 @@
     const lead = Math.max(count * beat + 900, Highway.LEAD + 400);
     S.run = {
       id: Math.random().toString(36).slice(2, 9), t0: performance.now() + lead, beat, meter: s.meter, count,
-      end: last + Math.max(1800, beat * 2), lanes, metro: S.opt.metro, bpm: S.opt.bpm, title: s.title, song: s.id, parts: S.opt.parts.slice(),
+      first: Math.min(...lanes.map((l) => l.notes[0])), end: last + Math.max(1800, beat * 2), lanes, metro: S.opt.metro, bpm: S.opt.bpm, title: s.title, song: s.id, parts: S.opt.parts.slice(),
       taps: new Map(),         // player id -> Map(tap id -> [bell, ms])
       errs: [], lag: 0, done: new Set(), band: 0, streaks: {}, tick: -count,
     };
@@ -269,7 +269,7 @@
 
   // Into the recording, exactly when it was tapped. False if we have it already.
   function keepTap(r, p, n, k, at) {
-    if (typeof at !== 'number' || !isFinite(at) || at < -600 || at > r.end + 500) return false;
+    if (typeof at !== 'number' || !isFinite(at) || at < r.first - 600 || at > r.end + 500) return false;
     if (!r.lanes.some((l) => l.who === p.id && l.key === k)) return false;
     if (!r.taps.has(p.id)) r.taps.set(p.id, new Map());
     const mine = r.taps.get(p.id), fresh = !mine.has(n);
@@ -507,6 +507,7 @@
     $('band').classList.toggle('many', S.players.length > 8);
     $('start').disabled = !h;
 
+    $('rack').classList.toggle('many', S.bells.length > 14);
     $('rack').innerHTML = S.bells.map((b) => {
       const who = S.players.filter((p) => p.bells.includes(b.key));
       return `<div class="bell">${BELL.card(b, who.map((p) => p.color))}<span class="who">${who.map((p) => esc(p.name)).join(', ')}</span></div>`;

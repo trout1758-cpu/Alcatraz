@@ -91,6 +91,7 @@ button:focus-visible { outline: 4px solid var(--bulb); outline-offset: 4px; }
 .bell-pic { position: relative; width: min(100%, 11.5vh); }
 .bell-pic svg { display: block; width: 100%; overflow: visible; }
 .bell-name { position: absolute; left: 0; right: 0; top: 41%; text-align: center; font: 800 clamp(20px, 2.1vw, 42px)/1 Rubik, sans-serif; color: var(--ink); }
+.bell-name.low { top: 58%; }
 .bell-name sub { font-size: .5em; vertical-align: baseline; }
 .bell-stats { display: flex; align-items: center; gap: .45em; font-weight: 600; }
 .level { display: inline-grid; place-items: center; width: 1.45em; height: 1.45em; border-radius: 50%; background: var(--lv); color: #1c1026; font-weight: 800; font-size: .95em; }
@@ -100,25 +101,27 @@ button:focus-visible { outline: 4px solid var(--bulb); outline-offset: 4px; }
 .tip p + p { margin-top: .6em; }
 .lv1 { color: #1c6fc4; } .lv5 { color: #c9301f; }
 
+.rack.many { gap: .25vw; margin-right: 1.5vw; } .rack.many .bell-name { font-size: clamp(14px, 1.35vw, 27px); } .rack.many .bell-stats { gap: .2em; font-size: .8em; } .rack.many .who { font-size: .72em; }
+
 /* ---- playing ---- */
 #road { width: 100%; height: 100%; display: block; }
 
 /* ---- afterwards: a gig poster ---- */
 #after { background: radial-gradient(80% 70% at 50% 30%, #3a2145, var(--night) 75%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; padding: 90px 4vw 3vh; }
 .poster { display: flex; gap: 3vw; align-items: center; width: min(100%, 1500px); min-height: 0; background: var(--paper); color: var(--ink); padding: 2.4vh 2.6vw; box-shadow: 0 24px 60px #000a; transform: rotate(-.4deg); }
-.band-score { flex: none; text-align: center; min-width: 24vw; }
+.band-score { flex: none; text-align: center; width: 25vw; }
 .r-song { font: 400 clamp(24px, 2.4vw, 46px)/1 'Permanent Marker', cursive; }
 .r-big { font: 400 clamp(90px, 11vw, 210px)/1 'Permanent Marker', cursive; color: #d8342a; }
 .r-big b { font-weight: 400; } .r-big span { font-size: .45em; }
 .stars { display: flex; justify-content: center; gap: .2em; }
 .stars svg { width: clamp(28px, 2.8vw, 54px); } .r-list .stars svg { width: 1.25em; }
 .r-list { flex: 1; display: grid; gap: .3em; }
-.r-list li { display: grid; grid-template-columns: 1.1em minmax(0, 1fr) auto auto 3.4em; gap: .8em; align-items: center; font-weight: 600; font-size: clamp(16px, 1.45vw, 28px); border-bottom: 2px solid #24172b1f; padding: .28em 0; }
+.r-list li { display: grid; grid-template-columns: 1.1em minmax(6em, 1fr) auto auto 3.4em; gap: .8em; align-items: center; font-weight: 600; font-size: clamp(16px, 1.45vw, 28px); border-bottom: 2px solid #24172b1f; padding: .28em 0; }
 .r-list li > span:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .r-list .dot { width: 1em; height: 1em; border-radius: 50%; }
 .r-list .pct { text-align: right; font-weight: 800; }
-.badge { background: var(--bin); color: #fff; border-radius: 6px; padding: .15em .55em; font-size: .72em; }
-.after-buttons { display: flex; gap: 14px; }
+.badge { display: inline-block; white-space: nowrap; background: var(--bin); color: #fff; border-radius: 6px; padding: .15em .55em; font-size: .72em; }
+.after-buttons { position: relative; display: flex; gap: 14px; }
 @media (max-height: 620px) { .poster { padding: 1vh 2vw; } .r-list li { padding: .05em 0; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 

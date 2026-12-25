@@ -8,7 +8,7 @@
     const id = 'g' + Math.random().toString(36).slice(2, 8);
     if (b.inst === 'bass') {
       // a washtub bass
-      return `<svg viewBox="0 0 60 64" aria-hidden="true"><path d="M31 44V4" stroke="#8a5a34" stroke-width="4" stroke-linecap="round"/><path d="M31 6 42 44" stroke="#f3e6cc" stroke-width="1.6"/><path d="M7 42h46l-5 19H12z" fill="${cs[0]}"/><path d="M7 42h46l-1.4 5H8.4z" fill="#fff" opacity=".4"/><path d="M10 52h40" stroke="#0004" stroke-width="2"/></svg>`;
+      return `<svg viewBox="0 0 60 64" aria-hidden="true"><path d="M44 30V3" stroke="#8a5a34" stroke-width="4" stroke-linecap="round"/><path d="M44 5 24 28" stroke="#f3e6cc" stroke-width="1.6"/><path d="M4 28h52l-6 32H10z" fill="${cs[0]}"/>${cs[1] ? `<path d="M30 28h26l-6 32H30z" fill="${cs[1]}"/>` : ''}<path d="M4 28h52l-1.2 6H5.200z" fill="#fff" opacity=".4"/><path d="M9.500 57h41" stroke="#0004" stroke-width="3"/></svg>`;
     }
     const stops = cs.map((c, i) => `<stop offset="${i / cs.length}" stop-color="${c}"/><stop offset="${(i + 1) / cs.length}" stop-color="${c}"/>`).join('');
     return `<svg viewBox="0 0 60 64" aria-hidden="true"><defs><linearGradient id="${id}">${stops}</linearGradient></defs>` +
@@ -17,7 +17,7 @@
       '<path d="M22 17c-4 5-4 14-5 21" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none" opacity=".55"/><path d="M5 52h50" stroke="#0004" stroke-width="4" stroke-linecap="round"/></svg>';
   }
   const name = (b) => `${b.name}${b.oct === null ? '' : `<sub>${b.oct}</sub>`}`;
-  const card = (b, colors) => `<span class="bell-pic">${svg(b, colors)}<b class="bell-name">${name(b)}</b></span>` +
+  const card = (b, colors) => `<span class="bell-pic">${svg(b, colors)}<b class="bell-name ${b.inst === 'bass' ? 'low' : ''}">${name(b)}</b></span>` +
     `<span class="bell-stats"><span>×${b.count}</span><b class="level" style="--lv:${LEVEL[b.level]}" aria-label="difficulty ${b.level} of 5">${b.level}</b></span>`;
   window.BELL = { svg, card, name, LEVEL };
 })();
