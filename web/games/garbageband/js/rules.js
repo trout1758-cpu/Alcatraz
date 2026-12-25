@@ -36,18 +36,38 @@
 
   // every strike in the chosen parts, in order: [{ beat, key, midi, inst }]
   // (beat 0 is the first full bar; a pickup comes before it)
-  function strikes(song, partIds) {
+  // shift: semitones up or down. set: the real chimes there are, { lo, hi }; every note
+  // lands on one of them, a whole part moving by octaves where it can.
+  function strikes(song, partIds, shift = 0, set = null) {
     const seen = new Map();
     for (const p of song.parts) {
       if (!partIds.includes(p.id)) continue;
-      for (const n of readPart(p.notes).notes) {
-        const key = p.inst[0] + n.midi;
+      const notes = readPart(p.notes).notes, inst = set ? 'chime' : p.inst;
+      const fit = set ? fitter(notes.map((n) => n.midi + shift), set) : (m) => m;
+      for (const n of notes) {
+        const midi = fit(n.midi + shift), key = inst[0] + midi;
         const beat = n.beat - (song.pickup || 0);
         const at = `${beat}/${key}`;
-        if (!seen.has(at)) seen.set(at, { beat, key, midi: n.midi, inst: p.inst, main: p.id === 'melody' });
+        if (!seen.has(at)) seen.set(at, { beat, key, midi, inst, main: p.id === 'melody' });
       }
     }
     return [...seen.values()].sort((a, b) => a.beat - b.beat || a.midi - b.midi);
+  }
+  function fitter(ms, { lo, hi }) {
+    const min = Math.min(...ms), max = Math.max(...ms);
+    for (const o of [0, 12, -12, 24, -24, 36]) if (min + o >= lo && max + o <= hi) return (m) => m + o;
+    return (m) => { while (m < lo) m += 12; while (m > hi) m -= 12; return m; };
+  }
+  // the family's chimes: 28 of them, every half step up from G4
+  const CHIMES = { lo: 67, hi: 94 };
+  // The key that puts the chosen parts on the chimes as written, as close to home as
+  // it can be (C, then F, G, D and so on). A bass line may move octaves on its own.
+  function chimeKey(song, partIds, set = CHIMES) {
+    const ms = song.parts.filter((p) => partIds.includes(p.id) && p.inst !== 'bass').flatMap((p) => readPart(p.notes).notes.map((n) => n.midi));
+    if (!ms.length) return 0;
+    const min = Math.min(...ms), max = Math.max(...ms);
+    const k = [0, 5, 7, 2, -5, 3, -2, 4, 1, 6, 8, 9, 10, 11, 12].find((n) => min + n >= set.lo && max + n <= set.hi);
+    return k === undefined ? 0 : k;
   }
   const songBeats = (song) => Math.max(...song.parts.map((p) => readPart(p.notes).beats)) - (song.pickup || 0);
 
@@ -66,9 +86,9 @@
   }
 
   // the song's bells, low to high: [{ key, midi, inst, name, oct, count, level 1-5, main }]
-  function bells(song, partIds, bpm) {
+  function bells(song, partIds, bpm, shift = 0, set = null) {
     const by = new Map();
-    for (const s of strikes(song, partIds)) {
+    for (const s of strikes(song, partIds, shift, set)) {
       if (!by.has(s.key)) by.set(s.key, { key: s.key, midi: s.midi, inst: s.inst, name: NAMES[s.midi % 12], oct: Math.floor(s.midi / 12) - 1, beats: [], main: false });
       const b = by.get(s.key);
       b.beats.push(s.beat);
@@ -224,7 +244,7 @@
     reset() { this.s = []; }
   }
 
-  const GB = { MAX_PLAYERS, MAX_BELLS, BPM, WINDOWS, REACH, midi, readPart, strikes, songBeats, bells, nextBell, reassign, takeBell, dropBell, rate, judge, screenLag, results, nearest, stars, Clock };
+  const GB = { NAMES, CHIMES, chimeKey, MAX_PLAYERS, MAX_BELLS, BPM, WINDOWS, REACH, midi, readPart, strikes, songBeats, bells, nextBell, reassign, takeBell, dropBell, rate, judge, screenLag, results, nearest, stars, Clock };
   root.GB = GB;
   if (typeof module !== 'undefined') module.exports = GB;
 })(typeof window !== 'undefined' ? window : globalThis);

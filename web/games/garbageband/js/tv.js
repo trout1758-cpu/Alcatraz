@@ -19,7 +19,7 @@
     ws: null, urls: [],
     players: [],      // { id, name, num, online, seen, color, bells: [keys] }
     phase: 'lobby',   // lobby, play, wait (phones hand in their taps), over, replay
-    opt: { song: GB_SONGS[0].id, parts: ['melody'], bpm: GB_SONGS[0].bpm, metro: true },
+    opt: { song: GB_SONGS[0].id, parts: ['melody'], bpm: GB_SONGS[0].bpm, metro: true, real: false, shift: null },
     bells: [],        // the chosen parts' bells
     run: null,        // the song being played (see begin)
     result: null, tape: null, kept: false,
@@ -33,10 +33,25 @@
     if (!S.opt.parts.length) S.opt.parts = ['melody'];
     S.opt.bpm = clampBpm(o.bpm) || song().bpm;
     S.opt.metro = o.metro !== false;
+    S.opt.real = o.real === true;
   })();
 
   function song() { return GB_SONGS.find((s) => s.id === S.opt.song); }
   function clampBpm(n) { n = Math.round(+n); return n ? Math.max(GB.BPM[0], Math.min(GB.BPM[1], n)) : 0; }
+  // Real chimes: the family plays its own chimes along with the picture. Phones stay
+  // silent and nothing is scored or recorded. Every note lands on a chime they have
+  // (GB.CHIMES); opt.shift is a key picked by hand, or null to let the song choose.
+  const shift = () => (!S.opt.real ? 0 : S.opt.shift === null ? GB.chimeKey(song(), S.opt.parts) : S.opt.shift);
+  const chimes = () => (S.opt.real ? GB.CHIMES : null);
+  const keyName = () => GB.NAMES[((shift() % 12) + 12) % 12]; // every song is written in C
+  // Every chime has its own color, the same in every song: letters next to each other
+  // look nothing alike, low ones are darker and high ones paler.
+  const LETTER = ['#ff4a42', '#f3ecf8', '#ffd21f', '#ff74bd', '#3f8cff', '#37cc62', '#c4854f', '#a95cff', '#b4ee3c', '#ff8b1f', '#8ea6ff', '#22d3cc'];
+  function chimeColor(midi) {
+    const c = parseInt(LETTER[midi % 12].slice(1), 16), oct = Math.floor(midi / 12) - 1;
+    const [to, k] = oct <= 4 ? [0, 0.28] : oct === 5 ? [0, 0] : [255, 0.5];
+    return '#' + [16, 8, 0].map((s) => Math.round(((c >> s) & 255) * (1 - k) + to * k).toString(16).padStart(2, '0')).join('');
+  }
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const host = () => S.players.find((p) => p.online) || null;
   const label = (b) => b.name + (b.oct === null ? '' : b.oct);
@@ -159,10 +174,11 @@
   // ---- the lobby's options, from the TV or the host's phone -------------------------------
   function setOpt(m) {
     if (S.phase !== 'lobby') return;
-    const o = S.opt;
+    const o = S.opt, was = shift();
     if (m.song && m.song !== o.song && GB_SONGS.some((s) => s.id === m.song)) {
       o.song = m.song;
       o.bpm = song().bpm;
+      o.shift = null;
       // the same parts as before, where this song has them
       o.parts = song().parts.map((p) => p.id).filter((id) => o.parts.includes(id));
       if (!o.parts.length) o.parts = [song().parts[0].id];
@@ -174,13 +190,21 @@
     }
     if (m.bpm !== undefined) o.bpm = clampBpm(m.bpm) || song().bpm;
     if (typeof m.metro === 'boolean') o.metro = m.metro;
+    if (typeof m.real === 'boolean') o.real = m.real;
+    if (m.key === 0) o.shift = null;
+    else if (m.key) o.shift = Math.max(-12, Math.min(14, shift() + Math.sign(m.key)));
+    // a new key moves everyone's bells along with the song
+    const by = shift() - was;
+    if (by) for (const p of S.players) p.bells = p.bells.map((k) => k[0] + (+k.slice(1) + by));
     store.set(PREFS, o);
     refreshBells();
     render();
     broadcast();
   }
   function refreshBells() {
-    S.bells = GB.bells(song(), S.opt.parts, S.opt.bpm);
+    S.bells = GB.bells(song(), S.opt.parts, S.opt.bpm, shift(), chimes());
+    // they have two or three of every letter, so always say which
+    if (S.opt.real) for (const b of S.bells) b.oct = Math.floor(b.midi / 12) - 1;
     GB.reassign(S.bells, S.players);
   }
 
@@ -201,27 +225,30 @@
   function start() {
     if (S.phase !== 'lobby' && S.phase !== 'over') return;
     const here = S.players.filter((p) => p.online);
-    if (!here.length) return;
+    if (!here.length && !S.opt.real) return;
     GB.reassign(S.bells, S.players);
     begin(here);
   }
 
   function begin(here) {
     const s = song(), beat = 60000 / S.opt.bpm;
-    const lanes = makeLanes(s, S.opt.parts, S.opt.bpm, here);
+    const lanes = !S.opt.real ? makeLanes(s, S.opt.parts, S.opt.bpm, here) : S.bells.map((b) => ({
+      who: b.key, key: b.key, name: label(b), bell: label(b), sub: here.filter((p) => p.bells.includes(b.key)).map((p) => p.name).join(', '), color: chimeColor(b.midi), shade: 0, next: 0,
+      notes: GB.strikes(s, S.opt.parts, shift(), chimes()).filter((n) => n.key === b.key).map((n) => n.beat * beat),
+    }));
     const last = Math.max(...GB.strikes(s, S.opt.parts).map((n) => n.beat)) * beat;
     // a bar to count everyone in (two when it's quick), after a moment to look up
     const bars = s.meter * beat < 1700 ? 2 : 1, count = s.meter * bars;
     const lead = Math.max(count * beat + 900, Highway.LEAD + 400);
     S.run = {
       id: Math.random().toString(36).slice(2, 9), t0: performance.now() + lead, beat, meter: s.meter, count,
-      first: Math.min(...lanes.map((l) => l.notes[0])), end: last + Math.max(1800, beat * 2), lanes, metro: S.opt.metro, bpm: S.opt.bpm, title: s.title, song: s.id, parts: S.opt.parts.slice(),
+      first: Math.min(...lanes.map((l) => l.notes[0])), end: last + Math.max(1800, beat * 2), lanes, real: S.opt.real, metro: S.opt.metro, bpm: S.opt.bpm, title: s.title, song: s.id, parts: S.opt.parts.slice(),
       taps: new Map(),         // player id -> Map(tap id -> [bell, ms])
       errs: [], lag: 0, done: new Set(), band: 0, streaks: {}, tick: -count,
     };
     S.phase = 'play';
     S.result = S.tape = null;
-    road.setup(lanes, { title: s.title, length: last, beat, meter: s.meter, count });
+    road.setup(lanes, { title: s.title, length: last, beat, meter: s.meter, count, big: S.opt.real });
     SOUND.wake();
     render();
     broadcast();
@@ -233,7 +260,7 @@
   // A tap: { run, n: tap id, k: bell, at: ms from the first beat }
   function tap(p, m) {
     const r = S.run;
-    if (!r || m.run !== r.id || S.phase !== 'play' || !keepTap(r, p, m.n, m.k, m.at)) return;
+    if (!r || r.real || m.run !== r.id || S.phase !== 'play' || !keepTap(r, p, m.n, m.k, m.at)) return;
     const i = r.lanes.findIndex((l) => l.who === p.id && l.key === m.k);
     const lane = r.lanes[i], view = road.lanes[i], now = performance.now() - r.t0;
     // what everyone's timing says about how late this screen runs (see GB.screenLag)
@@ -383,8 +410,8 @@
         if (r.metro && c && c.state === 'running' && ms > now - 30 && ms < r.end - 1200) SOUND.tock(audioAt(ms), ((r.tick % r.meter) + r.meter) % r.meter === 0);
         r.tick++;
       }
-      misses(r, now);
-      if (now > r.end) songOver();
+      if (!r.real) misses(r, now);
+      if (now > r.end) { if (r.real) toLobby(); else songOver(); }
     } else if (S.phase === 'replay') {
       const taps = r.tape.taps;
       while (r.next < taps.length && taps[r.next][1] < now + 200) {
@@ -420,6 +447,7 @@
         road.strike(i, now, null, 0);
       }
     }
+    if (r.real) r.lanes.forEach((l, i) => { while (l.next < l.notes.length && l.notes[l.next] <= now) road.land(i, l.next++, now); });
     road.draw(now);
   })();
 
@@ -432,6 +460,7 @@
     };
     if (S.phase === 'lobby') {
       st.opt = S.opt;
+      st.key = keyName();
       st.songs = GB_SONGS.map((q) => ({ id: q.id, title: q.title }));
       st.parts = s.parts.map((q) => ({ id: q.id, name: q.name }));
       st.bells = S.bells;
@@ -439,7 +468,8 @@
     }
     if (S.phase === 'play') {
       st.run = { id: r.id, t0: r.t0, end: r.end };
-      st.pads = r.lanes.filter((l) => l.who === p.id).map((l) => ({ key: l.key, bell: l.bell, shade: l.shade }));
+      st.real = r.real;
+      st.pads = r.real ? S.bells.filter((b) => p.bells.includes(b.key)).map((b, i) => ({ key: b.key, bell: label(b), color: chimeColor(b.midi) })) : r.lanes.filter((l) => l.who === p.id).map((l) => ({ key: l.key, bell: l.bell, shade: l.shade }));
     }
     if (S.phase === 'over' && S.result) {
       st.band = S.result.band.score;
@@ -505,12 +535,15 @@
     $('band').innerHTML = S.players.map((p) => `<li class="${p.online ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span><span class="pack-seat-name">${esc(p.name)}</span>${p === h ? PACK.CROWN : ''}` +
       `<button class="pack-remove" data-id="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">✕</button></li>`).join('');
     $('band').classList.toggle('many', S.players.length > 8);
-    $('start').disabled = !h;
+    $('start').disabled = !h && !o.real;
+    $('real').setAttribute('aria-pressed', String(o.real));
+    $('key').classList.toggle('hidden', !o.real);
+    $('key-n').textContent = keyName();
 
     $('rack').classList.toggle('many', S.bells.length > 14);
     $('rack').innerHTML = S.bells.map((b) => {
       const who = S.players.filter((p) => p.bells.includes(b.key));
-      return `<div class="bell">${BELL.card(b, who.map((p) => p.color))}<span class="who">${who.map((p) => esc(p.name)).join(', ')}</span></div>`;
+      return `<div class="bell">${BELL.card(b, o.real ? [chimeColor(b.midi)] : who.map((p) => p.color))}<span class="who">${who.map((p) => esc(p.name)).join(', ')}</span></div>`;
     }).join('');
   }
 
@@ -568,6 +601,10 @@
   $('faster').addEventListener('click', () => setOpt({ bpm: S.opt.bpm + 4 }));
   $('bpm').addEventListener('click', () => setOpt({ bpm: 0 }));
   $('metro').addEventListener('click', () => setOpt({ metro: !S.opt.metro }));
+  $('real').addEventListener('click', () => setOpt({ real: !S.opt.real }));
+  $('lower').addEventListener('click', () => setOpt({ key: -1 }));
+  $('higher').addEventListener('click', () => setOpt({ key: 1 }));
+  $('key-home').addEventListener('click', () => setOpt({ key: 0 }));
   $('band').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) removePlayer(b.dataset.id); });
   $('start').addEventListener('click', start);
   $('listen').addEventListener('click', () => replay(S.tape, 'over'));
