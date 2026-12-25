@@ -114,6 +114,8 @@
     $('wait-text').textContent = `${st.title}. ${PHONE.waitText({ host: false, hostName: st.hostName })}`;
     if (!st.host) return;
     $('songs').innerHTML = st.songs.map((s) => `<button class="sw song" role="radio" data-song="${s.id}" aria-checked="${s.id === st.opt.song}">${esc(s.title)}</button>`).join('');
+    const pick = $('songs').querySelector('[aria-checked=true]');
+    if (pick) $('songs').scrollLeft = pick.offsetLeft - ($('songs').clientWidth - pick.offsetWidth) / 2;
     $('parts').innerHTML = st.parts.map((p) => `<button class="sw" data-part="${p.id}" aria-pressed="${st.opt.parts.includes(p.id)}">${esc(p.name)}</button>`).join('');
     $('bpm-n').textContent = st.opt.bpm;
     $('real').setAttribute('aria-pressed', String(st.opt.real));

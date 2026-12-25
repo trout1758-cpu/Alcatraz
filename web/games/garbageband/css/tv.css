@@ -30,7 +30,7 @@ button:focus-visible { outline: 4px solid var(--bulb); outline-offset: 4px; }
   transform: rotate(-3deg); transform-origin: left; padding: .12em 0 .05em; text-shadow: .045em .05em 0 #0009, 0 0 .4em #ffbe4d44;
 }
 .logo span + span { color: #6fe0c4; }
-.setup { grid-area: setup; display: flex; flex-direction: column; justify-content: center; gap: 3.4vh; }
+.setup { grid-area: setup; display: flex; flex-direction: column; justify-content: center; gap: 2.8vh; }
 
 /* songs are flyers taped to the wall */
 .songs { display: flex; gap: 2vw; }
@@ -43,6 +43,10 @@ button:focus-visible { outline: 4px solid var(--bulb); outline-offset: 4px; }
 .flyer small { display: block; font: 600 clamp(14px, 1vw, 19px)/1.2 Rubik, sans-serif; margin-top: .8em; opacity: .75; }
 .flyer .art { display: block; height: .32em; margin-bottom: .5em; background: repeating-linear-gradient(115deg, var(--a) 0 .5em, var(--b) .5em 1em); }
 .flyer[aria-checked="true"] { opacity: 1; transform: rotate(var(--tilt, -1.5deg)) scale(1.05); box-shadow: 0 0 0 5px var(--bulb), 0 16px 30px #0009; }
+
+.songs.many { flex-wrap: wrap; gap: 1.7vh 1vw; }
+.songs.many .flyer { width: calc(20% - .8vw); min-height: 13.5vh; padding: 1em .6em .5em; font-size: clamp(15px, 1.35vw, 27px); }
+.songs.many .flyer::before { top: -.3em; }
 
 .mixer { display: flex; flex-wrap: wrap; align-items: center; gap: 1.6vh 1.4vw; }
 .parts { display: flex; flex-wrap: wrap; gap: 1vw; }
