@@ -18,7 +18,7 @@
   const S = {
     ws: null, urls: [],
     players: [],      // { id, name, num, online, seen, color, bells: [keys] }
-    phase: 'lobby',   // lobby, play, wait (phones hand in their taps), over, replay
+    phase: 'lobby',   // lobby, ready (real chimes: everyone finds their lane), play, wait (phones hand in their taps), over, replay
     opt: { song: GB_SONGS[0].id, parts: ['melody'], bpm: GB_SONGS[0].bpm, metro: true, real: true, shift: null, seen: 2 },
     bells: [],        // the chosen parts' bells
     run: null,        // the song being played (see begin)
@@ -224,6 +224,7 @@
   }
 
   function start() {
+    if (S.phase === 'ready') { begin(S.players.filter((p) => p.online), true); return; }
     if (S.phase !== 'lobby' && S.phase !== 'over') return;
     const here = S.players.filter((p) => p.online);
     if (!here.length && !S.opt.real) return;
@@ -231,7 +232,9 @@
     begin(here);
   }
 
-  function begin(here) {
+  // Real chimes stop first at a preview of the lanes, for as long as it takes;
+  // `go` is the press that starts the song.
+  function begin(here, go) {
     const s = song(), beat = 60000 / S.opt.bpm;
     const lanes = !S.opt.real ? makeLanes(s, S.opt.parts, S.opt.bpm, here) : S.bells.map((b) => ({
       who: b.key, key: b.key, name: label(b), bell: label(b), sub: here.filter((p) => p.bells.includes(b.key)).map((p) => p.name).join(', '), color: chimeColor(b.midi), shade: 0, next: 0,
@@ -240,16 +243,28 @@
     const last = Math.max(...GB.strikes(s, S.opt.parts).map((n) => n.beat)) * beat;
     // a bar to count everyone in (two when it's quick), after a moment to look up
     const bars = s.meter * beat < 1700 ? 2 : 1, count = s.meter * bars;
-    const lead = Math.max(count * beat + 900, Highway.LEAD + 400);
+    // (with real chimes, whoever pressed it needs time to pick theirs up)
+    const lead = Math.max(count * beat + 900, Highway.LEAD + (S.opt.real ? 3500 : 400));
+    const first = Math.min(...lanes.map((l) => l.notes[0]));
+    const look = { title: s.title, length: last, beat, meter: s.meter, count, big: S.opt.real, signs: S.opt.real ? first - Highway.LEAD : null };
+    if (S.opt.real && !go) {
+      S.phase = 'ready';
+      SOUND.wake();
+      render();
+      road.setup(lanes, look);
+      broadcast();
+      $('go').focus();
+      return;
+    }
     S.run = {
       id: Math.random().toString(36).slice(2, 9), t0: performance.now() + lead, beat, meter: s.meter, count,
-      first: Math.min(...lanes.map((l) => l.notes[0])), end: last + Math.max(1800, beat * 2), lanes, real: S.opt.real, metro: S.opt.metro, bpm: S.opt.bpm, title: s.title, song: s.id, parts: S.opt.parts.slice(),
+      first, end: last + Math.max(1800, beat * 2), lanes, real: S.opt.real, metro: S.opt.metro, bpm: S.opt.bpm, title: s.title, song: s.id, parts: S.opt.parts.slice(),
       taps: new Map(),         // player id -> Map(tap id -> [bell, ms])
       errs: [], lag: 0, done: new Set(), band: 0, streaks: {}, tick: -count,
     };
     S.phase = 'play';
     S.result = S.tape = null;
-    road.setup(lanes, { title: s.title, length: last, beat, meter: s.meter, count, big: S.opt.real });
+    road.setup(lanes, look);
     SOUND.wake();
     render();
     broadcast();
@@ -437,6 +452,7 @@
   (function frame() {
     requestAnimationFrame(frame);
     const r = S.run;
+    if (S.phase === 'ready') road.draw(performance.now() - 1e8); // long before the first beat
     if (!r || (S.phase !== 'play' && S.phase !== 'replay' && S.phase !== 'wait')) return;
     const now = performance.now() - r.t0;
     if (S.phase === 'replay') {
@@ -456,10 +472,10 @@
   function stateFor(p) {
     const h = host(), r = S.run, s = song();
     const st = {
-      t: 'state', phase: S.phase, name: p.name, color: p.color, mine: p.bells, host: p === h, hostName: h ? h.name : '',
+      t: 'state', phase: S.phase === 'ready' ? 'lobby' : S.phase, name: p.name, color: p.color, mine: p.bells, host: p === h, hostName: h ? h.name : '',
       title: s.title,
     };
-    if (S.phase === 'lobby') {
+    if (st.phase === 'lobby') {
       st.opt = S.opt;
       st.key = keyName();
       st.songs = GB_SONGS.map((q) => ({ id: q.id, title: q.title }));
@@ -513,9 +529,10 @@
   let built = '';
   function render() {
     $('lobby').classList.toggle('hidden', S.phase !== 'lobby');
-    $('stage').classList.toggle('hidden', !['play', 'wait', 'replay'].includes(S.phase));
+    $('stage').classList.toggle('hidden', !['ready', 'play', 'wait', 'replay'].includes(S.phase));
+    $('ready').classList.toggle('hidden', S.phase !== 'ready');
     $('after').classList.toggle('hidden', S.phase !== 'over');
-    document.body.classList.toggle('on-stage', ['play', 'wait', 'replay'].includes(S.phase));
+    document.body.classList.toggle('on-stage', ['ready', 'play', 'wait', 'replay'].includes(S.phase));
     if (S.phase === 'over') drawAfter();
     if (S.phase !== 'lobby') return;
     const o = S.opt, s = song();
@@ -539,6 +556,7 @@
       `<button class="pack-remove" data-id="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">✕</button></li>`).join('');
     $('band').classList.toggle('many', S.players.length > 8);
     $('start').disabled = !h && !o.real;
+    $('lobby').classList.toggle('live', o.real); // real chimes: nobody joins, so no QR code or band list
     $('real').setAttribute('aria-pressed', String(o.real));
     $('key').classList.toggle('hidden', !o.real);
     $('key-n').textContent = keyName();
@@ -613,6 +631,7 @@
   $('higher').addEventListener('click', () => setOpt({ key: 1 }));
   $('key-home').addEventListener('click', () => setOpt({ key: 0 }));
   $('band').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) removePlayer(b.dataset.id); });
+  $('go').addEventListener('click', start);
   $('start').addEventListener('click', start);
   $('listen').addEventListener('click', () => replay(S.tape, 'over'));
   $('keep').addEventListener('click', keep);
@@ -625,7 +644,7 @@
   PACK.endButtons($('end-buttons'), { again, lobby: toLobby });
   $('end-buttons').querySelector('[data-first]').removeAttribute('data-first');
   PACK.gameBack({
-    where: () => (S.phase === 'play' || S.phase === 'wait' ? 'game' : S.phase === 'over' || S.phase === 'replay' ? 'end' : $('tape-box').classList.contains('hidden') ? 'lobby' : 'end'),
+    where: () => (S.phase === 'play' || S.phase === 'wait' ? 'game' : S.phase === 'over' || S.phase === 'replay' || S.phase === 'ready' ? 'end' : $('tape-box').classList.contains('hidden') ? 'lobby' : 'end'),
     end: () => {
       if (S.phase === 'replay') stopReplay();
       else if (S.phase === 'lobby') $('tape-box').classList.add('hidden');

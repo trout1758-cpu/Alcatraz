@@ -115,7 +115,15 @@ button:focus-visible { outline: 4px solid var(--bulb); outline-offset: 4px; }
 .rack.plain .bell-name { font-size: clamp(30px, 3vw, 58px); top: 36%; }
 .rack.plain.many .bell-name { font-size: clamp(20px, 2vw, 40px); }
 
+#lobby.live { grid-template-columns: minmax(0, 1fr) clamp(220px, 19vw, 380px); }
+.live .join, .live .band, .live .who { display: none; }
+.live .door { background: none; box-shadow: none; justify-content: center; }
+.live .go { font-size: clamp(40px, 4.2vw, 80px); }
+
 /* ---- playing ---- */
+.ready { position: absolute; left: 0; right: 0; top: 27%; display: flex; flex-direction: column; align-items: center; gap: 2vh; }
+.ready p { font: 400 clamp(30px, 4vw, 76px)/1 'Permanent Marker', cursive; color: var(--paper); text-shadow: 0 3px 0 var(--ink), 0 0 18px var(--ink); }
+.ready .go { padding: .4em 1.4em; }
 #road { width: 100%; height: 100%; display: block; }
 
 /* ---- afterwards: a gig poster ---- */
