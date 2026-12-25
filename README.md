@@ -22,6 +22,8 @@ More games are on the way; each one lives in its own folder (see [Adding a game]
 2. Run it. Windows may say it "protected your PC" because the app isn't code-signed: click **More info → Run anyway**. It adds **Harris Party Pack** to the desktop and Start menu.
 3. The first time it starts, Windows asks whether to allow network access: click **Allow**, so phones can connect.
 
+Only want Garbage Band? It also comes [as an app of its own](docs/games/garbageband.md#on-its-own-for-windows) for Windows.
+
 ### Mac
 
 1. From the same **[Releases page](https://github.com/trout1758-cpu/Harris-Party-Pack/releases/latest)**, download **`HarrisPartyPack-<version>-Mac.dmg`** (one download for Intel and Apple Silicon Macs).
@@ -122,6 +124,7 @@ web/                     everything the TV and the phones load (what the app upd
 app/                     the Windows and Mac app (Electron): window, local server, updates
   lib/server.js          the local web server and phone relay
   lib/updater.js         "Check for updates": downloads the newest web/ from GitHub
+garbageband-app/         Garbage Band on its own, as a Windows app that updates itself
 android/                 the Android tablet / TV app: full-screen WebView, local server, updates
   …/GameServer.java      the same server in Java
   …/Updater.java         "Update now": downloads the newest web/ from GitHub

@@ -35,11 +35,15 @@
   };
   const prefs = Object.assign({ autoCheck: true }, (() => { try { return JSON.parse(store.get('hpp-settings')) || {}; } catch (e) { return {}; } })());
   const savePrefs = () => store.set('hpp-settings', JSON.stringify(prefs));
-  const NAME = 'Harris Party Pack';
+  // a game packaged as an app of its own (garbageband-app/): { name }. It has no shelf
+  // to go back to, and the whole app updates at once instead of the games inside it.
+  const solo = (app && app.solo) || null;
+  const NAME = solo ? solo.name : 'Harris Party Pack';
 
   const PACK = {
     app,
-    isHome: false,       // the home screen sets this
+    solo,
+    isHome: !!solo,      // the home screen sets this; a game on its own is its own home
     onBack: null,        // a game can handle Back itself: return true when it did
     nav: true,           // arrow keys / remote move the highlight
     prefs,
@@ -184,6 +188,7 @@
     again.addEventListener('click', o.again);
     lobby.addEventListener('click', o.lobby);
     home.addEventListener('click', () => PACK.goHome());
+    if (solo) home.remove();
     return el;
   };
 
@@ -295,7 +300,7 @@
           <h3>Updates</h3>
           <div class="pack-app-only">
             <p class="pack-ver" id="pack-ver"></p>
-            <p class="pack-status" id="pack-status">Games get better between game nights. Check here to get the newest versions.</p>
+            <p class="pack-status" id="pack-status">${solo ? `Check here to get the newest ${NAME}.` : 'Games get better between game nights. Check here to get the newest versions.'}</p>
             <div class="pack-row">
               <button class="pack-btn" id="pack-check" data-first>Check for updates</button>
               <button class="pack-btn go hidden" id="pack-install">Update now</button>
@@ -308,7 +313,7 @@
             <a href="https://github.com/trout1758-cpu/Harris-Party-Pack/releases" target="_blank" rel="noopener">Releases page</a>
             to update every game from this screen.</p>
         </section>
-        <section>
+        <section class="pack-shelf-only">
           <h3>Sound</h3>
           <p class="pack-small">For every game that has music.</p>
           <label class="pack-toggle"><input type="checkbox" id="pack-music-on"> Music</label>
@@ -320,7 +325,7 @@
             <button class="pack-btn quiet" id="pack-full">Full screen on or off</button>
           </div>
         </section>
-        <section class="pack-app-only">
+        <section class="pack-app-only pack-shelf-only">
           <h3>If an update causes trouble</h3>
           <p class="pack-small">Go back to the games that came with the app. You can update again any time.</p>
           <div class="pack-row"><button class="pack-btn quiet" id="pack-reset">Undo game updates</button></div>
@@ -395,6 +400,24 @@
     $('#pack-install').addEventListener('click', installUpdate);
     $('#pack-full').addEventListener('click', toggleFullscreen);
     $('#pack-quit').addEventListener('click', () => app && app.quit());
+    if (!solo) wireShelf();
+    const auto = $('#pack-auto');
+    auto.checked = !!prefs.autoCheck;
+    auto.addEventListener('change', () => { prefs.autoCheck = auto.checked; savePrefs(); });
+    el.querySelectorAll('.pack-app-only').forEach((x) => x.classList.toggle('hidden', !app));
+    el.querySelectorAll('.pack-browser-only').forEach((x) => x.classList.toggle('hidden', !!app));
+    if (solo) el.querySelectorAll('.pack-shelf-only').forEach((x) => x.remove());
+    if (app) {
+      app.onProgress((p) => {
+        if (p.step === 'download') setStatus(`Downloading… ${(p.bytes / 1048576).toFixed(1)} MB`);
+        else if (p.step === 'unpack') setStatus('Unpacking…');
+        else if (p.step === 'failed') setStatus('The update did not install: ' + (p.message || 'cancelled'), 'bad');
+      });
+    }
+  }
+
+  // the parts of Settings a game on its own doesn't have
+  function wireShelf() {
     $('#pack-reset').addEventListener('click', resetGames);
     $('#pack-music-on').addEventListener('change', (e) => {
       if (window.MUSIC) window.MUSIC.set(e.target.checked);
@@ -407,18 +430,6 @@
       else store.set('hpp-volume', String(v));
       syncSound();
     });
-    const auto = $('#pack-auto');
-    auto.checked = !!prefs.autoCheck;
-    auto.addEventListener('change', () => { prefs.autoCheck = auto.checked; savePrefs(); });
-    el.querySelectorAll('.pack-app-only').forEach((x) => x.classList.toggle('hidden', !app));
-    el.querySelectorAll('.pack-browser-only').forEach((x) => x.classList.toggle('hidden', !!app));
-    if (app) {
-      app.onProgress((p) => {
-        if (p.step === 'download') setStatus(`Downloading… ${(p.bytes / 1048576).toFixed(1)} MB`);
-        else if (p.step === 'unpack') setStatus('Unpacking…');
-        else if (p.step === 'failed') setStatus('The update did not install: ' + (p.message || 'cancelled'), 'bad');
-      });
-    }
   }
 
   // the Sound controls show what's saved on this TV (music.js reads the same keys)
@@ -463,6 +474,7 @@
   async function refreshVersion() {
     if (!app) return;
     const info = await app.info();
+    if (solo) { $('#pack-ver').textContent = `Version ${info.app}.`; return; }
     const g = info.game;
     $('#pack-ver').textContent = `App ${info.app}. Games from ${fmtDate(g.date)}${g.sha ? ' (' + g.sha.slice(0, 7) + ')' : ''}${g.source === 'downloaded' ? ', updated in the app' : ''}.`;
     $('#pack-reset').disabled = g.source !== 'downloaded';
@@ -477,7 +489,7 @@
     // the Android app can install its own new version, which has the newest games in it too
     if (r.app && r.app.download && app.installApp) {
       pendingApp = r.app;
-      setStatus(`A new version of the app is ready (${r.app.version}), with the newest games.`, 'good');
+      setStatus(solo ? `Version ${r.app.version} is out.` : `A new version of the app is ready (${r.app.version}), with the newest games.`, 'good');
       $('#pack-install').classList.remove('hidden');
       return;
     }
@@ -486,7 +498,7 @@
       setStatus(`New games from ${fmtDate(r.latest.date)}: “${r.latest.message}”`, 'good');
       $('#pack-install').classList.remove('hidden');
     } else {
-      setStatus('You have the newest games.', 'good');
+      setStatus(solo ? `You have the newest ${NAME}.` : 'You have the newest games.', 'good');
     }
     if (r.app) {
       const note = $('#pack-app-note');
@@ -504,11 +516,11 @@
     if (!app) return;
     build();
     if (!quiet) setStatus('Checking…');
-    const r = await app.checkForUpdates();
+    const r = await app.checkForUpdates(quiet);
     if (quiet) {
       if (r.ok && (r.available || r.app)) {
         showResult(r);
-        PACK.toast('An update is ready. Open Settings to install it.', 7000);
+        PACK.toast(solo ? `A new version is out. It installs when you close ${NAME}, or right away from Settings.` : 'An update is ready. Open Settings to install it.', 7000);
       }
       return;
     }
@@ -538,7 +550,8 @@
     busy(true);
     setStatus('Downloading the new version…');
     const r = await app.installApp(pendingApp);
-    if (r.ok) setStatus(`Press Install on the screen that opens, then open ${NAME} again.`, 'good');
+    if (r.ok && solo) setStatus('Updated. Restarting…', 'good');
+    else if (r.ok) setStatus(`Press Install on the screen that opens, then open ${NAME} again.`, 'good');
     else setStatus(r.error || 'The update did not work.', 'bad');
     busy(false);
   }

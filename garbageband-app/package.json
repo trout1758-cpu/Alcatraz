@@ -1,0 +1,47 @@
+{
+  "name": "garbage-band",
+  "productName": "Garbage Band",
+  "version": "1.0.0",
+  "description": "Garbage Band",
+  "author": "Harris Party Pack",
+  "main": "main.js",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "stage": "node stage.js",
+    "start": "node stage.js && electron .",
+    "test": "node --test test/stage.test.js",
+    "dist": "node stage.js && electron-builder --win --x64 --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "electron": "45.3.2",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "com.harrispartypack.garbageband",
+    "productName": "Garbage Band",
+    "files": ["main.js", "preload.js", "stage/**", "build/icon.png", "package.json"],
+    "directories": { "output": "dist", "buildResources": "build" },
+    "electronLanguages": ["en-US"],
+    "publish": {
+      "provider": "generic",
+      "url": "https://github.com/trout1758-cpu/harris-party-pack/releases/download/garbage-band-latest"
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "target": [{ "target": "nsis", "arch": ["x64"] }]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Garbage Band",
+      "differentialPackage": false,
+      "artifactName": "GarbageBand-Setup.exe"
+    }
+  }
+}
