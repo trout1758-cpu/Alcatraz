@@ -112,6 +112,32 @@
       `C5 C5 C5 D5 | C5 C5 G4:2 | A4 G4 A4 B4 | C5:2 C5:2 | C5 C5 C5 D5 | C5 C5 G4:2 | A4 G4 A4 B4 | C5:2 C5:2 |
        G5 F5 E5 D5 | E5 D5 C5:2 | A4 G4 A4 B4 | C5:2 C5:2 | G4 G4 A4 B4 | C5 C5 D5:2 | G5 F5 E5 D5 | C5:2 F5:2 | C5:4 |`,
       `C:4 | C:4 | F:2 G:2 | C:4 | C:4 | C:4 | F:2 G:2 | C:4 | C:4 | C:4 | F:2 G:2 | C:4 | C:2 G:2 | C:2 G:2 | C:4 | C:2 F:2 | C:4 |`),
+    carol('faithful', 'O Come All Ye Faithful', 120, 4, { a: '#c98a1f', b: '#3a2145' }, 1,
+      `C5:2 G4 C5 | D5:2 G4:2 | E5 D5 E5 F5 | E5:2 D5 C5 | C5:2 B4 A4 | B4 C5 D5 E5 | B4:2 A4:1.5 G4:.5 | G4:4 |
+       G5:2 F5 E5 | F5:2 E5:2 | D5 E5 C5 D5 | B4:1.5 A4:.5 G4 C5 | C5 B4 C5 D5 | C5:2 G4 E5 | E5 D5 E5 F5 | E5:2 D5 E5 | F5 E5 D5 C5 | B4:2 C5 F5 | E5:2 D5:1.5 C5:.5 | C5:3`,
+      `C:4 | G:4 | C:4 | C:2 G:2 | Am:2 D:2 | G:4 | G:2 D:2 | G:4 | C:4 | G:2 C:2 | G:2 C:2 | G:4 | C:4 | C:4 | C:4 | C:2 G:2 | F:4 | G:2 C F | C:2 G:2 | C:3`, 'C5'),
+    carol('hark', 'Hark! The Herald Angels Sing', 126, 4, { a: '#2d63c8', b: '#ffcf5a' }, 1,
+      `G4 C5 C5:1.5 B4:.5 | C5 E5 E5 D5 | G5 G5 G5:1.5 F5:.5 | E5 D5 E5:2 | G4 C5 C5:1.5 B4:.5 | C5 E5 E5 D5 | G5 D5 D5:1.5 C5:.5 | B4 A4 G4:2 |
+       G5 G5 G5 C5 | F5 E5 E5 D5 | G5 G5 G5 C5 | F5 E5 E5 D5 | A5 A5 A5 G5 | F5 E5 F5:2 | D5 E5:.5 F5:.5 G5:1.5 C5:.5 | C5 D5 E5:2 |
+       A5:1.5 A5:.5 A5 G5 | F5 E5 F5:2 | D5 E5:.5 F5:.5 G5:1.5 C5:.5 | C5 D5 C5:2 |`,
+      `C:4 | C:3 G | C:4 | C G C:2 | C:4 | C:3 G | G:2 D:2 | G D G:2 | C:4 | F C:2 G | C:4 | F C:2 G | F:4 | F C F:2 | G:2 C:2 | C G C:2 | F:4 | F C F:2 | G:2 C:2 | C G C:2 |`),
+    carol('tree', 'O Christmas Tree', 108, 3, { a: '#1f7a46', b: '#a9e5b8' }, 2,
+      `C5:.75 C5:.25 C5:1.5 D5:.5 | E5:.75 E5:.25 E5:1.5 E5:.5 | D5:.5 E5:.5 F5 B4 | D5 C5 G4 | C5:.75 C5:.25 C5:1.5 D5:.5 | E5:.75 E5:.25 E5:1.5 E5:.5 | D5:.5 E5:.5 F5 B4 | D5 C5 -:.5 G5:.5 |
+       G5:.5 E5:.5 A5:1.5 G5:.5 | G5:.5 F5:.5 F5:1.5 F5:.5 | F5:.5 D5:.5 G5:1.5 F5:.5 | F5:.5 E5:.5 E5 G4 | C5:.75 C5:.25 C5:1.5 D5:.5 | E5:.75 E5:.25 E5:1.5 E5:.5 | D5:.5 E5:.5 F5 B4 | D5 C5`,
+      `C:3 | C:3 | G:3 | G C:2 | C:3 | C:3 | G:3 | G C:2 | C:3 | Dm:3 | G:3 | - C:2 | C:3 | C:3 | G:3 | G C`, 'G4'),
+    carol('manger', 'Away in a Manger', 112, 3, { a: '#7a4a2a', b: '#ffe2a8' }, 2,
+      `G5:1.5 F5:.5 E5 | E5 D5 C5 | C5 B4 A4 | G4:2 G4 | G4:1.5 A4:.5 G4 | G4 D5 B4 | A4 G4 C5 | E5:2 G5 |
+       G5:1.5 F5:.5 E5 | E5 D5 C5 | C5 B4 A4 | G4:2 G4 | F5:1.5 E5:.5 D5 | E5 D5 C5 | D5 A4 B4 | C5:2`,
+      `C:3 | C:3 | F:3 | C:3 | G:3 | G:3 | F:2 C | C:3 | C:3 | C:3 | F:3 | C:3 | G:3 | C:3 | Dm:2 G | C:2`, 'G5'),
+    carol('angels', 'Angels We Have Heard on High', 120, 4, { a: '#d9a520', b: '#ffffff' }, 1,
+      `E5 E5 E5 G5 | G5:1.5 F5:.5 E5:2 | E5 D5 E5 G5 | E5:1.5 D5:.5 C5:2 | E5 E5 E5 G5 | G5:1.5 F5:.5 E5:2 | E5 D5 E5 G5 | E5:1.5 D5:.5 C5:2 |
+       G5:2 A5:.5 G5:.5 F5:.5 E5:.5 | F5:2 G5:.5 F5:.5 E5:.5 D5:.5 | E5:2 F5:.5 E5:.5 D5:.5 C5:.5 | D5:1.5 G4:.5 G4:2 | C5 D5 E5 F5 | E5:2 D5:2 |
+       G5:2 A5:.5 G5:.5 F5:.5 E5:.5 | F5:2 G5:.5 F5:.5 E5:.5 D5:.5 | E5:2 F5:.5 E5:.5 D5:.5 C5:.5 | D5:1.5 G4:.5 G4:2 | C5 D5 E5 F5 | E5:3 D5 | C5:4 |`,
+      `C:4 | G:2 C:2 | C:4 | G:2 C:2 | C:4 | G:2 C:2 | C:4 | G:2 C:2 | C:4 | Dm:4 | C:4 | G:4 | C:4 | C:2 G:2 | C:4 | Dm:4 | C:4 | G:4 | C:4 | C:3 G | C:4 |`),
+    carol('auld', 'Auld Lang Syne', 112, 4, { a: '#24172b', b: '#ffcf5a' }, 1,
+      `C5:1.5 C5:.5 C5 E5 | D5:1.5 C5:.5 D5 E5 | C5:1.5 C5:.5 E5 G5 | A5:3 A5 | G5:1.5 E5:.5 E5 C5 | D5:1.5 C5:.5 D5 E5 | C5:1.5 A4:.5 A4 G4 | C5:3 A5 |
+       G5:1.5 E5:.5 E5 C5 | D5:1.5 C5:.5 D5 A5 | G5:1.5 E5:.5 E5 G5 | A5:3 A5 | G5:1.5 E5:.5 E5 C5 | D5:1.5 C5:.5 D5 E5 | C5:1.5 A4:.5 A4 G4 | C5:3`,
+      `C:4 | G:4 | C:4 | F:4 | C:4 | G:4 | F:2 G:2 | C:4 | C:4 | G:4 | C:4 | F:4 | C:4 | G:4 | F:2 G:2 | C:3`, 'G4'),
   ];
 
   const SONGS = [

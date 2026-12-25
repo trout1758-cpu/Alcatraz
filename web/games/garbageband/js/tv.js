@@ -524,6 +524,7 @@
       $('songs').innerHTML = GB_SONGS.map((q, i) => `<button class="flyer" role="radio" data-song="${q.id}" style="--tilt:${[-1.6, 1.2, -0.7][i % 3]}deg;--a:${q.look.a};--b:${q.look.b}"><span class="art"></span>${esc(q.title)}</button>`).join('');
       $('parts').innerHTML = s.parts.map((q) => `<button class="can" data-part="${q.id}"><i></i>${esc(q.name)}</button>`).join('');
       $('songs').classList.toggle('many', GB_SONGS.length > 4);
+      $('songs').classList.toggle('lots', GB_SONGS.length > 10);
       if (had) $('songs').querySelector(`[data-song="${had}"]`).focus();
     }
     for (const b of $('songs').children) b.setAttribute('aria-checked', String(b.dataset.song === o.song));

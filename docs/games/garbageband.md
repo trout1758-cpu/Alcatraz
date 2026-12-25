@@ -2,7 +2,7 @@
 
 *Part of the [Harris Party Pack](../../README.md).*
 
-Songs: Jingle Bells, Silent Night, Santa Claus Is Coming to Town, Jolly Old Saint Nicholas, Joy to the World, Deck the Halls, We Wish You a Merry Christmas, The First Noel and Good King Wenceslas.
+Songs: Jingle Bells, Silent Night, Santa Claus Is Coming to Town, Jolly Old Saint Nicholas, Joy to the World, Deck the Halls, We Wish You a Merry Christmas, The First Noel, Good King Wenceslas, O Come All Ye Faithful, Hark! The Herald Angels Sing, O Christmas Tree, Away in a Manger, Angels We Have Heard on High and Auld Lang Syne.
 
 A song for up to **12 players**, one bell at a time, like a family playing tunes on homemade chimes. Colored tiles roll down an alley toward the front of the big screen. When yours reaches the trash can lid, tap, and **your phone** rings your note. There is no backing track: the only music is what the band plays.
 

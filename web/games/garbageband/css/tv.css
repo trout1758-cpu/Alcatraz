@@ -47,6 +47,9 @@ button:focus-visible { outline: 4px solid var(--bulb); outline-offset: 4px; }
 .songs.many { flex-wrap: wrap; gap: 1.7vh 1vw; }
 .songs.many .flyer { width: calc(20% - .8vw); min-height: 13.5vh; padding: 1em .6em .5em; font-size: clamp(15px, 1.35vw, 27px); }
 .songs.many .flyer::before { top: -.3em; }
+.songs.lots { gap: 1.3vh .9vw; }
+.songs.lots .flyer { min-height: 9.6vh; padding: .7em .55em .3em; font-size: clamp(14px, 1.22vw, 25px); }
+.songs.lots .art { height: .22em; margin-bottom: .35em; }
 
 .mixer { display: flex; flex-wrap: wrap; align-items: center; gap: 1.6vh 1.4vw; }
 .parts { display: flex; flex-wrap: wrap; gap: 1vw; }
