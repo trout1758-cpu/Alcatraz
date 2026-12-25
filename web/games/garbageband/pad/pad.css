@@ -34,10 +34,12 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 /* the bank of bells on top, your own bar under it */
 .bells { display: grid; gap: 14px; }
 .bank { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px 4px; }
+.bank.many { grid-template-columns: repeat(7, 1fr); gap: 6px 2px; } .bank.many .bell-name { font-size: 16px; } .bank.many .bell-stats { font-size: 12px; gap: 2px; } .bank.many .level { width: 17px; height: 17px; }
 .bell { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; touch-action: none; cursor: grab; border-radius: 10px; padding: 2px; }
 .bell-pic { position: relative; width: 100%; max-width: 64px; pointer-events: none; }
 .bell-pic svg { display: block; width: 100%; overflow: visible; }
 .bell-name { position: absolute; left: 0; right: 0; top: 40%; text-align: center; font: 800 21px/1 Rubik, sans-serif; color: var(--ink); }
+.bell-name.low { top: 58%; }
 .bell-name sub { font-size: .55em; vertical-align: baseline; }
 .bell-stats { display: flex; align-items: center; gap: 5px; font-weight: 600; font-size: 13px; pointer-events: none; }
 .level { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--lv); color: #1c1026; font-weight: 800; }
@@ -53,6 +55,8 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .slot.over { background: #ffffff22; border-color: var(--bulb); }
 
 .host { display: grid; gap: 12px; margin-top: auto; }
+/* always in reach, however long the page is */
+.host .go { position: sticky; bottom: 5px; box-shadow: 0 5px 0 #a86a12, 0 0 0 9px var(--night); }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
 .row > * { flex: 1 1 auto; }
 .sw { min-height: 46px; padding: 8px 12px; border-radius: 10px; background: #ffffff14; color: var(--dim); font-weight: 600; }

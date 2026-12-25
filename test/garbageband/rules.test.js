@@ -31,6 +31,13 @@ test('the tune of Jingle Bells needs just five bells', () => {
   assert.equal(Math.min(...b.map((x) => x.level)), 1);
 });
 
+test('a pickup comes before the first beat', () => {
+  const s = song('santa'), all = GB.strikes(s, ['melody']);
+  assert.equal(all[0].beat, -1);
+  assert.equal(all[1].beat, 0);
+  assert.equal(GB.songBeats(s), 128);
+});
+
 test('two parts on the same pitch at the same moment make one strike', () => {
   for (const s of SONGS) {
     const at = GB.strikes(s, all(s)).map((n) => n.beat + n.key);
