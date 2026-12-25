@@ -67,7 +67,7 @@
   // ---- more carols, all old enough to belong to everyone ------------------------------
   // Their harmonies come from the chords: [third, fifth] for each, struck when the chord
   // is named. "C:2 G:2" is a bar of two chords.
-  const CHORDS = { C: ['E4', 'G4'], F: ['A4', 'C5'], G: ['B4', 'D5'], Dm: ['F4', 'A4'], Am: ['C5', 'E4'], D: ['F#4', 'A4'] };
+  const CHORDS = { C: ['E4', 'G4'], F: ['A4', 'C5'], G: ['B4', 'D5'], Dm: ['F4', 'A4'], Am: ['C5', 'E4'], D: ['F#4', 'A4'], E: ['G#4', 'B4'] };
   const voice = (chords, i) => chords.replace(/[A-G]m?/g, (c) => CHORDS[c][i]);
   // Played `times` over. A one-beat pickup comes back at the end of the last bar each
   // time but the final one, so that bar is written a beat short.
@@ -138,6 +138,39 @@
       `C5:1.5 C5:.5 C5 E5 | D5:1.5 C5:.5 D5 E5 | C5:1.5 C5:.5 E5 G5 | A5:3 A5 | G5:1.5 E5:.5 E5 C5 | D5:1.5 C5:.5 D5 E5 | C5:1.5 A4:.5 A4 G4 | C5:3 A5 |
        G5:1.5 E5:.5 E5 C5 | D5:1.5 C5:.5 D5 A5 | G5:1.5 E5:.5 E5 G5 | A5:3 A5 | G5:1.5 E5:.5 E5 C5 | D5:1.5 C5:.5 D5 E5 | C5:1.5 A4:.5 A4 G4 | C5:3`,
       `C:4 | G:4 | C:4 | F:4 | C:4 | G:4 | F:2 G:2 | C:4 | C:4 | G:4 | C:4 | F:4 | C:4 | G:4 | F:2 G:2 | C:3`, 'G4'),
+    // (six quick beats to the bar in the hymnal; here two bars of three)
+    carol('midnight', 'It Came Upon the Midnight Clear', 160, 3, { a: '#1f2f6b', b: '#cfe0ff' }, 1,
+      `E5:2 B4 | D5 C5 A4 | G4:2 A4 | G4:2 G4 | A4 B4 C5 | C5 D5 E5 | D5:3 | -:2 G4 | E5:2 B4 | D5 C5 A4 | G4:2 A4 | G4:2 G4 | A4:2 A4 | B4 A4 G4 | C5:3 | -:2 E5 |
+       E5:2 E4 | E4 F4 G#4 | A4:2 B4 | C5:2 E5 | D5 C5 B4 | A4 B4 A4 | G4:3 | -:2 G4 | E5:2 B4 | D5 C5 A4 | G4:2 A4 | G4:2 G4 | A4:2 A4 | B4 A4 G4 | C5:3 | -:2`,
+      `C:3 | F:3 | C:3 | C:3 | F:3 | D:3 | G:3 | G:3 | C:3 | F:3 | C:3 | C:3 | F:3 | G:3 | C:3 | C:3 |
+       E:3 | E:3 | Am:3 | Am:3 | D:3 | D:3 | G:3 | G:3 | C:3 | F:3 | C:3 | C:3 | F:3 | G:3 | C:3 | -:2`, 'G4'),
+    carol('bethlehem', 'O Little Town of Bethlehem', 104, 4, { a: '#3a4a8c', b: '#ffe08a' }, 1,
+      `E5 E5 D#5 E5 | G5 F5 A4 D5 | C5 B4:.5 C5:.5 D5 G4 | E5:3 E5 | E5 E5 A5 G5 | G5 F5 A4 D5 | C5 B4:.5 C5:.5 E5:1.5 D5:.5 | C5:3 E5 |
+       E5 E5 D5 C5 | B4:2 B4 B4 | A4 B4 C5 D5 | E5:3 E5 | E5 E5 D#5 E5 | G5 F5 A4 A5 | G5 C5 E5:1.5 D5:.5 | C5:3`,
+      `C:4 | Dm:4 | C:2 G:2 | C:4 | C:4 | Dm:4 | C:3 G | C:4 | Am:4 | E:4 | F:4 | C:4 | C:4 | Dm:4 | C:3 G | C:3`, 'E5'),
+    carol('kings', 'We Three Kings', 150, 3, { a: '#6a2fa0', b: '#ffcf5a' }, 1,
+      `E5:2 D5 | C5:2 A4 | B4 C5 B4 | A4:3 | E5:2 D5 | C5:2 A4 | B4 C5 B4 | A4:3 | C5:2 C5 | D5:2 D5 | E5:2 E5 | G5 F5 E5 | D5 E5 D5 | C5:2 B4 | A4:3 | B4:3 | D5:3 |
+       C5:2 C5 | C5:2 G4 | C5:2 A4 | C5:3 | C5:2 C5 | C5:2 G4 | C5:2 A4 | C5:3 | C5:2 C5 | D5:2 E5 | F5:2 E5 | D5:2 E5 | C5:2 C5 | C5:2 G4 | C5:2 A4 | C5:3 |`,
+      `Am:3 | Am:3 | E:3 | Am:3 | Am:3 | Am:3 | E:3 | Am:3 | C:3 | G:3 | C:3 | C:3 | Dm:3 | Am:2 E | Am:3 | G:3 | G:3 |
+       C:3 | C:3 | F:3 | C:3 | C:3 | C:3 | F:3 | C:3 | Am:3 | G:3 | F:3 | G:3 | C:3 | C:3 | F:3 | C:3 |`),
+    carol('merry', 'God Rest Ye Merry, Gentlemen', 132, 4, { a: '#7a1f2b', b: '#e8c98a' }, 1,
+      `A4 E5 E5 D5 | C5 B4 A4 G4 | A4 B4 C5 D5 | E5:3 A4 | A4 E5 E5 D5 | C5 B4 A4 G4 | A4 B4 C5 D5 | E5:3 E5 | F5 D5 E5 F5 | G5 A5 E5 D5 | C5 A4 B4 C5 | D5:2 C5 D5 |
+       E5:2 F5 E5 | E5 D5 C5 B4 | A4:2 C5:.5 B4:.5 A4 | D5:2 C5 D5 | E5 F5 G5 A5 | E5 D5 C5 B4 | A4:3`,
+      `Am:4 | Am:4 | Am:4 | E:4 | Am:4 | Am:4 | Am:4 | E:4 | Dm:4 | C:4 | Am:4 | G:4 | C:4 | Am:3 E | Am:4 | G:4 | C:4 | Am:3 E | Am:3`, 'A4'),
+    carol('mountain', 'Go Tell It on the Mountain', 112, 4, { a: '#2f7a5a', b: '#f7f1e3' }, 1,
+      `E5:2 E5:.5 D5:.5 C5:.5 A4:.5 | G4:2 C5:2 | D5:.5 D5 D5:.5 D5 C5 | E5:.5 D5:.5 E5 C5:2 | E5:2 E5:.5 D5:.5 C5:.5 A4:.5 | G4:2 C5:1.5 C5:.5 | E5:.5 E5:1.5 D5:.5 C5:.5 D5 | C5:4 |
+       E5 G5 G5 A5 | G5 E5:2 C5 | D5 D5 C5 D5 | E5:2 - C5 | E5 G5 G5 A5 | G5 E5:2 C5 | D5 C5:.5 C5:.5 C5 A4 | G4:4 |
+       E5:2 E5:.5 D5:.5 C5:.5 A4:.5 | G4:2 C5:2 | D5:.5 D5 D5:.5 D5 C5 | E5:.5 D5:.5 E5 C5:2 | E5:2 E5:.5 D5:.5 C5:.5 A4:.5 | G4:2 C5:1.5 C5:.5 | E5:.5 E5:1.5 D5:.5 C5:.5 D5 | C5:4 |`,
+      `C:4 | C:4 | G:4 | C:4 | C:4 | C:4 | C:2 G:2 | C:4 | C:4 | C:4 | G:4 | C:4 | C:4 | C:4 | F:4 | G:4 | C:4 | C:4 | G:4 | C:4 | C:4 | C:4 | C:2 G:2 | C:4 |`),
+    carol('child', 'What Child Is This', 120, 3, { a: '#2f8a4a', b: '#1f2f3b' }, 1,
+      `C5:2 D5 | E5:1.5 F#5:.5 E5 | D5:2 B4 | G4:1.5 A4:.5 B4 | C5:2 A4 | A4:1.5 G#4:.5 A4 | B4:2 G#4 | E4:2 A4 | C5:2 D5 | E5:1.5 F#5:.5 E5 | D5:2 B4 | G4:1.5 A4:.5 B4 | C5:1.5 B4:.5 A4 | G#4:1.5 F#4:.5 G#4 | A4:3 | A4:3 |
+       G5:3 | G5:1.5 F#5:.5 E5 | D5:2 B4 | G4:1.5 A4:.5 B4 | C5:2 A4 | A4:1.5 G#4:.5 A4 | B4:2 G#4 | E4:3 | G5:3 | G5:1.5 F#5:.5 E5 | D5:2 B4 | G4:1.5 A4:.5 B4 | C5:1.5 B4:.5 A4 | G#4:1.5 F#4:.5 G#4 | A4:3 | A4:2`,
+      `Am:3 | Am:3 | G:3 | G:3 | Am:3 | Am:3 | E:3 | E:3 | Am:3 | Am:3 | G:3 | G:3 | Am:3 | E:3 | Am:3 | Am:3 |
+       C:3 | C:3 | G:3 | G:3 | Am:3 | Am:3 | E:3 | E:3 | C:3 | C:3 | G:3 | G:3 | Am:3 | E:3 | Am:3 | Am:2`, 'A4'),
+    carol('ode', 'Ode to Joy', 126, 4, { a: '#e05a1f', b: '#ffe9c9' }, 1,
+      `E5 E5 F5 G5 | G5 F5 E5 D5 | C5 C5 D5 E5 | E5:1.5 D5:.5 D5:2 | E5 E5 F5 G5 | G5 F5 E5 D5 | C5 C5 D5 E5 | D5:1.5 C5:.5 C5:2 |
+       D5 D5 E5 C5 | D5 E5:.5 F5:.5 E5 C5 | D5 E5:.5 F5:.5 E5 D5 | C5 D5 G4:2 | E5 E5 F5 G5 | G5 F5 E5 D5 | C5 C5 D5 E5 | D5:1.5 C5:.5 C5:2 |`,
+      `C:4 | G:4 | C:4 | C:2 G:2 | C:4 | G:4 | C:4 | G:2 C:2 | G:4 | G:4 | G:4 | C G:3 | C:4 | G:4 | C:4 | G:2 C:2 |`),
   ];
 
   const SONGS = [
