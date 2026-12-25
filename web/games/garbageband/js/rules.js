@@ -27,7 +27,7 @@
     for (const tok of text.replace(/\|/g, ' | ').trim().split(/\s+/)) {
       if (tok === '|') { bars.push(beat - bar); bar = beat; continue; }
       const [n, d] = tok.split(':');
-      if (n !== '-') notes.push({ beat, midi: midi(n) });
+      if (n !== '-') notes.push({ beat: Math.round(beat * 1e6) / 1e6, midi: midi(n) }); // (thirds of a beat don't add up exactly)
       beat += d ? +d : 1;
     }
     if (beat > bar) bars.push(beat - bar);

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1b1230">
+<link rel="icon" href="../pad/icon.svg">
+<title>Add a song</title>
+<link rel="stylesheet" href="../pad/pad.css">
+<link rel="stylesheet" href="add.css">
+</head>
+<body>
+<main>
+  <h1>Add a song</h1>
+  <form id="form">
+    <label>Name<input id="title" maxlength="40" required autocomplete="off"></label>
+    <div class="trio">
+      <label>BPM<input id="bpm" type="number" inputmode="numeric" min="40" max="240" value="120"></label>
+      <label>Beats in a bar<input id="meter" type="number" inputmode="numeric" min="2" max="12" value="4"></label>
+      <label id="pickup-box">Pickup beats<input id="pickup" type="number" inputmode="decimal" min="0" max="11" step="any" value="0"></label>
+    </div>
+
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="t-type" aria-selected="true">Type the notes</button>
+      <button type="button" role="tab" id="t-file" aria-selected="false">MIDI file</button>
+    </div>
+
+    <div id="type">
+      <div class="head"><label for="tune">Melody</label><button type="button" class="info" data-help="h-tune" aria-label="How to type notes">i</button></div>
+      <div id="h-tune" class="help hidden">
+        <p>Letters with spaces between: <b>C D E</b>. Each one lasts a beat.</p>
+        <p><b>C:2</b> lasts two beats, <b>C:.5</b> half a beat, <b>C:1.5</b> a beat and a half. <b>-</b> is a rest.</p>
+        <p><b>F#</b> is sharp and <b>Bb</b> is flat. A number sets the octave until the next number: <b>B4 A C5 D</b>. It starts at 5, and each octave runs from C up to B.</p>
+        <p>Bar lines ( | ) are optional. Pickup beats are the notes before the first full bar.</p>
+      </div>
+      <textarea id="tune" rows="6" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="C C G G | A A G:2"></textarea>
+      <div class="head"><label for="chords">Chords</label><button type="button" class="info" data-help="h-chords" aria-label="How to type chords">i</button></div>
+      <div id="h-chords" class="help hidden">
+        <p>Optional. They make the two harmony parts: <b>C | G7 | Am:2 F:2</b>.</p>
+        <p>A chord lasts a whole bar unless you give it a number of beats. Start at the first full bar.</p>
+      </div>
+      <textarea id="chords" rows="3" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="C | F:2 C:2"></textarea>
+    </div>
+
+    <div id="file" class="hidden">
+      <label class="pick">Choose a file<input id="midi" type="file" accept=".mid,.midi,audio/midi,audio/x-midi"></label>
+      <div id="lines-box" class="hidden">
+        <div class="head"><b>Pick up to 4 parts, the melody first</b></div>
+        <ol id="lines"></ol>
+      </div>
+    </div>
+
+    <p id="oops" class="oops hidden" role="alert"></p>
+    <div class="do">
+      <button type="button" id="hear" class="quiet">Listen</button>
+      <button type="submit" class="go">Add it</button>
+    </div>
+  </form>
+  <p id="done" class="done hidden" role="status"></p>
+</main>
+<script src="../js/rules.js"></script>
+<script src="../js/songs.js"></script>
+<script src="../js/sound.js"></script>
+<script src="../js/own.js"></script>
+<script src="add.js"></script>
+</body>
+</html>

@@ -45,14 +45,20 @@ The band's score, each player's score and best streak, and:
 
 Songs are in `web/games/garbageband/js/songs.js`, written as notes and beats: `E5` is one beat, `E5:1.5` a beat and a half, `-` a rest, `|` a bar line, for one verse; `verses` is how many are played unless someone picks another number. The tests check that every bar adds up. The game works out the bells, their counts and their difficulty by itself. When two parts strike the same pitch at the same moment it's one tap, so parts that share pitches need fewer bells.
 
+## Songs people add
+
+**Add a song** in the lobby shows a code for a page (`add/`) where a phone or computer can type a tune, with chords for the two harmony parts, or read a MIDI file. The big screen checks the song and keeps it in its own storage (up to 12). It never leaves that device, so it's the place for songs that can't be published here.
+
 ## Files
 
 ```
 js/songs.js     the songs
 js/rules.js     bells, difficulty, who gets which, judging, the clock (no screen, no sound)
+js/own.js       songs people add: reading typed notes, chords and MIDI files
 js/sound.js     the chime, the bass, the metronome, and turning a recording into a sound file
 js/bell.js      a bell's picture
 js/highway.js   the alley, the road and the tiles (canvas 2D)
 js/tv.js        the TV: lobby, clock, scores, recordings
 pad/            the phone
+add/            the page for adding a song
 ```

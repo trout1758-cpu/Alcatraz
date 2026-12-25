@@ -25,6 +25,11 @@
     result: null, tape: null, kept: false,
     timer: 0,
   };
+  // songs added from a phone (js/own.js), kept on this screen only
+  const OWN_SONGS = 'gb-songs', OWN = window.GB_OWN;
+  const own = store.get(OWN_SONGS, []).map((s) => { const ok = s && OWN.check(s); return ok && OWN.dress(ok, String(s.id)); }).filter(Boolean);
+  GB_SONGS.push(...own.map((s) => GB_SONGS.withVerses(s, 1)));
+  const adders = new Set(); // phones on the page that adds a song: they aren't players
   const MAX_VERSES = 8;
   const home = () => GB_SONGS.find((s) => s.id === S.opt.song); // the song as it comes
   let made = null;
@@ -104,9 +109,10 @@
     }
     const u8 = new Uint8Array(data);
     const p = S.players.find((q) => q.num === u8[0]);
-    if (!p) return;
+    if (!p && !adders.has(u8[0])) return;
     let m;
     try { m = JSON.parse(dec.decode(u8.subarray(1))); } catch (e) { return; }
+    if (!p) { if (m.t === 'song') send({ num: u8[0] }, addSong(m.song)); return; }
     p.seen = got;
     if (!p.online) { p.online = true; render(); broadcast(); }
     fromPhone(p, m, got);
@@ -117,6 +123,7 @@
   function join(m) {
     const elsewhere = PACK.wrongGame(m, ME);
     if (elsewhere) { send({ num: m.pad }, elsewhere); return; }
+    if (String(m.id).startsWith('add-')) { adders.add(m.pad); send({ num: m.pad }, { t: 'ready' }); return; }
     let p = m.id && S.players.find((q) => q.id === m.id);
     if (p) Object.assign(p, { num: m.pad, online: true, seen: performance.now() });
     else {
@@ -133,6 +140,7 @@
   }
 
   function leave(num) {
+    adders.delete(num);
     const p = S.players.find((q) => q.num === num);
     if (!p) return;
     p.online = false;
@@ -179,6 +187,46 @@
     else if (m.t === 'lobby' && (S.phase === 'over' || S.phase === 'replay')) toLobby();
     else if (m.t === 'listen' && S.phase === 'over') replay(S.tape, 'over');
     else if (m.t === 'stop' && S.phase === 'replay') stopReplay();
+  }
+
+  // ---- songs people add ------------------------------------------------------------------
+  function addSong(raw) {
+    if (S.phase !== 'lobby') return { t: 'no', why: 'busy' };
+    const ok = OWN.check(raw || {});
+    if (!ok) return { t: 'no', why: 'bad' };
+    // the same name again replaces the old one
+    const old = own.find((s) => s.title.toLowerCase() === ok.title.toLowerCase());
+    if (!old && own.length >= OWN.MAX) return { t: 'no', why: 'full' };
+    const s = OWN.dress(ok, old ? old.id : 'own-' + Math.random().toString(36).slice(2, 9));
+    const list = old ? own.map((q) => (q === old ? s : q)) : own.concat(s);
+    if (!store.set(OWN_SONGS, list)) return { t: 'no', why: 'full' };
+    ownSongs(list);
+    if (S.opt.song === s.id) setOpt({ song: GB_SONGS[0].id }); // so its bells are worked out afresh
+    setOpt({ song: s.id });
+    $('add-box').classList.add('hidden');
+    PACK.toast(`${s.title} is in`);
+    return { t: 'added' };
+  }
+  function ownSongs(list) {
+    own.splice(0, own.length, ...list);
+    const rest = GB_SONGS.filter((s) => !s.own);
+    GB_SONGS.splice(0, GB_SONGS.length, ...rest, ...own.map((s) => GB_SONGS.withVerses(s, 1)));
+    made = null;
+    built = '';
+  }
+  function dropSong(id) {
+    if (S.opt.song === id) setOpt({ song: GB_SONGS[0].id });
+    const list = own.filter((s) => s.id !== id);
+    store.set(OWN_SONGS, list);
+    ownSongs(list);
+    render();
+    broadcast();
+  }
+  function drawOwn() {
+    $('own-list').innerHTML = own.map((s) => `<li><b>${esc(s.title)}</b><button class="pack-remove" data-del="${esc(s.id)}" aria-label="Delete ${esc(s.title)}">✕</button></li>`).join('');
+    const url = PACK.joinUrl(S.urls[0], ME).replace(/pad\/$/, 'add/');
+    $('add-url').textContent = url.replace(/^http:\/\//, '') || '…';
+    drawQr($('add-qr'), url);
   }
 
   // ---- the lobby's options, from the TV or the host's phone -------------------------------
@@ -439,7 +487,7 @@
   function replay(tape, from) {
     if (!tape || !tape.taps.length) { PACK.toast('Nobody rang a bell that time.'); return; }
     let sng = GB_SONGS.find((s) => s.id === tape.song);
-    if (!sng) return;
+    if (!sng) { PACK.toast('That song isn’t here any more.'); return; }
     if (tape.verses) sng = GB_SONGS.withVerses(sng, tape.verses); // (older recordings have the usual number)
     const lanes = makeLanes(sng, tape.parts, tape.bpm, tape.band), beat = 60000 / tape.bpm;
     SOUND.wake();
@@ -563,7 +611,10 @@
   function drawJoin() {
     const url = PACK.joinUrl(S.urls[0], ME);
     $('join-url').textContent = url.replace(/^http:\/\//, '') || '…';
-    const cv = $('qr'), g = cv.getContext('2d');
+    drawQr($('qr'), url);
+  }
+  function drawQr(cv, url) {
+    const g = cv.getContext('2d');
     g.fillStyle = '#fff';
     g.fillRect(0, 0, cv.width, cv.height);
     if (!url) return;
@@ -596,6 +647,7 @@
       $('songs').classList.toggle('many', GB_SONGS.length > 4);
       $('songs').classList.toggle('lots', GB_SONGS.length > 10);
       $('songs').classList.toggle('packed', GB_SONGS.length > 15);
+      $('songs').classList.toggle('stuffed', GB_SONGS.length > 24);
       if (had) $('songs').querySelector(`[data-song="${had}"]`).focus();
     }
     for (const b of $('songs').children) b.setAttribute('aria-checked', String(b.dataset.song === o.song));
@@ -663,6 +715,14 @@
     $('tape-list').innerHTML = list.map((t) => `<li><button class="play" data-play="${esc(t.id)}">▶ <b>${esc(t.title)}</b> <small>${new Date(t.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}, ${esc(t.band.map((b) => b.name).join(', '))}</small></button><span>${t.score}%</span><button class="pack-remove" data-del="${esc(t.id)}" aria-label="Delete">✕</button></li>`).join('');
     if (!list.length) $('tape-box').classList.add('hidden');
   }
+  $('add').addEventListener('click', () => { drawOwn(); $('add-box').classList.remove('hidden'); $('add-close').focus(); });
+  $('add-close').addEventListener('click', () => { $('add-box').classList.add('hidden'); $('add').focus(); });
+  $('own-list').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.sure) { dropSong(b.dataset.del); drawOwn(); }
+    else { b.dataset.sure = '1'; b.textContent = 'Delete?'; b.style.width = 'auto'; b.style.padding = '0 10px'; }
+  });
   $('tapes').addEventListener('click', () => { drawTapes(); $('tape-box').classList.remove('hidden'); $('tape-close').focus(); });
   $('tape-close').addEventListener('click', () => { $('tape-box').classList.add('hidden'); $('tapes').focus(); });
   $('tape-list').addEventListener('click', (e) => {
@@ -705,10 +765,10 @@
   PACK.endButtons($('end-buttons'), { again, lobby: toLobby });
   $('end-buttons').querySelector('[data-first]').removeAttribute('data-first');
   PACK.gameBack({
-    where: () => (S.phase === 'play' || S.phase === 'wait' ? 'game' : S.phase === 'over' || S.phase === 'replay' || S.phase === 'ready' ? 'end' : $('tape-box').classList.contains('hidden') ? 'lobby' : 'end'),
+    where: () => (S.phase === 'play' || S.phase === 'wait' ? 'game' : S.phase === 'over' || S.phase === 'replay' || S.phase === 'ready' ? 'end' : $('tape-box').classList.contains('hidden') && $('add-box').classList.contains('hidden') ? 'lobby' : 'end'),
     end: () => {
       if (S.phase === 'replay') stopReplay();
-      else if (S.phase === 'lobby') $('tape-box').classList.add('hidden');
+      else if (S.phase === 'lobby') { $('tape-box').classList.add('hidden'); $('add-box').classList.add('hidden'); }
       else toLobby();
     },
   });

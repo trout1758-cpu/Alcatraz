@@ -33,6 +33,7 @@
         <button id="key-home" class="bpm" title="Back to the song’s own key"><b id="key-n">C</b><small>Key</small></button>
         <button id="higher" aria-label="Higher">+</button>
       </div>
+      <button id="add" class="tapes">Add a song</button>
       <button id="tapes" class="tapes hidden">Recordings</button>
     </div>
   </div>
@@ -87,6 +88,18 @@
   </div>
 </div>
 
+<div id="add-box" class="tape-box hidden">
+  <div class="tape-sheet add-sheet">
+    <h2>Add a song</h2>
+    <div class="add-how">
+      <canvas id="add-qr" width="260" height="260"></canvas>
+      <div><p>Scan this, then type the notes or choose a MIDI file. Songs you add stay on this device.</p><p id="add-url" class="url"></p></div>
+    </div>
+    <ol id="own-list"></ol>
+    <button id="add-close" class="pack-big">Close</button>
+  </div>
+</div>
+
 <template id="rules">
   <p>The band plays the song together, one bell at a time. The only music you hear is the bells you ring.</p>
   <ul>
@@ -110,6 +123,7 @@
 <script src="../../shared/pack.js"></script>
 <script src="js/songs.js"></script>
 <script src="js/rules.js"></script>
+<script src="js/own.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/bell.js"></script>
 <script src="js/highway.js"></script>
