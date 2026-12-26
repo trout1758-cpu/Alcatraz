@@ -24,14 +24,17 @@
   function readPart(text) {
     const notes = [], bars = [];
     let beat = 0, bar = 0;
+    // (thirds of a beat don't add up exactly, so everything is rounded to a millionth)
+    const near = (n) => Math.round(n * 1e6) / 1e6;
     for (const tok of text.replace(/\|/g, ' | ').trim().split(/\s+/)) {
-      if (tok === '|') { bars.push(beat - bar); bar = beat; continue; }
+      if (tok === '|') { bars.push(near(beat - bar)); bar = beat; continue; }
       const [n, d] = tok.split(':');
-      if (n !== '-') notes.push({ beat: Math.round(beat * 1e6) / 1e6, midi: midi(n) }); // (thirds of a beat don't add up exactly)
-      beat += d ? +d : 1;
+      if (n !== '-') notes.push({ beat: near(beat), midi: midi(n) });
+      const [a, b] = (d || '1').split('/');
+      beat += b ? a / b : +a;
     }
-    if (beat > bar) bars.push(beat - bar);
-    return { notes, beats: beat, bars };
+    if (near(beat - bar) > 0) bars.push(near(beat - bar));
+    return { notes, beats: near(beat), bars };
   }
 
   // every strike in the chosen parts, in order: [{ beat, key, midi, inst }]
@@ -46,7 +49,7 @@
       const fit = set ? fitter(notes.map((n) => n.midi + shift), set) : (m) => m;
       for (const n of notes) {
         const midi = fit(n.midi + shift), key = inst[0] + midi;
-        const beat = n.beat - (song.pickup || 0);
+        const beat = Math.round((n.beat - (song.pickup || 0)) * 1e6) / 1e6;
         const at = `${beat}/${key}`;
         if (!seen.has(at)) seen.set(at, { beat, key, midi, inst, main: p.id === 'melody' });
       }

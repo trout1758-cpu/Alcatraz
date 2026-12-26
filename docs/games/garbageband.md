@@ -2,7 +2,7 @@
 
 *Part of the [Harris Party Pack](../../README.md).*
 
-Songs: Jingle Bells, Silent Night, Santa Claus Is Coming to Town, Jolly Old Saint Nicholas, Joy to the World, Deck the Halls, We Wish You a Merry Christmas, The First Noel, Good King Wenceslas, O Come All Ye Faithful, Hark! The Herald Angels Sing, O Christmas Tree, Away in a Manger, Angels We Have Heard on High, Auld Lang Syne, It Came Upon the Midnight Clear, O Little Town of Bethlehem, We Three Kings, God Rest Ye Merry Gentlemen, Go Tell It on the Mountain, What Child Is This, Bring a Torch Jeannette Isabella and Ode to Joy.
+Songs: Jingle Bells, Silent Night, Santa Claus Is Coming to Town, Jolly Old Saint Nicholas, Joy to the World, Deck the Halls, We Wish You a Merry Christmas, The First Noel, Good King Wenceslas, O Come All Ye Faithful, Hark! The Herald Angels Sing, O Christmas Tree, Away in a Manger, Angels We Have Heard on High, Auld Lang Syne, It Came Upon the Midnight Clear, O Little Town of Bethlehem, We Three Kings, God Rest Ye Merry Gentlemen, Go Tell It on the Mountain, What Child Is This, Bring a Torch Jeannette Isabella, Ode to Joy, I Saw Three Ships, Carol of the Bells and I Heard the Bells on Christmas Day (Calkin's tune).
 
 A song for up to **12 players**, one bell at a time, like a family playing tunes on homemade chimes. Colored tiles roll down an alley toward the front of the big screen. When yours reaches the trash can lid, tap, and **your phone** rings your note. There is no backing track: the only music is what the band plays.
 
@@ -43,7 +43,7 @@ The band's score, each player's score and best streak, and:
 
 ## Adding a song
 
-Songs are in `web/games/garbageband/js/songs.js`, written as notes and beats: `E5` is one beat, `E5:1.5` a beat and a half, `-` a rest, `|` a bar line, for one verse; `verses` is how many are played unless someone picks another number. The tests check that every bar adds up. The game works out the bells, their counts and their difficulty by itself. When two parts strike the same pitch at the same moment it's one tap, so parts that share pitches need fewer bells.
+Songs are in `web/games/garbageband/js/songs.js`, written as notes and beats: `E5` is one beat, `E5:1.5` a beat and a half, `E5:1/3` a third of one, `-` a rest, `|` a bar line, for one verse; `verses` is how many are played unless someone picks another number. The tests check that every bar adds up. The game works out the bells, their counts and their difficulty by itself. When two parts strike the same pitch at the same moment it's one tap, so parts that share pitches need fewer bells.
 
 ## Songs people add
 

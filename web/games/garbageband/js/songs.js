@@ -2,7 +2,7 @@
 //
 // A song is a set of parts that can each be switched on or off. A part is a string
 // of notes, one after the other: "E5" is one beat, "E5:1.5" is a beat and a half,
-// "-" is a rest ("-:2" for two beats), and "|" marks a bar (the tests check that
+// "-" is a rest ("-:2" for two beats), "E5:1/3" is a third of a beat, and "|" marks a bar (the tests check that
 // every bar adds up). inst is the sound: 'chime' or 'bass'.
 //
 // When two parts strike the same pitch at the same moment it's one tap, so the
@@ -13,17 +13,17 @@
 (function (root) {
   'use strict';
 
-  // The same verse n times, one straight after the other. A one-beat pickup comes back at
+  // The same verse n times, one straight after the other. A pickup comes back at
   // the end of the last bar each time but the final one, so that bar is written a beat short.
-  function repeat(verse, up, n) {
+  function repeat(verse, up, n, rest = '-') {
     if (!up) return Array(n).fill(verse).join(' ');
     const cut = verse.lastIndexOf('|'), head = verse.slice(0, cut), last = verse.slice(cut + 1);
-    return `${up} | ` + Array.from({ length: n }, (_, i) => `${head} | ${last} ${i < n - 1 ? up : '-'}`).join(' | ');
+    return `${up} | ` + Array.from({ length: n }, (_, i) => `${head} | ${last} ${i < n - 1 ? up : rest}`).join(' | ');
   }
-  // up: the melody's pickup, if there is one (the other parts rest)
+  // up: the melody's pickup, if there is one; rest: a rest as long, for the other parts
   const withVerses = (song, n) => Object.assign({}, song, {
     verses: n,
-    parts: song.parts.map((p) => Object.assign({}, p, { notes: repeat(p.verse, song.up && (p.id === 'melody' ? song.up : '-'), n) })),
+    parts: song.parts.map((p) => Object.assign({}, p, { notes: repeat(p.verse, song.up && (p.id === 'melody' ? song.up : song.rest), n, song.rest) })),
   });
 
   // ---- Jingle Bells (the chorus, twice through: five chimes carry the tune ------
@@ -89,7 +89,7 @@
   const voice = (chords, i) => chords.replace(/[A-G]m?/g, (c) => CHORDS[c][i]);
   function carol(id, title, bpm, meter, look, verses, tune, chords, up = '') {
     return {
-      id, title, bpm, meter, look, verses, up, pickup: up ? 1 : 0,
+      id, title, bpm, meter, look, verses, up, rest: '-', pickup: up ? 1 : 0,
       parts: [
         { id: 'melody', name: 'Melody', inst: 'chime', verse: tune },
         { id: 'thirds', name: 'Harmony 1', inst: 'chime', verse: voice(chords, 0) },
@@ -188,6 +188,41 @@
       `C:4 | G:4 | C:4 | C:2 G:2 | C:4 | G:4 | C:4 | G:2 C:2 | G:4 | G:4 | G:4 | C G:3 | C:4 | G:4 | C:4 | G:2 C:2 |`),
   ];
 
+  // ---- from MIDI files the family gave us --------------------------------------------
+  // Written at the pitches in the files, so the chimes are the ones in their pipe guide.
+  // home: the key they're in, in half steps above C.
+  function filed(id, title, bpm, meter, home, look, verses, lines, up = '', pickup = 0) {
+    return {
+      id, title, bpm, meter, home, look, verses, up, pickup, rest: pickup && pickup !== 1 ? '-:' + (pickup < 0.5 ? '1/3' : pickup) : '-',
+      parts: lines.map((verse, i) => ({ id: ['melody', 'thirds', 'fifths', 'sevenths'][i], name: i ? 'Harmony ' + i : 'Melody', inst: 'chime', verse })),
+    };
+  }
+  const FILES = [
+    // two beats to the bar, each in thirds (6/8)
+    filed('ships', 'I Saw Three Ships', 80, 2, 4, { a: '#2a7fb8', b: '#f7f1e3' }, 2, [
+      `E5:2/3 E5:1/3 F#5:2/3 Ab5:1/3 | B5:2/3 Ab5:1/3 F#5:2/3 A5:1/3 | Ab5:2/3 E5:1/3 E5:2/3 Ab5:1/3 | F#5:2/3 Eb5:1/3 B4:2/3 B4:1/3 |
+       E5:2/3 E5:1/3 F#5:2/3 Ab5:1/3 | B5:2/3 Ab5:1/3 F#5:2/3 A5:1/3 | Ab5:2/3 E5:1/3 E5:1/3 F#5:1/3 Ab5:1/3 | F#5 E5:2/3`,
+      'B4:2 | E5 Eb5 | E5:2 | Eb5:2 | B4:2 | E5 Eb5 | E5:2 | Eb5 B4:2/3',
+      'Ab4:2 | Ab4 B4 | B4:2 | B4:2 | Ab4:2 | Ab4 B4 | B4:2 | B4 Ab4:2/3',
+      '-:2 | - A4 | -:2 | -:2 | -:2 | - A4 | -:2 | A4:5/3',
+    ], 'B4:1/3', 1 / 3),
+    filed('bells', 'Carol of the Bells', 168, 3, 5, { a: '#5a2f8c', b: '#ffcf5a' }, 1, [
+      `F5 E5:.5 F5:.5 D5 | F5 E5:.5 F5:.5 D5 | F5 E5:.5 F5:.5 D5 | F5 E5:.5 F5:.5 D5 | F5 E5:.5 F5:.5 D5 | F5 E5:.5 F5:.5 D5 | F5 E5:.5 F5:.5 D5 | F5 E5:.5 F5:.5 D5 |
+       D6 D6:.5 D6:.5 C6:.5 Bb5:.5 | A5 A5:.5 A5:.5 G5:.5 F5:.5 | G5 G5:.5 G5:.5 A5:.5 G5:.5 | D5 D5:.5 D5:.5 D5 | A4:.5 B4:.5 C#5:.5 D5:.5 E5:.5 F5:.5 | G5 A5:.5 G5:.5 F5 | A4:.5 B4:.5 C#5:.5 D5:.5 E5:.5 F5:.5 | G5 A5:.5 G5:.5 F5 |
+       F5 E5:.5 F5:.5 D5 | F5 E5:.5 F5:.5 D5 | F5 E5:.5 F5:.5 D5 | F5 E5:.5 F5:.5 D5 | A5:3 | G5:3 | A5:3 | D5:3 |`,
+      `D5:3 | D5:3 | D5:3 | D5:3 | Bb4:3 | Bb4:3 | D5:3 | D5:3 | G5:3 | F5:3 | C6:3 | F5:3 | C#5:3 | D5:2 D5 | C#5:3 | D5:2 D5 |
+       D5:3 | D5:3 | Bb4:3 | D5:3 | F5:2 F5 | D5:2 D5 | C#5:2 C#5 | F5:2 F5 |`,
+      `A4:3 | A4:3 | Bb4:3 | Bb4:3 | G4:3 | G4:3 | A4:3 | A4:3 | Bb4:3 | D5:3 | E5:3 | A4:3 | G4:3 | Bb4:2 A4 | G4:3 | Bb4:2 A4 |
+       A4:3 | Bb4:3 | G4:3 | A4:3 | D5:2 D5 | Bb4:2 Bb4 | G4:2 G4 | A4:2 A4 |`,
+    ]),
+    // John Baptiste Calkin's tune, 1872
+    filed('calkin', 'I Heard the Bells on Christmas Day', 96, 4, 0, { a: '#b8862a', b: '#e6ecff' }, 2, [
+      `E5:1.5 Eb5:.5 E5 E5 | F5:1.5 E5:.5 F5 F#5 | G5 C6 B5 A5 | A5:1.5 G5:.5 G5 G5 | G5:1.5 F5:.5 E5 F5 | E5:1.5 D5:.5 C5 D5 | E5 F5 G5 A5 | B4:1.5 D5:.5 C5`,
+      'C5:4 | C5:3 D5 | E5:2 G5 E5 | F#5:1.5 D5:2.5 | E5:3 B4 | C5:2 E5 B4 | C5 B4 E5 F5 | F5:2 E5',
+      'G4:4 | A4:3 C5 | C5:2 D5 C5 | D5:1.5 B4:2.5 | C5:3 G4 | G4:2 A4 G4 | G4 G4 C5 C5 | G4:2 G4',
+    ], 'C5', 1),
+  ];
+
   const SONGS = [
     {
       id: 'jingle', title: 'Jingle Bells', bpm: 120, meter: 4, verses: 2, pickup: 0,
@@ -209,7 +244,7 @@
     },
     // <pack-only>
     {
-      id: 'santa', title: 'Santa Claus Is Coming to Town', bpm: 132, meter: 4, verses: 1, up: 'G5', pickup: 1,
+      id: 'santa', title: 'Santa Claus Is Coming to Town', bpm: 132, meter: 4, verses: 1, up: 'G5', rest: '-', pickup: 1,
       look: { a: '#1d8a56', b: '#d8342a' },
       parts: [
         { id: 'melody', name: 'Melody', inst: 'chime', verse: once('melody') },
@@ -220,6 +255,7 @@
     },
     // </pack-only>
     ...CAROLS,
+    ...FILES,
   ].map((s) => withVerses(s, s.verses));
   SONGS.withVerses = withVerses;
 

@@ -58,7 +58,7 @@
   // (GB.CHIMES); opt.shift is a key picked by hand, or null to let the song choose.
   const shift = () => (!S.opt.real ? 0 : S.opt.shift === null ? GB.chimeKey(song(), S.opt.parts) : S.opt.shift);
   const chimes = () => (S.opt.real ? GB.CHIMES : null);
-  const keyName = () => GB.NAMES[((shift() % 12) + 12) % 12]; // every song is written in C
+  const keyName = () => GB.NAMES[(((shift() + (home().home || 0)) % 12) + 12) % 12]; // songs are written in C unless they say so
   // Every chime has its own color, the same in every song: letters next to each other
   // look nothing alike, low ones are darker and high ones paler.
   const LETTER = ['#ff4a42', '#f3ecf8', '#ffd21f', '#ff74bd', '#3f8cff', '#37cc62', '#c4854f', '#a95cff', '#b4ee3c', '#ff8b1f', '#8ea6ff', '#22d3cc'];
