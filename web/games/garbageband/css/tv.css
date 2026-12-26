@@ -58,6 +58,9 @@ button:focus-visible { outline: 4px solid var(--bulb); outline-offset: 4px; }
 .songs.stuffed .flyer { width: calc(14.28% - .52vw); min-height: 6.9vh; padding: .5em .45em .1em; font-size: clamp(11.5px, .95vw, 19px); }
 .songs.stuffed .art { height: .18em; margin-bottom: .25em; }
 
+.songs.crammed { gap: .7vh .5vw; }
+.songs.crammed .flyer { width: calc(12.5% - .44vw); min-height: 6.3vh; padding: .45em .4em .1em; font-size: clamp(11px, .88vw, 18px); }
+
 .mixer { display: flex; flex-wrap: wrap; align-items: center; gap: 1.6vh 1.4vw; }
 .parts { display: flex; flex-wrap: wrap; gap: 1vw; }
 /* a switch is a trash can: lid on when it's off, open when it's on */

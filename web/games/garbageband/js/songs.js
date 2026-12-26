@@ -20,10 +20,11 @@
     const cut = verse.lastIndexOf('|'), head = verse.slice(0, cut), last = verse.slice(cut + 1);
     return `${up} | ` + Array.from({ length: n }, (_, i) => `${head} | ${last} ${i < n - 1 ? up : rest}`).join(' | ');
   }
-  // up: the melody's pickup, if there is one; rest: a rest as long, for the other parts
+  // up: the melody's pickup, if there is one; rest: a rest as long, for the other parts.
+  // A part can have a pickup (up) and a last bar ending (end) of its own instead.
   const withVerses = (song, n) => Object.assign({}, song, {
     verses: n,
-    parts: song.parts.map((p) => Object.assign({}, p, { notes: repeat(p.verse, song.up && (p.id === 'melody' ? song.up : song.rest), n, song.rest) })),
+    parts: song.parts.map((p) => Object.assign({}, p, { notes: repeat(p.verse, song.up && (p.id === 'melody' ? song.up : p.up || song.rest), n, p.end || song.rest) })),
   });
 
   // ---- Jingle Bells (the chorus, twice through: five chimes carry the tune ------
@@ -194,7 +195,7 @@
   function filed(id, title, bpm, meter, home, look, verses, lines, up = '', pickup = 0) {
     return {
       id, title, bpm, meter, home, look, verses, up, pickup, rest: pickup && pickup !== 1 ? '-:' + (pickup < 0.5 ? '1/3' : pickup) : '-',
-      parts: lines.map((verse, i) => ({ id: ['melody', 'thirds', 'fifths', 'sevenths'][i], name: i ? 'Harmony ' + i : 'Melody', inst: 'chime', verse })),
+      parts: lines.map((verse, i) => Object.assign({ id: ['melody', 'thirds', 'fifths', 'sevenths'][i], name: i ? 'Harmony ' + i : 'Melody', inst: 'chime' }, typeof verse === 'string' ? { verse } : verse)),
     };
   }
   const FILES = [
@@ -221,6 +222,94 @@
       'C5:4 | C5:3 D5 | E5:2 G5 E5 | F#5:1.5 D5:2.5 | E5:3 B4 | C5:2 E5 B4 | C5 B4 E5 F5 | F5:2 E5',
       'G4:4 | A4:3 C5 | C5:2 D5 C5 | D5:1.5 B4:2.5 | C5:3 G4 | G4:2 A4 G4 | G4 G4 C5 C5 | G4:2 G4',
     ], 'C5', 1),
+    filed('dingdong', 'Ding Dong Merrily on High', 132, 4, 7, { a: '#d8a324', b: '#1f7a4d' }, 2, [
+      `G5 G5 A5:.5 G5:.5 F#5:.5 E5:.5 | D5:3 D5 | E5 G5 G5 F#5 | G5:2 G5:2 | G5 G5 A5:.5 G5:.5 F#5:.5 E5:.5 | D5:3 D5 | E5 G5 G5 F#5 | G5:2 G5:2 |
+       D6:1.5 C6:.5 B5:.5 C6:.5 D6:.5 B5:.5 | C6:1.5 B5:.5 A5:.5 B5:.5 C6:.5 A5:.5 | B5:1.5 A5:.5 G5:.5 A5:.5 B5:.5 G5:.5 | A5:1.5 G5:.5 F#5:.5 G5:.5 A5:.5 F#5:.5 | G5:1.5 F#5:.5 E5:.5 F#5:.5 G5:.5 E5:.5 | F#5:1.5 E5:.5 D5 D5 | E5 G5 G5 F#5 | G5:2 G5:2 |`,
+      { verse: `D5:2 G5:2 | F#5:2 F#5:2 | G5 D5:2 D5 | D5:4 | D5:2 G5:2 | F#5:2 F#5:2 | G5 D5:2 D5 | D5:4 |
+       G5:4 | E5:4 | G5:4 | F#5:4 | E5:4 | D5:4 | G5 D5:2 D5 | D5:4 |` },
+      { verse: `B4:2 C#5:2 | A4:2 A4:2 | C5 B4:2 A4 | B4:4 | B4:2 C#5:2 | A4:2 A4:2 | C5 B4:2 A4 | B4:4 |
+       B4:4 | A4:4 | E5:4 | D5:4 | C5:4 | A4:4 | C5 B4:2 C5 | B4:4 |` },
+    ]),
+    // the verse is in 6/8, two beats of this to each of its own
+    filed('wassail', 'Here We Come A-Wassailing', 128, 4, 11, { a: '#8c3b2a', b: '#ffd98a' }, 1, [
+      `B4:4/3 C#5:2/3 Eb5:4/3 C#5:2/3 | B4:4/3 C#5:2/3 Eb5:4/3 C#5:2/3 | B4:4/3 F#5:2/3 F#5:4/3 F#5:2/3 | F#5:4 | Ab5:4/3 Ab5:2/3 F#5:4/3 Eb5:2/3 | F#5:2 E5:4/3 Eb5:2/3 | C#5:4/3 B4:4/3 C#5:4/3 | Eb5:4/3 E5:8/3 |
+       Eb5 E5 F#5:2 | B5 Ab5 F#5:2 | Eb5 E5 F#5 F#5 | B5 Ab5 F#5:2 | Eb5 E5 F#5:2 | Ab5 Eb5 E5 C#5 | B4 Bb4 B4:1.5 C#5:.5 | Eb5 B4 E5:2 |
+       Eb5 E5 F#5:2 | Ab5 Eb5 E5 C#5 | B4 Bb4 B4:2 | -:4 |`,
+      { verse: `F#5:4 | F#5:4 | F#5:4 | C#5:2 C#5:2 | E5:2 Eb5:2 | C#5:4 | E5:4 | F#5:4/3 B4:4/3 B4:4/3 |
+       F#5 F#5 Eb5 Eb5 | Ab5:2 Eb5:2 | - F#5 Eb5:2 | Ab5:2 Eb5:2 | - F#5 Eb5 Eb5 | Eb5:2 C#5:2 | F#5 F#5 F#5:2 | -:2 C#5 C#5 |
+       F#5 F#5 Eb5 Eb5 | Eb5:2 C#5:2 | F#5 F#5 F#5:2 | F#5:4 |` },
+      { verse: `Eb5:4 | Eb5:4 | Eb5:4 | Bb4:2 Bb4:2 | B4:2 B4:2 | Bb4:4 | Ab4:4 | B4:4/3 Ab4:4/3 Ab4:4/3 |
+       B4 Bb4 B4 B4 | E5:2 B4:2 | - Bb4 B4:2 | E5:2 B4:2 | - Bb4 B4 B4 | B4:2 Ab4:2 | C#5 E5 Eb5:2 | -:2 Ab4 Ab4 |
+       B4 Bb4 B4 B4 | B4:2 Ab4:2 | C#5 E5 Eb5:2 | Eb5:4 |` },
+    ]),
+    filed('infant', 'Infant Holy, Infant Lowly', 88, 3, 4, { a: '#3c6fa8', b: '#f3e3c0' }, 2, [
+      `E5 E5 Eb5:.5 E5:.5 | F#5 F#5 Ab5:.5 A5:.5 | B5 A5 Ab5:.5 F#5:.5 | E5:2 B4:.5 B4:.5 | E5 E5 Eb5:.5 E5:.5 | F#5 F#5 Ab5:.5 A5:.5 | B5 A5 Ab5:.5 F#5:.5 | E5:2 E5:.5 Eb5:.5 |
+       C#5 C#5 F#5:.5 E5:.5 | Eb5 Eb5 Ab5:.5 F#5:.5 | E5 E5 A5:.5 Ab5:.5 | F#5 F#5 Ab5:.5 A5:.5 | B5 A5 A5:.5 Ab5:.5 | E5:2`,
+      `B4:3 | Eb5:3 | Ab5 E5 Eb5 | B4:3 | B4:3 | Eb5:3 | Ab5 E5 Eb5 | B4:3 |
+       E5:3 | F#5:3 | C#5:2 E5 | Eb5:3 | Ab5 E5 Eb5 | B4:2`,
+      `Ab4:3 | B4:3 | E5 C#5 B4 | Ab4:3 | Ab4:3 | B4:3 | E5 C#5 B4 | Ab4:3 |
+       Ab4:3 | B4:3 | Ab4:2 C#5 | B4:3 | E5 C#5 B4 | Ab4:2`,
+    ], 'B4:.5 B4:.5', 1),
+    filed('emmanuel', 'O Come, O Come, Emmanuel', 104, 4, 4, { a: '#4b3a8a', b: '#e9c46a' }, 1, [
+      `E5 Ab5 Ab5 Ab5 | F#5 A5 Ab5 F#5 | E5:3 F#5 | Ab5 E5 C#5 E5 | F#5 Eb5 C#5 B4 | C#5:3 F#5 | F#5 C#5 C#5 Eb5 | E5:2 Eb5 C#5 |
+       B4:3 E5 | F#5 Ab5 Ab5 Ab5 | F#5 A5 Ab5 F#5 | E5:3 B5 | B5:3 Ab5 | Ab5:3 Ab5 | F#5 A5 Ab5 F#5 | E5:3 F#5 |
+       Ab5 E5 C#5 E5 | F#5 Eb5 C#5 B4 | C#5:3`,
+      `C#5:2 E5:2 | C#5:2 E5 Eb5 | B4:2 B4 C#5 | E5:4 | Eb5:4 | E5:2 E5 C#5 | C#5:3 F#5 | B4:2 F#5 E5 |
+       F#5:2 F#5 C#5 | Eb5 E5:3 | C#5:2 E5 Eb5 | B4:2 B4:2 | F#5:2 F#5 E5 | E5:2 E5:2 | C#5:2 E5 Eb5 | B4:2 B4 C#5 |
+       E5:4 | Eb5:4 | E5:2 E5`,
+      `Ab4:2 B4:2 | A4:2 B4 B4 | Ab4:2 Ab4 A4 | C#5:4 | B4:4 | Ab4:2 Ab4 A4 | A4:3 B4 | Ab4:2 B4 Ab4 |
+       Eb5:2 Eb5 Ab4 | B4 B4:3 | A4:2 B4 B4 | Ab4:2 Ab4:2 | Eb5:2 Eb5 C#5 | C#5:2 C#5:2 | A4:2 B4 B4 | Ab4:2 Ab4 A4 |
+       C#5:4 | B4:4 | Ab4:2 Ab4`,
+    ], 'C#5', 1),
+    // each beat in thirds (12/8)
+    filed('holynight', 'O Holy Night', 56, 4, 9, { a: '#1f3f7a', b: '#fff0b8' }, 1, [
+      `E5:5/3 E5:1/3 F#5:2/3 F#5:1/3 D5:2/3 F#5:1/3 | A5:2 E5:2/3 E5:1/3 C#5:2/3 B4:1/3 | A4 C#5:2/3 D5:1/3 E5 D5:2/3 B4:1/3 | A4:4 | -:2 C#5 C#5:2/3 C#5:1/3 | E5:5/3 E5:1/3 F#5:2/3 F#5:1/3 D5:2/3 F#5:1/3 | A5:2 E5:2/3 E5:1/3 Eb5:2/3 C#5:1/3 | Ab5 E5:2/3 F#5:1/3 Ab5 A5:2/3 Ab5:1/3 |
+       C#5:11/3 E5:1/3 | E5 F#5 B4 E5 | F#5:2/3 E5:1/3 A5:2/3 C#5:1/3 F#5 E5:2/3 E5:1/3 | E5 F#5 B4 E5 | F#5:2/3 E5:1/3 A5:2/3 C#5:1/3 E5:2 | A5:3 Ab5:2/3 F#5:1/3 | Ab5:11/3 Ab5:1/3 | B5:8/3 F#5:1/3 F#5:2/3 F#5:1/3 |
+       A5:2 A5:5/3 A5:1/3 | C#6:2 B5:5/3 E5:1/3 | A5:3 Ab5:2/3 F#5:1/3 | E5:8/3 E5:1/3 F#5:2/3 E5:1/3 | E5:11/3 A5:1/3 | B5:11/3 E5:1/3 | C#6:3 B5 | A5:2 Ab5 A5:2/3 B5:1/3 |
+       A5:2`,
+      { verse: `C#5:2 D5:2 | E5:4 | E5:2 D5:2 | E5 E5:3 | -:2 E5:2 | C#5:2 D5:2 | E5 E5 C#5:2 | E5:2 F#5:2 |
+       E5:4 | D5:4 | D5:2/3 C#5:4/3 D5 C#5 | D5:4 | C#5:4 | F#5:2 F#5:2 | E5:2 E5:2 | F#5:4 |
+       F#5:4 | A5 A5 Ab5:2 | E5 E5 F#5:2 | C#5 C#5 D5:2 | D5:2 D5:2 | Ab5:2 Ab5:2 | A5:2 A5:2 | E5 E5 E5:2 |
+       E5:2`, up: 'E5:2', end: 'E5:2' },
+      { verse: `A4:2 A4:2 | C#5:4 | C#5:2 Ab4:2 | C#5 C#5:3 | -:2 A4:2 | A4:2 A4:2 | C#5 C#5 Ab4:2 | C#5:2 C5:2 |
+       Ab4:4 | Ab4:4 | A4:2/3 A4:4/3 A4 A4 | Ab4:4 | A4:4 | C#5:2 C#5:2 | C#5:2 C#5:2 | D5:4 |
+       C#5:4 | E5 E5 E5:2 | C#5 C#5 D5:2 | A4 A4 Ab4:2 | Ab4:2 Ab4:2 | E5:2 E5:2 | E5:2 E5:2 | C#5 C#5 D5:2 |
+       C#5:2`, up: 'A4:2', end: 'C#5:2' },
+    ], 'C#5 C#5:2/3 C#5:1/3', 2),
+    filed('royal', 'Once in Royal David’s City', 96, 4, 2, { a: '#8a2f6b', b: '#ffdf8f' }, 2, [
+      `D5:1.5 D5:.5 D5:.5 C#5:.5 D5:.5 E5:.5 | E5 D5 D5 F#5 | A5:1.5 F#5:.5 F#5:.5 E5:.5 D5:.5 C#5:.5 | D5:2 A4 C#5 | D5:1.5 D5:.5 D5:.5 C#5:.5 D5:.5 E5:.5 | E5 D5 D5 F#5 | A5:1.5 F#5:.5 F#5:.5 E5:.5 D5:.5 C#5:.5 | D5:2 B5 B5 |
+       A5:1.5 D5:.5 G5 G5 | F#5:2 B5 B5 | A5:1.5 F#5:.5 F#5:.5 E5:.5 D5:.5 C#5:.5 | D5:2`,
+      { verse: `F#5:2 F#5:2 | C#5 F#5 F#5:2 | -:2 D5 C#5 | F#5:2 F#5 E5 | F#5:2 F#5:2 | C#5 F#5 F#5:2 | -:2 D5 C#5 | F#5:2 G5:2 |
+       F#5:2 B5:2 | D5:2 G5:2 | F#5:2 D5 C#5 | F#5:2`, up: 'F#5 E5' },
+      { verse: `A4:2 A4:2 | A4 A4 A4:2 | -:2 A4 A4 | A4:2 D5 A4 | A4:2 A4:2 | A4 A4 A4:2 | -:2 A4 A4 | A4:2 D5:2 |
+       D5:2 D5:2 | A4:2 D5:2 | D5:2 A4 A4 | A4:2`, up: 'D5 A4' },
+      `-:4 | G4:4 | -:3 G4 | -:4 | -:4 | G4:4 | -:3 G4 | -:4 |
+       -:4 | -:4 | -:3 G4 | -:2`,
+    ], 'A4 C#5', 2),
+    filed('still', 'Still, Still, Still', 84, 4, 11, { a: '#5b86b0', b: '#f4f8ff' }, 2, [
+      `F#5 B5 Eb5 F#5 | B4:3 B4:.5 Eb5:.5 | C#5 C#5:.5 E5:.5 Bb4 Bb4:.5 C#5:.5 | B4:3 Eb5 | C#5 C#5:.5 Eb5:.5 E5 C#5 | Eb5 Eb5:.5 E5:.5 F#5 Eb5 | C#5 C#5:.5 Eb5:.5 E5 C#5 | Eb5 Eb5:.5 E5:.5 F#5 Eb5 |
+       F#5 B5 Eb5 F#5 | B4:3 B4:.5 Eb5:.5 | C#5 C#5:.5 E5:.5 Bb4 Bb4:.5 C#5:.5 | B4:4 |`,
+      { verse: `Eb5:4 | F#5:2 F#5:2 | F#5:4 | F#5:2 F#5:2 | E5:2 F#5:2 | F#5:4 | E5:2 F#5:2 | B4:2 Eb5:2 |
+       Eb5:4 | F#5:2 F#5:2 | F#5:4 | F#5:2 F#5:2 |` },
+      { verse: `B4:4 | Eb5:2 Eb5:2 | Bb4:4 | Eb5:2 Eb5:2 | Ab4:2 Bb4:2 | B4:4 | Ab4:2 Bb4:2 | Ab4:2 B4:2 |
+       B4:4 | Eb5:2 Eb5:2 | Bb4:4 | Eb5:2 Eb5:2 |` },
+    ]),
+    filed('holly', 'The Holly and the Ivy', 116, 3, 4, { a: '#2f7d3b', b: '#d4343a' }, 2, [
+      `E5:.5 E5:.5 E5 C#6 | B5 Ab5:1.5 E5:.5 | E5:.5 E5:.5 E5 C#6 | B5:2 B5:.5 A5:.5 | Ab5:.5 F#5:.5 E5 Ab5:.5 Ab5:.5 | C#5:.5 C#5:.5 B4 E5:.5 F#5:.5 | Ab5:.5 A5:.5 Ab5 F#5 | E5:2 E5 |
+       E5:.5 E5:.5 E5 C#6 | B5 Ab5 E5:.5 E5:.5 | E5:.5 E5:.5 E5 C#6 | B5:2 B5:.5 A5:.5 | Ab5:.5 F#5:.5 E5 Ab5 | C#5:.5 C#5:.5 B4 E5:.5 F#5:.5 | Ab5:.5 A5:.5 Ab5 F#5 | E5:2`,
+      { verse: `B4:2 A5 | Ab5:3 | B4:2 A5 | F#5:2 Eb5 | E5:3 | E5 F#5 B4 | E5:2 Eb5 | B4:3 |
+       B4:2 A5 | Ab5:3 | B4:2 A5 | F#5:2 Eb5 | E5:2 E5 | E5 F#5 B4 | E5:2 Eb5 | B4:2`, end: 'B4' },
+      { verse: `Ab4:2 E5 | E5:3 | Ab4:2 E5 | Eb5:2 A4 | B4:3 | A4 Eb5 Ab4 | B4:2 B4 | Ab4:3 |
+       Ab4:2 E5 | E5:3 | Ab4:2 E5 | Eb5:2 A4 | B4:2 C#5 | A4 Eb5 Ab4 | B4:2 B4 | Ab4:2`, end: 'Ab4' },
+    ], 'E5', 1),
+    filed('housetop', 'Up on the Housetop', 144, 4, 9, { a: '#b5382e', b: '#e8eef5' }, 2, [
+      `E5 E5:.5 F#5:.5 E5 C#5 | A4 C#5 E5:2 | F#5 F#5 E5 C#5 | B4 E5 E5:2 | E5 E5:.5 F#5:.5 E5:.5 E5:.5 C#5 | A4 C#5 E5:2 | F#5 F#5:.5 F#5:.5 E5:.5 E5:.5 C#5 | B4 E5 A4:2 |
+       D5 D5 F#5:2 | E5 E5:.5 E5:.5 C#5:2 | B4 B4 D5:2 | C#5 E5:.5 E5:.5 A4 C#5 | E5 E5:.5 F#5:.5 E5 C#5 | D5 E5 F#5:2 | E5 E5:.5 F#5:.5 E5:.5 E5:.5 C#5 | B4 E5 A4:2 |`,
+      { verse: `C#5:4 | E5:4 | D5:2 C#5:2 | E5:4 | C#5:4 | E5:4 | D5:2 C#5:2 | E5:2 E5:2 |
+       F#5:4 | C#5:4 | E5:4 | E5:4 | C#5:4 | F#5 C#5 D5:2 | C#5:4 | E5:2 E5:2 |` },
+      { verse: `A4:4 | C#5:4 | A4:2 A4:2 | Ab4:4 | A4:4 | C#5:4 | A4:2 A4:2 | Ab4:2 C#5:2 |
+       A4:4 | A4:4 | Ab4:4 | A4:4 | A4:4 | A4 A4 A4:2 | A4:4 | Ab4:2 C#5:2 |` },
+    ]),
   ];
 
   const SONGS = [

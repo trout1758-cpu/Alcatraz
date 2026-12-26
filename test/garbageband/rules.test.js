@@ -27,7 +27,11 @@ test('any number of verses: every bar still adds up, and the tune repeats exactl
     const one = SONGS.withVerses(s, 1), three = SONGS.withVerses(s, 3), len = GB.songBeats(one);
     assert.ok(Math.abs(GB.songBeats(three) - len * 3) < 1e-4, s.id);
     for (const p of three.parts) GB.readPart(p.notes).bars.slice(s.pickup ? 1 : 0).forEach((b, i) => assert.equal(b, s.meter, `${s.id} ${p.id} bar ${i + 1}`));
-    const a = GB.strikes(one, all(one)), b = GB.strikes(three, all(three));
+    // (a harmony can end its last bar differently from the way it leads into the next verse)
+    const lead = (n) => n.part !== 'melody' && ((n.beat + len * 4) % len) > len - (s.pickup || 0) - 1e-4;
+    const strikes = (song) => song.parts.flatMap((p) => GB.strikes(song, [p.id]).filter((n) => !lead({ part: p.id, beat: n.beat })));
+    const a = strikes(one), b = strikes(three);
+    assert.ok(a.length, s.id);
     assert.deepEqual(b.map((n) => `${n.beat.toFixed(4)} ${n.key}`).sort(), [0, 1, 2].flatMap((v) => a.map((n) => `${(n.beat + v * len).toFixed(4)} ${n.key}`)).sort(), s.id);
   }
 });
@@ -39,6 +43,13 @@ test('the tune of Jingle Bells needs just five bells', () => {
   assert.equal(b.reduce((n, x) => n + x.count, 0), GB.strikes(song('jingle'), ['melody']).length);
   assert.equal(Math.max(...b.map((x) => x.level)), 5);
   assert.equal(Math.min(...b.map((x) => x.level)), 1);
+});
+
+test('harmonies can join the pickup, and end the last bar their own way', () => {
+  const s = SONGS.withVerses(song('holynight'), 2), at = (beat) => GB.strikes(s, ['fifths']).find((n) => Math.abs(n.beat - beat) < 1e-4).midi;
+  assert.equal(at(-2), GB.midi('A4'));
+  assert.equal(at(98), GB.midi('A4'));
+  assert.equal(at(198), GB.midi('C#5'));
 });
 
 test('a pickup comes before the first beat', () => {
