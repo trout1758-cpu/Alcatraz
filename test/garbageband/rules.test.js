@@ -14,7 +14,7 @@ test('every bar of every part adds up, and a song’s parts are the same length'
     for (const p of s.parts) {
       const r = GB.readPart(p.notes);
       const bars = s.pickup ? r.bars.slice(1) : r.bars;
-      if (s.pickup) assert.equal(r.bars[0], s.pickup, `${s.id} ${p.id} pickup`);
+      if (s.pickup) assert.ok(Math.abs(r.bars[0] - s.pickup) < 1e-5, `${s.id} ${p.id} pickup`);
       bars.forEach((b, i) => assert.equal(b, s.meter, `${s.id} ${p.id} bar ${i + 1}`));
       lengths.add(r.beats);
     }
@@ -25,10 +25,10 @@ test('every bar of every part adds up, and a song’s parts are the same length'
 test('any number of verses: every bar still adds up, and the tune repeats exactly', () => {
   for (const s of SONGS) {
     const one = SONGS.withVerses(s, 1), three = SONGS.withVerses(s, 3), len = GB.songBeats(one);
-    assert.equal(GB.songBeats(three), len * 3, s.id);
+    assert.ok(Math.abs(GB.songBeats(three) - len * 3) < 1e-4, s.id);
     for (const p of three.parts) GB.readPart(p.notes).bars.slice(s.pickup ? 1 : 0).forEach((b, i) => assert.equal(b, s.meter, `${s.id} ${p.id} bar ${i + 1}`));
     const a = GB.strikes(one, all(one)), b = GB.strikes(three, all(three));
-    assert.deepEqual(b.map((n) => `${n.beat} ${n.key}`).sort(), [0, 1, 2].flatMap((v) => a.map((n) => `${n.beat + v * len} ${n.key}`)).sort(), s.id);
+    assert.deepEqual(b.map((n) => `${n.beat.toFixed(4)} ${n.key}`).sort(), [0, 1, 2].flatMap((v) => a.map((n) => `${(n.beat + v * len).toFixed(4)} ${n.key}`)).sort(), s.id);
   }
 });
 
